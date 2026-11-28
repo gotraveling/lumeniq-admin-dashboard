@@ -807,6 +807,32 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
       setApplyingReport(false);
     }
   };
+  // "Fetch prices now": prices the SAVED collection's hotels so its cards show
+  // "from" prices straight away, drafts included (the overnight job only
+  // covers published collections).
+  const [fetchingPrices, setFetchingPrices] = useState(false);
+  const [pricesMsg, setPricesMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const fetchPricesNow = async () => {
+    if (!value.id || !originalSlug) return;
+    setFetchingPrices(true); setPricesMsg(null);
+    try {
+      const r = await fetch(`/api/admin/collections/prices/${encodeURIComponent(originalSlug)}`, { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setPricesMsg({ ok: false, text: d?.message || (d?.error === 'no_hotels_in_collection'
+          ? 'The saved collection has no hotels yet. Save first.' : 'Could not fetch prices. Try again.') });
+      } else {
+        const hotels = Number(d.hotels) || 0;
+        const priced = Number(d.upserts) || 0;
+        setPricesMsg(priced > 0
+          ? { ok: true, text: `Prices fetched for ${hotels} hotel${hotels === 1 ? '' : 's'} (${priced} stays priced). Cards show them within about 5 minutes.` }
+          : { ok: false, text: `No supplier had rooms for these hotels in the next 60 days.` });
+      }
+    } catch {
+      setPricesMsg({ ok: false, text: 'Could not fetch prices. Try again.' });
+    } finally { setFetchingPrices(false); }
+  };
+
   const runCollectionOffers = async () => {
     const linked = value.hotels.filter((h) => Number.isFinite(Number(h.hotelId)));
     if (!linked.length) {
@@ -1093,6 +1119,11 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 Collapse all ({expanded.size})
               </button>
             )}
+            <button className="c-btn" onClick={fetchPricesNow}
+              disabled={fetchingPrices || !value.id || !originalSlug}
+              title={value.id ? 'Price the saved hotels now so the page cards show from prices (next 60 days). Save first if you changed the list.' : 'Save the collection first'}>
+              <RefreshCw size={13} /> {fetchingPrices ? 'Fetching prices… (a few minutes)' : 'Fetch prices now'}
+            </button>
             <button className="c-btn c-btn-primary" onClick={runCollectionOffers} disabled={!!runningOffers || applyingReport || value.hotels.length === 0}>
               <RefreshCw size={13} /> {runningOffers ? `${runningOffers.done}/${runningOffers.total}` : 'Run collection offers'}
             </button>
@@ -1109,6 +1140,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             </button>
           </div>
         </div>
+        {pricesMsg && <div style={{ color: pricesMsg.ok ? 'var(--c-success)' : 'var(--c-warning, #b45309)', fontSize: 12, marginBottom: 8 }}>{pricesMsg.text}</div>}
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
