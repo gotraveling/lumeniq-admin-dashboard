@@ -14,7 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
-import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Search, Save, X, RefreshCw, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
@@ -888,17 +888,19 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   }, []);
 
   return (
-    // overflow visible: .c-card's overflow:hidden makes the card a scroll
-    // container, which stops the Browse panel (and the hotel name bars) from
+    // The editor on the left, "Browse hotels" as a sidebar on the right that
+    // stays in view the whole time (Murali: it was lost at the foot of the form).
+    // overflow visible: .c-card's overflow:hidden would stop the hotel name bars
     // sticking while the page scrolls.
-    <div className="c-card" style={{ padding: 18, display: 'grid', gap: 18, overflow: 'visible' }}>
+    <div className="c-coll-editor">
+    <div className="c-card" style={{ padding: 18, display: 'grid', gap: 18, overflow: 'visible', minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <strong>{value.id ? `Edit: ${value.title || value.slug}` : 'New collection'}</strong>
         <div>
           {/* View from inside the editor too: Tina looked for it here, the
               list's View is out of sight once a collection is open. Shows the
               saved page, so save first to see edits. */}
-          {value.id && value.slug && (
+          {!!value.id && !!value.slug && (
             <><a className="c-btn" href={`https://www.firstclass.com.au/luxury-hotels/collections/${value.slug}?access=firstclass2025`}
               target="_blank" rel="noreferrer">View page</a>{' '}</>
           )}
@@ -907,7 +909,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </div>
       </div>
 
-      {value.id && value.slug && <PromoLinkBuilder slug={value.slug} />}
+      {!!value.id && !!value.slug && <PromoLinkBuilder slug={value.slug} />}
 
       <div
         role="button"
@@ -1065,8 +1067,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         ))}
       </div>
 
-      <div className="c-coll-hotels">
-      <div className="c-coll-main">
+      <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <div>
             <div className="c-label">Hotels ({value.hotels.length})</div>
@@ -1100,7 +1101,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </div>
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}
-        <HotelSearch onAdd={addHotel} />
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button className="c-btn" onClick={() => addHotel({ name: '', customisable: false })}
+            title="Add an enquiry-only entry with no linked hotel">+ Manual entry</button>
+        </div>
         {/* One card per hotel. Each card carries ~20 fields plus its packages,
             so at 15 hotels the page is a single undifferentiated wall of
             inputs — you cannot tell where one property ends and the next
@@ -1350,14 +1354,12 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             </div>
             );
           })}
-          {value.hotels.length === 0 && <div className="c-empty">No hotels yet. Search above, or browse on the right.</div>}
+          {value.hotels.length === 0 && <div className="c-empty">No hotels yet. Find them in Browse hotels on the right.</div>}
         </div>
-      </div>
-      <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels} />
       </div>
       {/* Delete lives here, at the foot of the editor, not on the list: a list
           row put it one misclick from Rate sheet. */}
-      {value.id && onDelete && (
+      {!!value.id && onDelete && (
         <div style={{ borderTop: '1px solid var(--c-line-soft)', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span style={{ fontSize: 12.5, color: 'var(--c-fg-soft)' }}>
             Taking it off the site for now? Set Status to draft and save instead.
@@ -1367,6 +1369,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           </button>
         </div>
       )}
+    </div>
+    <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels} />
     </div>
   );
 }
@@ -1573,71 +1577,6 @@ function OfferSelector({ hotelId, packageNights, selection, onChange }: {
           <div style={{ fontSize: 10.5, color: 'var(--c-fg-muted)', marginTop: 2 }}>
             Cheapest warmed check-in per month at {los} nights. Only the choice is saved — the price and offer name on the page are read live.
           </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function HotelSearch({ onAdd }: { onAdd: (h: CollectionHotel) => void }) {
-  const [q, setQ] = useState('');
-
-
-  const [results, setResults] = useState<Array<{ hotel_id: number; name: string; city?: string; country?: string }>>([]);
-  const [searching, setSearching] = useState(false);
-
-  // Search via /api/search/multi (Meilisearch, canonical-collapsed) — the same
-  // path the B2B search page uses.
-  //
-  // This used to call hotel-api /api/hotels/search, which matches the WHOLE
-  // query as one contiguous substring of the hotel name. So "four seasons
-  // cairo" returned nothing — the real name is "Four Seasons Hotel Cairo at
-  // Nile Plaza" and those words are never adjacent in that order. Brand + city
-  // is how everyone searches, so it failed on the most natural input, silently
-  // and with no error. Worse, "four seasons nile" matched ONLY "Chez Haytham At
-  // Four Seasons Nile Plaza Residential Suite" — a residential listing — so you
-  // could add the wrong property without noticing.
-  //
-  // Meili runs matchingStrategy:'all' (every typed word must match) and the
-  // engine collapses canonical siblings, so a hotel carried by two suppliers
-  // appears once rather than twice.
-  async function run() {
-    if (q.trim().length < 2) return;
-    setSearching(true);
-    try {
-      const r = await fetch('/api/search/multi', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: q.trim(), limit: 10 }),
-      });
-      const d = await r.json();
-      const rows = (d.hotels || []) as Array<Record<string, unknown>>;
-      setResults(rows.map((h) => ({
-        hotel_id: Number(h.hotel_id ?? h.id),
-        name: String(h.name ?? h.hotel_name ?? ''),
-        city: h.city as string, country: h.country as string,
-      })).filter((h) => h.hotel_id));
-    } catch { setResults([]); }
-    finally { setSearching(false); }
-  }
-
-  return (
-    <div className="c-card" style={{ padding: 12 }}>
-      <div className="c-filter-row">
-        <input className="c-input" placeholder="Search hotels to add (name)…" value={q}
-          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()} style={{ flex: 1 }} />
-        <button className="c-btn c-btn-primary" onClick={run} disabled={searching}><Search size={14} /> {searching ? '…' : 'Search'}</button>
-        <button className="c-btn" onClick={() => onAdd({ name: '', customisable: false })} title="Add an enquiry-only entry with no linked hotel">+ Manual</button>
-      </div>
-      {results.length > 0 && (
-        <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
-          {results.map((h) => (
-            <button key={h.hotel_id} className="c-btn" style={{ justifyContent: 'space-between', textAlign: 'left' }}
-              onClick={() => { onAdd({ hotelId: h.hotel_id, name: h.name, atoll: h.city, customisable: false }); setResults([]); setQ(''); }}>
-              <span>{h.name}</span>
-              <span className="c-mono" style={{ color: 'var(--c-fg-muted)' }}>#{h.hotel_id} · {h.city || ''} {h.country || ''}</span>
-            </button>
-          ))}
         </div>
       )}
     </div>
