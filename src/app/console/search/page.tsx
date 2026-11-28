@@ -3506,6 +3506,10 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
   const [markupHistory, setMarkupHistory] = useState<MarkupHistoryRow[]>([]);
   // Meal-plan-scoped markups on this property, plus the editor for adding one.
   const [scopedMarkups, setScopedMarkups] = useState<ScopedMarkup[]>([]);
+  // The hotel-wide pricing rule is what prices rates. control.markup_override_pct
+  // is only an echo of the last console save, so a rule changed anywhere else
+  // left this box showing an old number, and saving would have restored it.
+  const [livePct, setLivePct] = useState<string | null>(null);
   const [scopedPct, setScopedPct] = useState('');
   const [scopedPlans, setScopedPlans] = useState<string[]>([]);
   const [scopedSaving, setScopedSaving] = useState(false);
@@ -3518,6 +3522,8 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
       const j = await r.json().catch(() => null);
       setMarkupHistory(j?.data?.history || []);
       setScopedMarkups(j?.data?.scoped || []);
+      const eff = j?.data?.effective?.markup_percentage;
+      setLivePct(typeof eff === 'number' && Number.isFinite(eff) ? String(eff) : null);
     } catch { /* history is informational — never block the drawer */ }
   }, [hotelId]);
 
@@ -3525,6 +3531,12 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
     if (!open) return;
     loadMarkupHistory();
   }, [open, loadMarkupHistory]);
+
+  useEffect(() => {
+    if (loading || livePct == null) return;
+    setBaseline((prev) => (Number(prev.markup_override_pct) === Number(livePct) ? prev : { ...prev, markup_override_pct: livePct }));
+    setForm((prev) => (Number(prev.markup_override_pct) === Number(livePct) ? prev : { ...prev, markup_override_pct: livePct }));
+  }, [loading, livePct]);
 
   // Save a markup for specific meal plans only. Goes to the same upsert as the
   // hotel-wide markup, which keeps the two scopes separate — setting one never
