@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 const HOTEL_API_URL = process.env.HOTEL_API_URL
@@ -17,6 +18,8 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ hotelId: string }> },
 ) {
+  const auth = await requireConsoleUser(_req);
+  if ('response' in auth) return auth.response;
   const { hotelId } = await params;
   if (!/^\d+$/.test(hotelId)) {
     return NextResponse.json({ error: 'bad hotelId' }, { status: 400 });

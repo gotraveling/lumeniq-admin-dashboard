@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 /**
  * Streaming chat endpoint for the /console/search agent panel.
  *
@@ -79,6 +80,8 @@ How to think — like an actual travel agent:
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const auth = await requireConsoleUser(req);
+  if ('response' in auth) return auth.response;
   // Vertex provider is lazy-loaded so the build doesn't require creds
   // to be present at compile time.
   const { createVertex } = await import('@ai-sdk/google-vertex');

@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Use PostgreSQL directly for admin dashboard to get both hotel_id and supplier codes
@@ -32,6 +33,8 @@ async function meiliHotels(q: string, limit: number) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const body = await request.json();
     const { q, limit = 20 } = body;

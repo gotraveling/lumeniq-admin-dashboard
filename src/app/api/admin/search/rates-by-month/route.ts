@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Server-side proxy — keeps BOOKING_API_KEY out of the browser, same pattern as
@@ -15,6 +16,8 @@ const HEADERS = { 'X-Admin-Key': API_KEY, 'X-API-Key': API_KEY, 'Content-Type': 
  * "created" date — a snapshot goes stale and looks exactly like a fresh one.
  */
 export async function GET(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const qs = request.nextUrl.searchParams.toString();
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/rates-by-month${qs ? `?${qs}` : ''}`, {

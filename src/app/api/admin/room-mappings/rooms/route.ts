@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -11,6 +12,8 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const res = await fetch(`${HOTEL_API_URL}/api/room-mappings/rooms?${request.nextUrl.searchParams.toString()}`, {
       cache: 'no-store',

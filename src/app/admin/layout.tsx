@@ -5,6 +5,7 @@ import React,
 import { useRouter, usePathname } from 'next/navigation';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { installApiAuthFetch } from '@/lib/apiAuthFetch';
 import {
   LayoutDashboard,
   Settings,
@@ -38,6 +39,9 @@ export default function AdminLayout({
   const [userClaims, setUserClaims] = useState<UserClaims>({});
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Prove who is calling on every request to our own /api (see lib/apiAuth).
+  useEffect(() => { installApiAuthFetch(); }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {

@@ -1,4 +1,5 @@
 'use client';
+import { installApiAuthFetch } from '@/lib/apiAuthFetch';
 
 import { useEffect } from 'react';
 import Link from 'next/link';
@@ -118,30 +119,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   // and stops nobody else. Patching fetch once here means the token rides on
   // every existing call site without any of them changing, and it only ever
   // goes to our own /api paths, never to a third party.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const w = window as typeof window & { __consoleFetchPatched?: boolean };
-    if (w.__consoleFetchPatched) return;
-    w.__consoleFetchPatched = true;
-
-    const original = window.fetch.bind(window);
-    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      const sameOriginApi = url.startsWith('/api/') || url.startsWith(`${window.location.origin}/api/`);
-      if (!sameOriginApi) return original(input, init);
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        if (!token) return original(input, init);
-        const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
-        headers.set('Authorization', `Bearer ${token}`);
-        return original(input, { ...init, headers });
-      } catch {
-        // A token we cannot mint is the server's problem to reject, not a
-        // reason to swallow the request here.
-        return original(input, init);
-      }
-    };
-  }, []);
+  useEffect(() => { installApiAuthFetch(); }, []);
 
   // Same auth gate /admin uses — push the visitor to /auth/login the
   // moment we know they're not signed in. Without this, /console/*

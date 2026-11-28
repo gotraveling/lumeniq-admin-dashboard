@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Same-origin proxy to booking-engine /api/admin/search/rates/compare
@@ -9,6 +10,8 @@ const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engi
 const API_KEY = process.env.BOOKING_API_KEY || '';
 
 export async function POST(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const body = await request.json();
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/rates/compare`, {

@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Server-side proxy for the offer watchlist — keeps BOOKING_API_KEY out of the
@@ -7,7 +8,9 @@ const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engi
 const API_KEY = process.env.BOOKING_API_KEY || '';
 const HEADERS = { 'X-Admin-Key': API_KEY, 'X-API-Key': API_KEY, 'Content-Type': 'application/json' };
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/offer-watchlist`, { headers: HEADERS, cache: 'no-store' });
     return NextResponse.json(await res.json(), { status: res.status });
@@ -17,6 +20,8 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   try {
     const body = await request.json();
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/offer-watchlist`, {

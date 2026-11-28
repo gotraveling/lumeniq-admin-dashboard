@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Proxy for a single saved offer report — GET (with rows) + DELETE.
@@ -7,6 +8,8 @@ const API_KEY = process.env.BOOKING_API_KEY || '';
 const HEADERS = { 'X-Admin-Key': API_KEY, 'X-API-Key': API_KEY, 'Content-Type': 'application/json' };
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireConsoleUser(_req);
+  if ('response' in auth) return auth.response;
   try {
     const { id } = await params;
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/offer-reports/${id}`, { headers: HEADERS, cache: 'no-store' });
@@ -18,6 +21,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireConsoleUser(_req);
+  if ('response' in auth) return auth.response;
   try {
     const { id } = await params;
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/offer-reports/${id}`, { method: 'DELETE', headers: HEADERS });

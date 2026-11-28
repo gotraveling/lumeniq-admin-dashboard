@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
@@ -7,6 +8,8 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ bookingId: string }> }
 ) {
+  const auth = await requireConsoleUser(_request);
+  if ('response' in auth) return auth.response;
   try {
     const { bookingId } = await params;
     const res = await fetch(`${BOOKING_API_URL}/api/admin/search/decisions/by-booking/${bookingId}`, {

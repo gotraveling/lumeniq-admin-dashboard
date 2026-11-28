@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Server-side proxy for the destination autocomplete → {hotels, cities, countries}.
@@ -64,6 +65,8 @@ async function collapsedHotels(q: string, limit: number) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireConsoleUser(req);
+  if ('response' in auth) return auth.response;
   try {
     const { q = '', limit = 6 } = await req.json();
     if (!q || q.trim().length < 2) {

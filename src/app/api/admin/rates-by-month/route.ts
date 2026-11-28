@@ -1,3 +1,4 @@
+import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -17,6 +18,8 @@ const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL
 const API_KEY = process.env.BOOKING_API_KEY || '';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   const sp = request.nextUrl.searchParams;
   if (!sp.get('hotelIds')) {
     return NextResponse.json({ error: 'hotelIds required' }, { status: 400 });
