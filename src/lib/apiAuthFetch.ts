@@ -22,6 +22,9 @@ export function installApiAuthFetch() {
     const sameOriginApi = url.startsWith('/api/') || url.startsWith(`${window.location.origin}/api/`);
     if (!sameOriginApi) return original(input, init);
     try {
+      // On page load Firebase restores the session asynchronously; a request
+      // fired before that would go out with no token and get a 401.
+      if (!auth.currentUser) await auth.authStateReady();
       const token = await auth.currentUser?.getIdToken();
       if (!token) return original(input, init);
       const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));

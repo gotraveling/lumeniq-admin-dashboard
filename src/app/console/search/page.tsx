@@ -3522,8 +3522,12 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
       const j = await r.json().catch(() => null);
       setMarkupHistory(j?.data?.history || []);
       setScopedMarkups(j?.data?.scoped || []);
-      const eff = j?.data?.effective?.markup_percentage;
-      setLivePct(typeof eff === 'number' && Number.isFinite(eff) ? String(eff) : null);
+      // 'effective' falls back to a meal-plan or room-type rule when the hotel
+      // has no hotel-wide one; that % must not land in the hotel-wide box.
+      const eff = j?.data?.effective;
+      const scopedIds = new Set(((j?.data?.scoped || []) as Array<{ id: number }>).map((r) => r.id));
+      const pct = eff && !scopedIds.has(eff.id) ? eff.markup_percentage : null;
+      setLivePct(typeof pct === 'number' && Number.isFinite(pct) ? String(pct) : null);
     } catch { /* history is informational — never block the drawer */ }
   }, [hotelId]);
 
