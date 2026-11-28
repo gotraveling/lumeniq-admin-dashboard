@@ -14,7 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
-import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Search, Save, X, RefreshCw, ChevronDown, ChevronUp, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
@@ -738,6 +738,16 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // Several at once from the Browse panel. Same row shape as the single
   // search adds, in one update so none overwrite each other. Left collapsed:
   // opening ten forms at once buries the list.
+  // Browse sidebar open/closed, remembered per browser. Closed gives the form
+  // the full width; the panel stays mounted so its search is kept.
+  const [browseOpen, setBrowseOpen] = useState(true);
+  useEffect(() => {
+    try { if (localStorage.getItem('fc.collections.browseOpen') === '0') setBrowseOpen(false); } catch { /* storage off */ }
+  }, []);
+  const toggleBrowse = (open: boolean) => {
+    setBrowseOpen(open);
+    try { localStorage.setItem('fc.collections.browseOpen', open ? '1' : '0'); } catch { /* storage off */ }
+  };
   const addHotels = (picks: BrowsePick[]) => {
     if (!picks.length) return;
     set({ hotels: [...value.hotels, ...picks.map((p) => ({ hotelId: p.hotelId, name: p.name, atoll: p.city, customisable: false }))] });
@@ -892,7 +902,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     // stays in view the whole time (Murali: it was lost at the foot of the form).
     // overflow visible: .c-card's overflow:hidden would stop the hotel name bars
     // sticking while the page scrolls.
-    <div className="c-coll-editor">
+    <div className={`c-coll-editor${browseOpen ? '' : ' is-closed'}`}>
     <div className="c-card" style={{ padding: 18, display: 'grid', gap: 18, overflow: 'visible', minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <strong>{value.id ? `Edit: ${value.title || value.slug}` : 'New collection'}</strong>
@@ -1370,7 +1380,14 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </div>
       )}
     </div>
-    <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels} />
+    <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels}
+      onClose={() => toggleBrowse(false)} hidden={!browseOpen} />
+    {!browseOpen && (
+      <button type="button" className="c-btn c-browse-open" onClick={() => toggleBrowse(true)}
+        aria-label="Open Browse hotels">
+        <Search size={14} /> Browse hotels
+      </button>
+    )}
     </div>
   );
 }

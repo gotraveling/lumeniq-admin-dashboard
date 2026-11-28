@@ -240,6 +240,16 @@
    that stays in view while the form scrolls. Stacks under 1100px. */
 .c-coll-editor { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .c-coll-editor { grid-template-columns: minmax(0, 1fr); } }
+.c-coll-editor.is-closed { grid-template-columns: minmax(0, 1fr) auto; }
+.c-browse[hidden] { display: none; }
+.c-browse-open {
+  position: sticky; top: 12px;
+  writing-mode: vertical-rl; padding: 12px 7px; gap: 8px;
+}
+@media (max-width: 1100px) {
+  .c-coll-editor.is-closed { grid-template-columns: minmax(0, 1fr); }
+  .c-browse-open { position: static; writing-mode: horizontal-tb; justify-self: start; }
+}
 
 .c-browse {
   position: sticky; top: 12px; z-index: 3;

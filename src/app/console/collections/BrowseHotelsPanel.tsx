@@ -18,7 +18,7 @@
  *    no price, and we show none rather than guess.
  */
 import React, { useMemo, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { viaResizer } from '@/lib/imageUrl';
 
 export interface BrowsePick { hotelId: number; name: string; city?: string }
@@ -70,10 +70,13 @@ function priceLabel(p: FromPrice): string {
   return `from ${sym}${Math.round(p.nightly).toLocaleString('en-AU')}/night`;
 }
 
-export function BrowseHotelsPanel({ inCollection, onAdd }: {
+export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden }: {
   /** hotelIds already in the collection (any section). */
   inCollection: Set<number>;
   onAdd: (picks: BrowsePick[]) => void;
+  /** Shows a close button; the editor keeps the panel mounted so a search survives. */
+  onClose?: () => void;
+  hidden?: boolean;
 }) {
   const [q, setQ] = useState('');
   const [stars, setStars] = useState('');
@@ -165,9 +168,16 @@ export function BrowseHotelsPanel({ inCollection, onAdd }: {
   });
 
   return (
-    <aside className="c-card c-browse" aria-label="Browse hotels">
+    <aside className="c-card c-browse" aria-label="Browse hotels" hidden={hidden}>
       <div className="c-browse-head">
-        <div className="c-card-title">Browse hotels</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <div className="c-card-title">Browse hotels</div>
+          {onClose && (
+            <button type="button" className="c-btn" onClick={onClose} aria-label="Close Browse hotels" title="Close" style={{ padding: '4px 6px' }}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
         <div className="c-browse-hint">Search a place or a hotel name, tick the ones you want, then add them.</div>
         <form className="c-browse-search" onSubmit={(e) => { e.preventDefault(); run(0); }}>
           <input className="c-input" value={q} onChange={(e) => setQ(e.target.value)}
