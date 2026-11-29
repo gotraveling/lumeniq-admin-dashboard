@@ -83,7 +83,7 @@ export function LookalikeNotice({ lookalikes, onOpen, style }: {
         ...style,
       }}
     >
-      <strong>Similar name, different hotel:</strong>{' '}
+      <strong>Similar name nearby:</strong>{' '}
       {lookalikes.map((l, i) => (
         <span key={l.hotel_id}>
           {i > 0 && ' · '}
