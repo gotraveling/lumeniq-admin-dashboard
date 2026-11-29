@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PriceMoves from './PriceMoves';
+import SeasonCalendar from './SeasonCalendar';
 
 type Cause = 'match' | 'card_supplier_price_up' | 'card_supplier_price_down' | 'card_supplier_no_rooms'
   | 'other_supplier_cheaper' | 'page_no_rooms' | 'unchecked';
@@ -60,6 +61,8 @@ export default function CardChecksPage() {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Season calendar hotel click -> open that hotel's price line below it.
+  const [focus, setFocus] = useState<{ hotelId: number; n: number } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -158,7 +161,9 @@ export default function CardChecksPage() {
             </section>
           )}
 
-          <PriceMoves days={days} differed={differed} />
+          <SeasonCalendar onPickHotel={id => setFocus(f => ({ hotelId: id, n: (f?.n || 0) + 1 }))} />
+
+          <PriceMoves days={days} differed={differed} focus={focus} />
 
           {data.byHotel.length > 0 && (
             <section style={{ marginTop: 24 }}>

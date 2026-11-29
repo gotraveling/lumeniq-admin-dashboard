@@ -151,7 +151,7 @@ function BigChart({ h }: { h: Hotel }) {
   );
 }
 
-export default function PriceMoves({ days, differed }: { days: number; differed: Set<number> }) {
+export default function PriceMoves({ days, differed, focus }: { days: number; differed: Set<number>; focus?: { hotelId: number; n: number } | null }) {
   const span = Math.max(days, 7);
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -162,6 +162,15 @@ export default function PriceMoves({ days, differed }: { days: number; differed:
   const [stars, setStars] = useState('');
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+
+  // The season calendar's hotel names jump here: clear the filters, open that
+  // hotel's chart and scroll to it.
+  useEffect(() => {
+    if (!focus || !data) return;
+    setQ(''); setColl(''); setCountry(''); setStars(''); setAll(true); setOpen(focus.hotelId);
+    const t = setTimeout(() => document.getElementById(`pm-hotel-${focus.hotelId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    return () => clearTimeout(t);
+  }, [focus, data]);
 
   useEffect(() => {
     let live = true;
@@ -278,7 +287,7 @@ export default function PriceMoves({ days, differed }: { days: number; differed:
                 const isOpen = open === h.hotelId;
                 return (
                   <Fragment key={h.hotelId}>
-                    <tr onClick={() => setOpen(isOpen ? null : h.hotelId)} style={{ cursor: 'pointer' }}>
+                    <tr id={`pm-hotel-${h.hotelId}`} onClick={() => setOpen(isOpen ? null : h.hotelId)} style={{ cursor: 'pointer' }}>
                       <td style={TD}>
                         <div style={{ fontWeight: 600 }}>{h.name || `Hotel #${h.hotelId}`}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>
