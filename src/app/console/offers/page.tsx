@@ -17,6 +17,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Tag, Loader2, Search, Trash2, ArrowLeft, RefreshCw, Link as LinkIcon } from 'lucide-react';
+import { useHotelAddresses } from '../_hotelIdentity';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type Hotel = { id: number; name: string; city?: string; country?: string };
@@ -679,6 +680,8 @@ function ReportDetail({ report, onBack, onSaved }: { report: Report | null; onBa
     });
     return r;
   }, [report, minPct, onlyOffers, q, sortKey, sortDir]);
+  // Street address under each hotel name: many properties share a name.
+  const addresses = useHotelAddresses(rows.map((x) => x.hotelId));
 
   function th(label: string, key: typeof sortKey, align: 'left' | 'right' = 'left') {
     const active = sortKey === key;
@@ -822,7 +825,12 @@ function ReportDetail({ report, onBack, onSaved }: { report: Report | null; onBa
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i} style={{ borderTop: '1px solid var(--c-line-soft)' }}>
-                    <td style={{ padding: '7px 8px', fontWeight: 600 }}>{r.hotelName}</td>
+                    <td style={{ padding: '7px 8px', fontWeight: 600 }}>
+                      {r.hotelName}
+                      {addresses.get(Number(r.hotelId)) && (
+                        <div style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--c-fg-soft)' }}>{addresses.get(Number(r.hotelId))}</div>
+                      )}
+                    </td>
                     <td style={{ padding: '7px 8px', fontFamily: 'var(--c-mono)', whiteSpace: 'nowrap' }}>{new Date(r.checkIn).toLocaleDateString('en-AU', { month: 'short', year: 'numeric' })}</td>
                     <td style={{ padding: '7px 8px', textAlign: 'center' }}>{r.nights}</td>
                     <td style={{ padding: '7px 8px', whiteSpace: 'nowrap', textTransform: 'capitalize' }}>{r.supplier || '—'}</td>
@@ -907,6 +915,7 @@ function MonthlyScoutPanel({
       .sort((a, b) => (a.best?.fromTotal || Infinity) - (b.best?.fromTotal || Infinity))
       .slice(0, 12);
   }, [scout, names]);
+  const addresses = useHotelAddresses(rows.map((x) => x.hotelId));
 
   const adLine = (r: { hotelName: string; best: MonthlyRate | null; swingPct: number | null }) => {
     if (!r.best) return '';
@@ -963,7 +972,12 @@ function MonthlyScoutPanel({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.hotelId} style={{ borderTop: '1px solid var(--c-line-soft)' }}>
-                  <td style={{ padding: '7px 8px', fontWeight: 600 }}>{r.hotelName}</td>
+                  <td style={{ padding: '7px 8px', fontWeight: 600 }}>
+                    {r.hotelName}
+                    {addresses.get(Number(r.hotelId)) && (
+                      <div style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--c-fg-soft)' }}>{addresses.get(Number(r.hotelId))}</div>
+                    )}
+                  </td>
                   <td style={{ padding: '7px 8px', whiteSpace: 'nowrap' }}>{r.best ? fmtMonth(r.best.month) : '—'}</td>
                   <td style={{ padding: '7px 8px', textAlign: 'right', fontFamily: 'var(--c-mono)', fontWeight: 700 }}>
                     {r.best ? fmtMoneyCcy(r.best.fromTotal, r.best.currency) : '—'}

@@ -14,6 +14,7 @@ import DateRangePicker from '@/components/console/DateRangePicker';
 import GuestSelector, { type RoomGuests } from '@/components/console/GuestSelector';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { viaResizer } from '@/lib/imageUrl';
+import { useHotelIdentity, LookalikeNotice } from '../_hotelIdentity';
 
 type HotelHit = {
   id: number;
@@ -1178,6 +1179,8 @@ export default function ConsoleSearchPage() {
   // Detail-view hotel content (description / amenities / metapolicy)
   // surfaced by the admin rates endpoint alongside the rate list.
   const [detailContent, setDetailContent] = useState<any>(null);
+  // Full address + similarly named hotels (Tina, Nov 2026: wrong-hotel bookings).
+  const detailIdentity = useHotelIdentity(detailHotel?.id ?? null);
 
   // Detail view supports an optional supplier filter so clicking a
   // specific supplier row on the list opens the rate table pre-filtered
@@ -2207,6 +2210,19 @@ export default function ConsoleSearchPage() {
                       <Pencil size={11} /> Edit
                     </button>
                   </p>
+                  {detailIdentity?.address_display && Number(detailIdentity.hotel_id) === Number(detailHotel.id) && (
+                    <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--c-fg-soft)', display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+                      <MapPin size={12} style={{ marginTop: 2, flexShrink: 0 }} />
+                      <span>{detailIdentity.address_display}</span>
+                    </p>
+                  )}
+                  {Number(detailIdentity?.hotel_id) === Number(detailHotel.id) && (
+                    <LookalikeNotice
+                      style={{ marginTop: 6 }}
+                      lookalikes={detailIdentity?.lookalikes}
+                      onOpen={(l) => { void openHotel({ id: l.hotel_id, name: l.name, city: l.city, country: l.country, sources: [] }, null); }}
+                    />
+                  )}
                 </div>
                 <button onClick={() => setDetailExpanded(x => !x)} title={detailExpanded ? 'Collapse' : 'Expand'} style={{ ...iconBtnStyle, marginTop: 2 }}>
                   {detailExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
