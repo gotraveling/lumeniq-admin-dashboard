@@ -15,6 +15,7 @@ import GuestSelector, { type RoomGuests } from '@/components/console/GuestSelect
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { viaResizer } from '@/lib/imageUrl';
 import { useHotelIdentity, LookalikeNotice } from '../_hotelIdentity';
+import { HotelMemberDiscounts, MemberPriceLines } from '../_members';
 
 type HotelHit = {
   id: number;
@@ -1241,6 +1242,8 @@ export default function ConsoleSearchPage() {
       // Bypass the backend rate cache after a markup change so the new sell
       // price shows immediately (otherwise the ~10 min TTL serves stale rates).
       if (opts?.noCache) qs.set('noCache', '1');
+      // Member price per level beside each rate (presentation.members).
+      qs.set('members', '1');
       const res = await fetch(`/api/admin/search/rates/${h.id}?${qs.toString()}`);
       const json = await res.json();
       if (res.status === 429) {
@@ -4307,6 +4310,9 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                 <p style={{ fontSize: 11.5, color: 'var(--c-fg-muted)', margin: '6px 0 0' }}>
                   Saving also writes a per-hotel pricing rule (priority 100) so this markup applies to live rates.
                 </p>
+                {/* Members discount sits beside markup: it comes off the price
+                    the markup makes (Tina, 29 Nov 2026). Saves on its own. */}
+                <HotelMemberDiscounts hotelId={hotelId} hotelName={hotelName} />
               </ManageGroup>
 
               {/* ── Rate comparison (own endpoint, like Editorial) ── */}
@@ -6524,6 +6530,7 @@ function RoomGroupedRates({
                                 </div>
                               );
                             })()}
+                            {r._channel !== 'b2c' && <MemberPriceLines members={presentation?.members} rateKey={r.rateKey} />}
                             {(() => {
                               // Compare hint: on a Member row, show how much
                               // cheaper (or dearer) it is than its Non-Member twin.

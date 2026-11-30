@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
 import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY } from '@/lib/pricingRulesMap';
+import { MembersSection } from '../_members';
 
 // Same-origin proxy -> authoritative booking-engine pricing_rules (the table
 // pricingService.js actually applies). Server route injects the API key.
@@ -303,6 +304,9 @@ export default function ConsoleRulesPage() {
           </div>
         </section>
       ))}
+
+      {/* Members discount, beside markup (member pricing plan, 29 Nov 2026). */}
+      <MembersSection />
     </>
   );
 }
