@@ -735,6 +735,10 @@ export default function ConsoleSearchPage() {
     supplierNetPrice?: number | null;
     supplier?: string;
     skipped?: string;
+    /** What changed besides the price, in plain words (API builds the message). */
+    changes?: PrebookChange[];
+    supplierCancellationDeadlineUtc?: string | null;
+    cancellationPenalties?: Array<{ from: string | null; until: string | null; amount: number | null; currency: string | null }> | null;
   };
   const [prebook, setPrebook]               = useState<PrebookInfo | null>(null);
   const [prebookBusy, setPrebookBusy]       = useState(false);
@@ -1489,6 +1493,9 @@ export default function ConsoleSearchPage() {
             },
             expectedTotalAmount: quotedTotal(chosenRate).amount,
             expectedCurrency:    quotedTotal(chosenRate).currency,
+            // What the consultant was shown, so the engine can say what else
+            // changed (cancellation, meal, room, on request).
+            rateSnapshot: shownTerms(chosenRate),
             // Use the CHOSEN rate's own channel so prebook hits the same
             // credentials/pool the rate was quoted under (member vs b2c).
             accountType: chosenRate._channel || 'cug',
@@ -1514,7 +1521,9 @@ export default function ConsoleSearchPage() {
         // own tolerance still let the consultant submit without an
         // explicit confirm — the rate panel pill shows the new total
         // unconditionally so they can see what they're locking in.
-        if (!info.supplierFlaggedChange) setAcceptedNewPrice(true);
+        // Terms that changed (cancellation, meal, room…) need the same
+        // explicit accept as a flagged price change.
+        if (!info.supplierFlaggedChange && !(info.changes || []).length) setAcceptedNewPrice(true);
       } catch (e: any) {
         setPrebookErr(e?.message || 'Could not verify rate');
       } finally {
@@ -1568,6 +1577,8 @@ export default function ConsoleSearchPage() {
           rateKey: chosenRate.rateKey,
           expectedTotalAmount: quotedTotal(chosenRate, prebook?.newPrice, prebook?.currency).amount,
           expectedCurrency:    quotedTotal(chosenRate, prebook?.newPrice, prebook?.currency).currency,
+          // Compared against the terms the consultant accepted at Choose.
+          rateSnapshot: shownTerms(chosenRate, prebook),
           accountType: chosenRate._channel || 'cug',
           audience: 'internal',
           searchParams: {
@@ -1593,6 +1604,14 @@ export default function ConsoleSearchPage() {
           setAcceptedNewPrice(false);
           setBookingBusy(false);
           setBookingErr('Price changed since rate was picked. Review the new total and accept again to continue.');
+          return;
+        }
+        if ((verifyJson.data.changes || []).length) {
+          // Terms moved between Choose and Submit: show them, force re-accept.
+          setPrebook({ ...verifyJson.data, _forKey: chosenRate.rateKey } as PrebookInfo & { _forKey?: string });
+          setAcceptedNewPrice(false);
+          setBookingBusy(false);
+          setBookingErr('The rate terms changed since it was picked. Review them and accept again to continue.');
           return;
         }
         // Same price; latch onto the fresh prebookHash so finish uses
@@ -6677,6 +6696,38 @@ function RoomGroupedRates({
     </div>
   );
 }
+/** One thing besides the price that changed at prebook (booking-engine prebookChanges). */
+type PrebookChange = { field: string; before: unknown; after: unknown; message: string };
+
+/**
+ * The terms the consultant was shown for a rate, sent with prebook so the
+ * engine can say what changed (cancellation, meal, room, on request). Same
+ * fields the booking files as rateSnapshot. `held` is an earlier prebook of
+ * the same rate the consultant already accepted: its terms replace the
+ * search ones, so an accepted change is not reported again.
+ */
+function shownTerms(rate: any, held?: { isFreeCancellation?: boolean | null; supplierCancellationDeadlineUtc?: string | null; cancellationPenalties?: unknown; changes?: PrebookChange[] } | null) {
+  const t: Record<string, unknown> = {
+    refundable: rate.refundable ?? null,
+    supplierCancellationDeadlineUtc: rate.supplierCancellationDeadlineUtc ?? rate.cancellationDeadlineUtc ?? null,
+    ratePlan: rate.ratePlan ?? null,
+    breakfastIncluded: rate.breakfastIncluded ?? null,
+    roomTypeName: rate.roomTypeName ?? null,
+    availabilityType: rate.availabilityType ?? null,
+  };
+  if (held) {
+    if (typeof held.isFreeCancellation === 'boolean') t.refundable = held.isFreeCancellation;
+    if (held.supplierCancellationDeadlineUtc !== undefined) t.supplierCancellationDeadlineUtc = held.supplierCancellationDeadlineUtc;
+    if (held.cancellationPenalties) t.cancellationPenalties = held.cancellationPenalties;
+    for (const c of held.changes || []) {
+      if (c.field === 'meal' && typeof c.after === 'string' && rate.ratePlan) t.ratePlan = c.after;
+      if (c.field === 'room' && typeof c.after === 'string') t.roomTypeName = c.after;
+      if (c.field === 'availability' && typeof c.after === 'string') t.availabilityType = c.after;
+    }
+  }
+  return t;
+}
+
 /**
  * What we quoted, in the currency we quoted it in.
  *
@@ -6998,6 +7049,7 @@ function BookingSidebar(props: {
     supplier?: string;
     supplierNetPrice?: number | null;
     skipped?: string;
+    changes?: PrebookChange[];
   } | null;
   acceptedNewPrice: boolean;
   onAcceptNewPrice: () => void;
@@ -7230,6 +7282,38 @@ function BookingSidebar(props: {
               </div>
             );
           })()}
+          {!!props.prebook?.changes?.length && (
+            // What changed besides the price. Not blocking on its own: the
+            // consultant accepts, then books as usual.
+            <div style={{
+              marginBottom: 14, borderRadius: 10, border: '1px solid #E8DCC4',
+              background: 'linear-gradient(180deg, #FDFAF0 0%, #FAF4E2 100%)', padding: '14px 16px 12px'
+            }}>
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, fontWeight: 700,
+                letterSpacing: '0.08em', color: '#9B7B33', textTransform: 'uppercase', marginBottom: 8
+              }}>
+                <AlertTriangle size={12} /> The supplier changed this rate
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#3F2F0E', lineHeight: 1.5 }}>
+                {props.prebook.changes.map((c, i) => <li key={`${c.field}-${i}`}>{c.message}</li>)}
+              </ul>
+              {!props.acceptedNewPrice && !props.prebook.supplierFlaggedChange && (
+                <button
+                  onClick={props.onAcceptNewPrice}
+                  style={{
+                    width: '100%', marginTop: 12, padding: '10px 14px', borderRadius: 8,
+                    background: '#9B7B33', color: 'white', border: 0, fontWeight: 600, fontSize: 13, cursor: 'pointer'
+                  }}
+                >
+                  Accept the new terms
+                </button>
+              )}
+              {!props.acceptedNewPrice && props.prebook.supplierFlaggedChange && (
+                <div style={{ marginTop: 8, fontSize: 12, color: '#7A6635' }}>Accepting the new net below accepts these too.</div>
+              )}
+            </div>
+          )}
           {props.prebook?.supplierFlaggedChange && !props.acceptedNewPrice && (
             // Premium price-change banner — ported from B2C ReserveSidebar
             // for consistency across audiences. Same cert evidence on
