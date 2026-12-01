@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       headers: {
         'X-Admin-Key': API_KEY,
-        'X-API-Key':   API_KEY,
+        'X-API-Key':   API_KEY, ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}),
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(body)

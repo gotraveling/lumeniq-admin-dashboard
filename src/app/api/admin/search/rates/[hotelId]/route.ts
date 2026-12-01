@@ -15,7 +15,7 @@ export async function GET(
     const qs = request.nextUrl.searchParams.toString();
     const url = `${BOOKING_API_URL}/api/admin/search/rates/${hotelId}${qs ? `?${qs}` : ''}`;
     const res = await fetch(url, {
-      headers: { 'X-Admin-Key': API_KEY, 'X-API-Key': API_KEY }
+      headers: { 'X-Admin-Key': API_KEY, 'X-API-Key': API_KEY, ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}) }
     });
     const data = await res.json();
     return NextResponse.json(data, { status: res.status });

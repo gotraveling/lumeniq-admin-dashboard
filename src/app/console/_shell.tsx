@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge} from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch} from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 
 /**
@@ -53,6 +53,7 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
       { href: '/console/supplier-payments', label: 'Supplier payments', icon: Receipt, adminOnly: true },
       { href: '/console/card-checks',      label: 'Card vs page',    icon: Activity },
       { href: '/console/supplier-calls',   label: 'Supplier calls',  icon: CircleGauge, adminOnly: true },
+      { href: '/console/search-insights',  label: 'Search insights', icon: ScanSearch, adminOnly: true },
       { href: '/console/offers',           label: 'Offers',          icon: Tag, adminOnly: true },
       // AI Agent search disabled — driven via MCP now (2026-06-28)
       { href: '/console/search-activity',  label: 'Search Activity', icon: BarChart3, adminOnly: true },
