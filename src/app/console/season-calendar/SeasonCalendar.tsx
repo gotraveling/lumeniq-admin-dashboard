@@ -20,12 +20,12 @@ type Cell = {
 };
 type Hotel = { hotelId: number; name: string | null; cells: Cell[] };
 type Data = {
+  destination?: { key: string; label: string; collections: { slug: string; title: string; status?: string }[] };
   collection: { slug: string; title: string }; nights: number; guests: string;
   weeks: { checkIn: string; checkOut: string }[]; hotels: Hotel[];
   progress: { sampled: number; total: number };
 };
 
-const COLLECTIONS = [{ slug: 'maldives-finest-luxury-resorts', label: 'Maldives’ Finest' }];
 const SUP: Record<string, string> = { ratehawk: 'r.h.', hummingbird: 'h.b.', hotelbeds: 'Hotelbeds' };
 const CELL_W = 18;
 const NAME_W = 210;
@@ -54,8 +54,7 @@ function inWeek(spans: Span[], checkIn: string) {
 }
 const spanText = (s: Span) => `${s.name}: ${s.start === s.end ? fmt(s.start, true) : `${fmt(s.start)} – ${fmt(s.end, true)}`}`;
 
-export default function SeasonCalendar({ onPickHotel }: { onPickHotel?: (hotelId: number) => void }) {
-  const [slug, setSlug] = useState(COLLECTIONS[0].slug);
+export default function SeasonCalendar({ dest, onPickHotel }: { dest: string; onPickHotel?: (hotelId: number) => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [showSchool, setShowSchool] = useState(true);
@@ -63,7 +62,7 @@ export default function SeasonCalendar({ onPickHotel }: { onPickHotel?: (hotelId
   useEffect(() => {
     let live = true;
     setData(null); setErr(null);
-    fetch(`/api/admin/card-checks/season-calendar?collection=${encodeURIComponent(slug)}`, { cache: 'no-store' })
+    fetch(`/api/admin/card-checks/season-calendar?d=${encodeURIComponent(dest)}`, { cache: 'no-store' })
       .then(r => r.json().then(j => ({ ok: r.ok, j })))
       .then(({ ok, j }) => {
         if (!live) return;
@@ -72,7 +71,7 @@ export default function SeasonCalendar({ onPickHotel }: { onPickHotel?: (hotelId
       })
       .catch(e => live && setErr(e.message));
     return () => { live = false; };
-  }, [slug]);
+  }, [dest]);
 
   // Month label over the first week that starts in that month.
   const months = useMemo(() => (data?.weeks || []).map((w, i, all) => {
@@ -91,23 +90,19 @@ export default function SeasonCalendar({ onPickHotel }: { onPickHotel?: (hotelId
   }, [showSchool]);
 
   return (
-    <section style={{ marginTop: 28 }}>
+    <section style={{ marginTop: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Season calendar</h2>
+        <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>{data?.destination?.label || 'Season calendar'}</h2>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 13 }}>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             <input type="checkbox" checked={showSchool} onChange={e => setShowSchool(e.target.checked)} /> School holidays
           </label>
-          {COLLECTIONS.length > 1 && (
-            <select className="c-input" style={{ width: 'auto' }} value={slug} onChange={e => setSlug(e.target.value)} aria-label="Collection">
-              {COLLECTIONS.map(c => <option key={c.slug} value={c.slug}>{c.label}</option>)}
-            </select>
-          )}
         </div>
       </div>
       <div style={{ fontSize: 13, color: 'var(--c-fg-muted)', marginTop: 2, maxWidth: 820 }}>
         The cheapest price a guest could book, for a stay starting each Saturday over the next year.
         {data && <> {data.nights} nights, {data.guests}, as the collection cards price it.</>}{' '}
+        {data?.destination && data.destination.collections.length > 0 && <>Hotels from {data.destination.collections.map(c => c.title).join(', ')}.{' '}</>}
         Each row is coloured against that hotel’s own cheapest and dearest week, so you can see its seasons.
         Prices are checked in the background a few weeks at a time and refreshed about once a week.
         Hover a square for the price; click a hotel to see how its price moved.

@@ -7,9 +7,8 @@
  * from a fault in our card (Tina and Murali, 26 Nov 2026).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import PriceMoves from './PriceMoves';
-import SeasonCalendar from './SeasonCalendar';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
 
 type Cause = 'match' | 'card_supplier_price_up' | 'card_supplier_price_down' | 'card_supplier_no_rooms'
   | 'other_supplier_cheaper' | 'page_no_rooms' | 'unchecked';
@@ -61,8 +60,6 @@ export default function CardChecksPage() {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  // Season calendar hotel click -> open that hotel's price line below it.
-  const [focus, setFocus] = useState<{ hotelId: number; n: number } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -77,7 +74,6 @@ export default function CardChecksPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const differed = useMemo(() => new Set((data?.byHotel || []).filter(h => h.mismatches > 0).map(h => h.hotel_id)), [data]);
   const counted = (data?.byCause || []).filter(c => c.cause !== 'unchecked');
   const total = counted.reduce((n, c) => n + c.n, 0);
   const matched = counted.find(c => c.cause === 'match')?.n || 0;
@@ -96,6 +92,7 @@ export default function CardChecksPage() {
       <div style={{ fontSize: 13, color: 'var(--c-fg-muted)', marginTop: 2, maxWidth: 820 }}>
         Collection cards show a price saved every 6 hours. The hotel page asks the suppliers live. After every
         refresh we open each card’s hotel page for the same dates and compare. When they differ, this says why.
+        The season calendar and how prices moved are on <Link href="/console/season-calendar">Season calendar</Link>.
       </div>
 
       {err && <div className="c-error" style={{ marginTop: 12 }}>{err}</div>}
@@ -160,10 +157,6 @@ export default function CardChecksPage() {
               </table>
             </section>
           )}
-
-          <SeasonCalendar onPickHotel={id => setFocus(f => ({ hotelId: id, n: (f?.n || 0) + 1 }))} />
-
-          <PriceMoves days={days} differed={differed} focus={focus} />
 
           {data.byHotel.length > 0 && (
             <section style={{ marginTop: 24 }}>

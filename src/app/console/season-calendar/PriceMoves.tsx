@@ -151,7 +151,7 @@ function BigChart({ h }: { h: Hotel }) {
   );
 }
 
-export default function PriceMoves({ days, differed, focus }: { days: number; differed: Set<number>; focus?: { hotelId: number; n: number } | null }) {
+export default function PriceMoves({ days, differed, focus, country: presetCountry }: { days: number; differed: Set<number>; focus?: { hotelId: number; n: number } | null; country?: string }) {
   const span = Math.max(days, 7);
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -162,6 +162,9 @@ export default function PriceMoves({ days, differed, focus }: { days: number; di
   const [stars, setStars] = useState('');
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+
+  // The page's destination picker narrows this list to the same country.
+  useEffect(() => { setCountry(presetCountry || ''); }, [presetCountry]);
 
   // The season calendar's hotel names jump here: clear the filters, open that
   // hotel's chart and scroll to it.
