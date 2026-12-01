@@ -666,6 +666,10 @@ export default function ConsoleSearchPage() {
   const [detailHotel, setDetailHotel]   = useState<HotelHit | null>(null);
   const [detailExpanded, setDetailExpanded] = useState(false);
   const [rates, setRates]               = useState<AdminRate[]>([]);
+  // The stay the loaded rates were priced for. The search bar can be edited
+  // without a Re-check, so the outside-rate log reads the dates from here, not
+  // from the bar, to keep a logged price next to the rates it was compared with.
+  const [ratesFor, setRatesFor] = useState<{ hotelId: number; checkIn: string; checkOut: string; rooms: RoomGuests[] } | null>(null);
   // The cheapest rate loaded in the drawer, for the markup helper. Read from
   // the drawer's own rates so it follows a Re-check with new dates; the list
   // result it used before kept the first search's figures (Tina, Waldorf,
@@ -1255,6 +1259,7 @@ export default function ConsoleSearchPage() {
       }
       if (!json.success) throw new Error(json.details ? `${json.error}: ${json.details}` : (json.error || 'rates failed'));
       setRates((json.data.rates || []).map((r: AdminRate) => ({ ...r, _channel: channel })));
+      setRatesFor({ hotelId: Number(h.id), checkIn: useCheckIn, checkOut: useCheckOut, rooms });
       setPresentation(json.data.presentation || null);
       setDetailContent(json.data.hotel || null);
       // Persist the rate_decisions audit trail id so /choose and
@@ -2295,6 +2300,9 @@ export default function ConsoleSearchPage() {
               cheapestNetAud={drawerCheapest?.net ?? detailHotel.priced?.netTotalAud ?? null}
               cheapestSellAud={drawerCheapest?.sell ?? detailHotel.priced?.sellTotalAud ?? null}
               roomRates={rates}
+              stay={ratesFor && ratesFor.hotelId === Number(detailHotel.id) ? ratesFor : null}
+              hotelCity={detailHotel.city || null}
+              hotelCountry={detailHotel.country || null}
               onSaved={(row, opts) => {
                 refreshControl(detailHotel.id, row);
                 // Markup changed → re-fetch rates bypassing the backend cache so
@@ -3509,8 +3517,12 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
   );
 }
 
-function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNetAud, cheapestSellAud, roomRates, onSaved, onCloseDrawer }: {
+function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNetAud, cheapestSellAud, roomRates, stay, hotelCity, hotelCountry, onSaved, onCloseDrawer }: {
   hotelId: number;
+  /** The stay the loaded rates were priced for (dates + guests). */
+  stay?: { checkIn: string; checkOut: string; rooms: RoomGuests[] } | null;
+  hotelCity?: string | null;
+  hotelCountry?: string | null;
   /** Rates loaded in the drawer, so a room-type markup can show which rooms
       it reaches and what they would sell for. */
   roomRates?: AdminRate[];
@@ -4336,6 +4348,14 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
 
               {/* ── Rate comparison (own endpoint, like Editorial) ── */}
               <ManageGroup title="Rate comparison">
+                <OutsideRates
+                  hotelId={hotelId}
+                  hotelName={hotelName}
+                  city={hotelCity ?? null}
+                  country={hotelCountry ?? null}
+                  stay={stay ?? null}
+                  rates={roomRates || []}
+                />
                 <RateComparisonLog hotelId={hotelId} userEmail={userEmail} />
               </ManageGroup>
 
@@ -4597,6 +4617,302 @@ const checkLabelStyle: React.CSSProperties = {
 // Hummingbird are ours (we book them); Expedia and the hotel direct are
 // benchmarks we can't book but need to know about — that asymmetry is the whole
 // reason the comparison is worth recording by hand.
+// ─── Outside rates (Amadeus etc.) ─────────────────────────────────
+// Prices someone found where we cannot book through the engine: Amadeus in the
+// GDS terminal (no Amadeus contract yet), Booking.com, Expedia, the hotel's own
+// site. Logged against the stay the drawer's rates were priced for, with our
+// own cheapest net and sell at that moment, so the gap stays a dated fact.
+// Report: /console/rate-checks. Records only; it never changes pricing.
+const OUTSIDE_SOURCES: Array<{ key: string; label: string }> = [
+  { key: 'amadeus',      label: 'Amadeus' },
+  { key: 'booking_com',  label: 'Booking.com' },
+  { key: 'expedia',      label: 'Expedia' },
+  { key: 'hotel_direct', label: 'Hotel direct' },
+  { key: 'other',        label: 'Other' },
+];
+const outsidePlanLabel = (pl: string) => MEAL_PLAN_CHOICES.find((c) => c.value === pl)?.label || pl;
+const OUTSIDE_CURRENCIES = ['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'SGD', 'AED', 'JPY'];
+
+type OutsideRate = {
+  id: number;
+  logged_at: string;
+  logged_by: string | null;
+  source: string;
+  source_label: string;
+  room_name: string | null;
+  board: string | null;
+  refundable: boolean | null;
+  price_total: number;
+  currency: string;
+  price_aud: number | null;
+  fx_note: string | null;
+  our_sell_aud: number | null;
+  our_net_aud: number | null;
+  gap_aud: number | null;
+  gap_pct: number | null;
+  verdict: 'we_cheaper' | 'they_cheaper' | 'same' | 'no_compare';
+  note: string | null;
+};
+
+const audWhole = (n: number | null | undefined) =>
+  n == null ? '—' : `AUD ${Math.round(n).toLocaleString('en-AU')}`;
+const shortDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' });
+const stayDay = (ymd: string) =>
+  new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function outsideVerdict(r: { verdict: string; gap_aud: number | null; gap_pct: number | null }) {
+  if (r.verdict === 'no_compare' || r.gap_aud == null) return { text: 'Cannot compare', color: 'var(--c-fg-muted)' };
+  if (r.verdict === 'same') return { text: 'Same price', color: 'var(--c-fg-soft)' };
+  const amt = `$${Math.abs(Math.round(r.gap_aud)).toLocaleString('en-AU')} (${Math.abs(r.gap_pct ?? 0).toFixed(1)}%)`;
+  return r.verdict === 'we_cheaper'
+    ? { text: `We're cheaper by ${amt}`, color: 'var(--c-success, #2e7d32)' }
+    : { text: `They're cheaper by ${amt}`, color: 'var(--c-danger, #c33)' };
+}
+
+function OutsideRates({ hotelId, hotelName, city, country, stay, rates }: {
+  hotelId: number;
+  hotelName: string;
+  city: string | null;
+  country: string | null;
+  stay: { checkIn: string; checkOut: string; rooms: RoomGuests[] } | null;
+  rates: AdminRate[];
+}) {
+  const [rows, setRows] = useState<OutsideRate[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [f, setF] = useState({ source: 'amadeus', sourceOther: '', room: '', board: 'breakfast', refundable: '' as '' | 'yes' | 'no', price: '', currency: 'AUD', note: '' });
+
+  // Cheapest rate per supplier, and overall, in AUD: what the drawer shows.
+  const ours = useMemo(() => {
+    const bySupplier = new Map<string, { supplier: string; sell: number; net: number | null; room: string; board: string; refundable: boolean | null }>();
+    for (const r of rates) {
+      const sell = Number(r.pricing?.aud?.totalAmount);
+      if (!(sell > 0)) continue;
+      const cur = bySupplier.get(r.supplier);
+      if (cur && cur.sell <= sell) continue;
+      const net = Number(r.pricing?.net?.aud?.totalAmount);
+      bySupplier.set(r.supplier, {
+        supplier: r.supplier, sell, net: net > 0 ? net : null,
+        room: r.displayRoomName || r.roomGroupName || r.roomTypeName, board: r.ratePlan || 'nomeal', refundable: r.refundable,
+      });
+    }
+    const list = [...bySupplier.values()].sort((a, b) => a.sell - b.sell);
+    return { list, best: list[0] || null };
+  }, [rates]);
+
+  const load = useCallback(async () => {
+    if (!stay) { setRows([]); return; }
+    try {
+      const qs = new URLSearchParams({ hotelId: String(hotelId), checkIn: stay.checkIn, checkOut: stay.checkOut, limit: '50' });
+      const res = await fetch(`/api/admin/outside-rates?${qs}`, { cache: 'no-store' });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || j.message || `HTTP ${res.status}`);
+      setRows(j.data.rows || []);
+      setErr(null);
+    } catch (e: any) { setErr(`Could not load logged rates: ${e.message}`); }
+  }, [hotelId, stay?.checkIn, stay?.checkOut]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async () => {
+    if (!stay) return;
+    setSaving(true); setErr(null);
+    try {
+      const best = ours.best;
+      const res = await fetch('/api/admin/outside-rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: hotelId, hotel_name: hotelName, city, country,
+          check_in: stay.checkIn, check_out: stay.checkOut,
+          guests: stay.rooms.map((r) => ({ adults: r.adults, children: r.childrenAges || [] })),
+          source: f.source, source_other: f.source === 'other' ? f.sourceOther.trim() : null,
+          room_name: f.room.trim() || null, board: f.board || null,
+          refundable: f.refundable === '' ? null : f.refundable === 'yes',
+          price_total: Number(f.price), currency: f.currency, note: f.note.trim() || null,
+          our_sell_aud: best?.sell ?? null, our_net_aud: best?.net ?? null,
+          our_supplier: best?.supplier ?? null, our_room_name: best?.room ?? null,
+          our_board: best?.board ?? null, our_refundable: best?.refundable ?? null,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || j.message || `HTTP ${res.status}`);
+      setF((x) => ({ ...x, room: '', price: '', note: '', sourceOther: '' }));
+      setOpen(false);
+      await load();
+    } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
+  };
+
+  const remove = async (id: number) => {
+    if (!confirm('Delete this logged rate?')) return;
+    await fetch(`/api/admin/outside-rates/${id}`, { method: 'DELETE' }).catch(() => null);
+    await load();
+  };
+
+  if (!stay) {
+    return (
+      <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginBottom: 14 }}>
+        Load rates for this hotel to compare them with Amadeus or another site.
+      </div>
+    );
+  }
+
+  const guests = stay.rooms.reduce((n, r) => n + r.adults, 0);
+  const kids = stay.rooms.reduce((n, r) => n + (r.childrenAges?.length || 0), 0);
+  const nights = Math.round((Date.parse(stay.checkOut) - Date.parse(stay.checkIn)) / 86400000);
+  const cell: React.CSSProperties = { padding: '6px 8px', borderTop: '1px solid var(--c-line)', verticalAlign: 'top' };
+  const num: React.CSSProperties = { ...cell, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+  const hasAmadeus = rows.some((r) => r.source === 'amadeus');
+
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-fg-soft)', marginBottom: 6 }}>
+        Our suppliers against other sites, whole stay: {stayDay(stay.checkIn)} to {stayDay(stay.checkOut)} · {nights} night{nights === 1 ? '' : 's'} · {guests} adult{guests === 1 ? '' : 's'}{kids ? `, ${kids} child${kids === 1 ? '' : 'ren'}` : ''}
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+          <thead>
+            <tr style={{ color: 'var(--c-fg-muted)', fontSize: 11, textAlign: 'left' }}>
+              <th style={{ padding: '4px 8px' }}>Where</th>
+              <th style={{ padding: '4px 8px' }}>Cheapest room</th>
+              <th style={{ padding: '4px 8px', textAlign: 'right' }}>Net</th>
+              <th style={{ padding: '4px 8px', textAlign: 'right' }}>Client pays</th>
+              <th style={{ padding: '4px 8px' }}>Against our cheapest</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {ours.list.map((o) => (
+              <tr key={o.supplier}>
+                <td style={{ ...cell, fontWeight: 600, textTransform: 'capitalize' }}>{o.supplier}</td>
+                <td style={cell}>{o.room} <span style={{ color: 'var(--c-fg-muted)' }}>· {outsidePlanLabel(o.board)}{o.refundable === false ? ' · non-refundable' : o.refundable ? ' · refundable' : ''}</span></td>
+                <td style={num}>{audWhole(o.net)}</td>
+                <td style={num}>{audWhole(o.sell)}</td>
+                <td style={{ ...cell, color: 'var(--c-fg-muted)' }}>{ours.best === o ? 'Our cheapest' : ''}</td>
+                <td style={cell} />
+              </tr>
+            ))}
+            {!ours.list.length && (
+              <tr><td colSpan={6} style={{ ...cell, color: 'var(--c-fg-muted)' }}>None of our suppliers has a price for this stay.</td></tr>
+            )}
+            {rows.map((r) => {
+              const v = outsideVerdict(r);
+              return (
+                <tr key={r.id} style={{ background: 'var(--c-bg-soft)' }}>
+                  <td style={{ ...cell, fontWeight: 600 }}>
+                    {r.source_label}
+                    <div style={{ fontWeight: 400, fontSize: 11, color: 'var(--c-fg-muted)' }}>
+                      logged by {r.logged_by ? r.logged_by.split('@')[0] : 'unknown'}, {shortDay(r.logged_at)}
+                    </div>
+                  </td>
+                  <td style={cell}>
+                    {r.room_name || '—'} <span style={{ color: 'var(--c-fg-muted)' }}>· {r.board ? outsidePlanLabel(r.board) : 'meals not given'}{r.refundable === false ? ' · non-refundable' : r.refundable ? ' · refundable' : ''}</span>
+                    {r.note && <div style={{ fontSize: 11, color: 'var(--c-fg-soft)', whiteSpace: 'pre-line' }}>{r.note}</div>}
+                  </td>
+                  <td style={{ ...num, color: 'var(--c-fg-muted)' }} title="Their net is not known">—</td>
+                  <td style={num} title={r.fx_note || undefined}>
+                    {audWhole(r.price_aud)}
+                    {r.currency !== 'AUD' && (
+                      <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>{r.currency} {Math.round(r.price_total).toLocaleString('en-AU')}</div>
+                    )}
+                  </td>
+                  <td style={{ ...cell, color: v.color, fontWeight: 600 }}>
+                    {v.text}
+                    <div style={{ fontWeight: 400, fontSize: 11, color: 'var(--c-fg-muted)' }}>
+                      ours was {audWhole(r.our_sell_aud)} when logged
+                    </div>
+                  </td>
+                  <td style={cell}>
+                    <button className="c-btn" style={{ padding: '1px 6px', fontSize: 10 }} onClick={() => void remove(r.id)} title="Delete this logged rate">✕</button>
+                  </td>
+                </tr>
+              );
+            })}
+            {!hasAmadeus && (
+              <tr>
+                <td style={{ ...cell, fontWeight: 600 }}>Amadeus</td>
+                <td colSpan={5} style={{ ...cell, color: 'var(--c-fg-muted)' }}>Not checked for these dates yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {!open ? (
+        <button className="c-btn" style={{ marginTop: 8 }} onClick={() => setOpen(true)}><Plus size={13} /> Log a rate</button>
+      ) : (
+        <div style={{ marginTop: 10, padding: 12, border: '1px solid var(--c-line)', borderRadius: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+            <Field label="Where you saw it">
+              <select className="c-input" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
+                {OUTSIDE_SOURCES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+            </Field>
+            {f.source === 'other' && (
+              <Field label="Which site?">
+                <input className="c-input" value={f.sourceOther} onChange={(e) => setF({ ...f, sourceOther: e.target.value })} placeholder="e.g. Agoda" />
+              </Field>
+            )}
+            <Field label="Room">
+              <input className="c-input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} placeholder="e.g. Water Villa" />
+            </Field>
+            <Field label="Meals">
+              <select className="c-input" value={f.board} onChange={(e) => setF({ ...f, board: e.target.value })}>
+                {MEAL_PLAN_CHOICES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Refundable?">
+              <select className="c-input" value={f.refundable} onChange={(e) => setF({ ...f, refundable: e.target.value as '' | 'yes' | 'no' })}>
+                <option value="">Not sure</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </Field>
+            <Field label="Total for the stay">
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className="c-input" type="number" min="0" step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="e.g. 4100" style={{ flex: 1, minWidth: 0 }} />
+                <select className="c-input" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} style={{ width: 78 }}>
+                  {OUTSIDE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              {f.currency !== 'AUD' && f.currency !== 'USD' && (
+                <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 4 }}>
+                  We may not hold a {f.currency} exchange rate. If not, it is saved without an AUD figure and cannot be compared.
+                </div>
+              )}
+            </Field>
+          </div>
+          <Field label="Note (optional)" style={{ marginTop: 10 }}>
+            <textarea className="c-input" rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. includes seaplane, 2 nights free" style={{ resize: 'vertical', fontFamily: 'inherit' }} />
+          </Field>
+          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)', marginTop: 8 }}>
+            {ours.best
+              ? <>Saved with our cheapest right now: {ours.best.supplier}, {ours.best.room}, net {audWhole(ours.best.net)}, client pays {audWhole(ours.best.sell)}.</>
+              : <>We have no price of our own for this stay, so it is saved without one.</>}
+            {' '}Prices in another currency are turned into AUD with our exchange rate, buffer included.
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <button
+              className="c-btn c-btn-primary"
+              onClick={() => void save()}
+              disabled={saving || !(Number(f.price) > 0) || (f.source === 'other' && !f.sourceOther.trim())}
+            >
+              {saving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Save rate
+            </button>
+            <button className="c-btn" onClick={() => setOpen(false)} disabled={saving}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {err && <div style={{ fontSize: 11.5, color: 'var(--c-danger, #c33)', marginTop: 8 }}>{err}</div>}
+      <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 6 }}>
+        All checks: <a href="/console/rate-checks" style={{ color: 'inherit', textDecoration: 'underline' }}>Rate checks</a>. Records only; it does not change pricing.
+      </div>
+    </div>
+  );
+}
+
 const RATE_SOURCES: Array<{ key: string; label: string }> = [
   { key: 'ratehawk',     label: 'RateHawk' },
   { key: 'expedia',      label: 'Expedia' },
