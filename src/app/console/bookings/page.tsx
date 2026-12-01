@@ -103,6 +103,22 @@ function currentPenalty(b: Pick<Booking, 'bookingDetails' | 'currency'>) {
   return { amount: Number(step.amount), currency: step.currency || b.currency, until: step.until || null };
 }
 
+// Refundable or not, as the supplier stated it when the rate was booked
+// (RateHawk: free_cancellation_before). Shown even when no penalty ladder was
+// captured, which is the usual case for a non-refundable rate.
+function refundTerms(b: Pick<Booking, 'bookingDetails'>): { text: string; nonRefundable: boolean } | null {
+  const t = b.bookingDetails?.rateTerms;
+  if (!t) return null;
+  const deadline = t.supplierCancellationDeadlineUtc;
+  if (t.refundable === false || (!deadline && /non.?refundable/i.test(t.cancellationPolicy || ''))) {
+    return { text: 'Non-refundable', nonRefundable: true };
+  }
+  if (deadline) {
+    return { text: `Refundable until ${new Date(deadline).toLocaleDateString('en-AU', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' })}`, nonRefundable: false };
+  }
+  return t.refundable === true ? { text: 'Refundable', nonRefundable: false } : null;
+}
+
 // A booking still waiting on the supplier is not live yet, so there is nothing
 // to cancel, resend or reprice.
 const isActive = (status: string) => status !== 'cancelled' && status !== 'awaiting_supplier_confirmation';
@@ -400,6 +416,15 @@ export default function ConsoleBookingsPage() {
                           {b.bookingDetails.rateTerms.ratePlan ? ` · ${b.bookingDetails.rateTerms.ratePlan}` : ''}
                         </div>
                       )}
+                      {(() => {
+                        const rt = refundTerms(b);
+                        if (!rt) return null;
+                        return (
+                          <div style={{ fontSize: 11.5, marginTop: 2, fontWeight: rt.nonRefundable ? 600 : 400, color: rt.nonRefundable ? '#b45309' : 'var(--c-fg-muted)' }}>
+                            {rt.text}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
                       <div>{fmtStayDate(checkIn)} → {fmtStayDate(checkOut)}</div>
@@ -1064,6 +1089,16 @@ function BookingDetailSidebar({ booking, onClose, onChanged }: { booking: Bookin
           <Section label="Status">
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <StatusPill status={b.status} />
+              {(() => {
+                const rt = refundTerms(b);
+                if (!rt) return null;
+                return (
+                  <span style={{ fontSize: 12, fontWeight: 600, color: rt.nonRefundable ? '#b45309' : 'var(--c-fg-soft)' }}
+                    title="From the supplier's terms when the rate was booked">
+                    {rt.text}
+                  </span>
+                );
+              })()}
               {/* Supplier ref is the number on their invoice (RateHawk's order
                   id). The hotel confirmation is what the guest uses. */}
               {b.supplierReference && (
