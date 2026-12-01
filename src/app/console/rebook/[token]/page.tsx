@@ -62,6 +62,12 @@ export default function RebookDecisionPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<any>(null);
+  // A non-refundable (or unconfirmed) offered rate needs a tick before Rebook
+  // unlocks. Every fresh check of the rate clears it.
+  const [termsAck, setTermsAck] = useState(false);
+  useEffect(() => { setTermsAck(false); }, [data]);
+  const offeredRefundable: boolean | null = typeof data?.now?.refundable === 'boolean' ? data.now.refundable : null;
+  const needsAck = !!data?.now?.stillCheaper && offeredRefundable !== true;
 
   const load = useCallback(async () => {
     setErr(null);
@@ -97,7 +103,7 @@ export default function RebookDecisionPage() {
       const r = await fetch(`/api/admin/rebook/${data.candidate.id}/${what}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-consultant-email': user?.email || '' },
-        body: JSON.stringify({}),
+        body: JSON.stringify(what === 'execute' && offeredRefundable === false && termsAck ? { acknowledgedNonRefundable: true } : {}),
       });
       const j = await r.json();
       if (!r.ok || !j.success) throw new Error(j.message || j.error || `${what} failed`);
@@ -162,10 +168,27 @@ export default function RebookDecisionPage() {
         </Note>
       )}
 
+      {needsAck && !done && (
+        <label style={{
+          display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.45, marginTop: 18,
+          padding: '8px 10px', borderRadius: 6,
+          border: `1px solid ${offeredRefundable === false ? 'var(--c-danger)' : 'var(--c-line)'}`,
+          color: offeredRefundable === false ? 'var(--c-danger)' : 'var(--c-fg-soft)',
+          fontWeight: offeredRefundable === false ? 600 : 400,
+        }}>
+          <input type="checkbox" checked={termsAck} onChange={(e) => setTermsAck(e.target.checked)} style={{ marginTop: 2 }} />
+          <span>
+            {offeredRefundable === false
+              ? 'I understand this rate is non-refundable. The full amount is charged and can’t be refunded.'
+              : 'Cancellation terms not confirmed by the supplier. I’ve checked them.'}
+          </span>
+        </label>
+      )}
+
       <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
         <button
           className="c-btn c-btn-primary"
-          disabled={!data.actionable || !!busy || !!done}
+          disabled={!data.actionable || !!busy || !!done || (needsAck && !termsAck)}
           onClick={() => act('execute')}
         >
           {busy === 'execute' ? 'Rebooking…' : `Rebook and save ${money(live.saving, live.currency)}`}

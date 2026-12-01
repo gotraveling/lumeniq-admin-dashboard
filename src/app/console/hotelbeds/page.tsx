@@ -17,7 +17,7 @@
  * (AT_HOTEL) rates are hidden too: we book on agency credit, never with a card.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Minus, Plus, Search } from 'lucide-react';
 import { useConsoleRole } from '@/lib/useConsoleRole';
@@ -494,7 +494,13 @@ function BookStep({ sel, query, sourceMarket, showNet, onBack, onBooked }: {
     ? { firstName: holder.firstName, lastName: holder.lastName } : roomGuests[i]);
   const namesOk = holder.firstName.trim() && holder.lastName.trim()
     && query.rooms.every((_, i) => guestFor(i).firstName.trim() && guestFor(i).lastName.trim());
-  const canConfirm = !!namesOk && ack && !busy && !sel.commentsLoading;
+  // Non-refundable or unstated terms need their own tick (same rule as the
+  // main console book flow). A different rate clears it.
+  const refundState: 'refundable' | 'nonrefundable' | 'unknown' =
+    r.nonRefundable || r.refundable === false ? 'nonrefundable' : r.refundable ? 'refundable' : 'unknown';
+  const [termsAck, setTermsAck] = useState(false);
+  useEffect(() => { setTermsAck(false); }, [sel.bookingRateKey, refundState]);
+  const canConfirm = !!namesOk && ack && (refundState === 'refundable' || termsAck) && !busy && !sel.commentsLoading;
 
   async function confirm() {
     setBusy(true);
@@ -607,6 +613,19 @@ function BookStep({ sel, query, sourceMarket, showNet, onBack, onBooked }: {
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} style={{ marginTop: 3 }} />
             <span>I have read the rate comments, the cancellation policy, the board and the total price.</span>
           </label>
+
+          {refundState === 'nonrefundable' && (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--c-danger)', fontWeight: 600 }}>
+              <input type="checkbox" checked={termsAck} onChange={(e) => setTermsAck(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>I understand this rate is non-refundable. The full amount is charged and can&apos;t be refunded.</span>
+            </label>
+          )}
+          {refundState === 'unknown' && (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13 }}>
+              <input type="checkbox" checked={termsAck} onChange={(e) => setTermsAck(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>Cancellation terms not confirmed by the supplier. I&apos;ve checked them.</span>
+            </label>
+          )}
 
           {error && <div className="c-error">{error} — do not book again until the booking list confirms nothing was made.</div>}
 

@@ -748,6 +748,16 @@ export default function ConsoleSearchPage() {
   const [prebookBusy, setPrebookBusy]       = useState(false);
   const [prebookErr, setPrebookErr]         = useState<string | null>(null);
   const [acceptedNewPrice, setAcceptedNewPrice] = useState(false);
+  // Is the rate being booked refundable? The prebook answer replaces the
+  // search-time one when it has one. null = the supplier did not say.
+  // Tina booked a non-refundable rate without noticing (Dec 2026), so a
+  // non-refundable or unconfirmed rate needs a tick before Confirm unlocks.
+  const chosenRefundable: boolean | null = chosenRate
+    ? (typeof prebook?.isFreeCancellation === 'boolean' ? prebook.isFreeCancellation : (chosenRate.refundable ?? null))
+    : null;
+  const [termsAck, setTermsAck] = useState(false);
+  // A new rate, or new terms for the same rate, needs a fresh tick.
+  useEffect(() => { setTermsAck(false); }, [chosenRate, chosenRefundable]);
   // Inline edit-search on the detail header.
   const [editingSearch, setEditingSearch] = useState(false);
 
@@ -1559,6 +1569,12 @@ export default function ConsoleSearchPage() {
       setBookingErr('Customer first name, last name and email are required.');
       return;
     }
+    if (chosenRefundable !== true && !termsAck) {
+      setBookingErr(chosenRefundable === false
+        ? 'Tick the box to confirm you understand this rate is non-refundable.'
+        : 'Tick the box to confirm you have checked the cancellation terms.');
+      return;
+    }
     setBookingBusy(true);
     setBookingErr(null);
 
@@ -1707,6 +1723,11 @@ export default function ConsoleSearchPage() {
           cancellationPenaltyPercent:      (chosenRate as any).cancellationPenaltyPercent ?? null,
           availabilityType:        chosenRate.availabilityType ?? null,
           taxes:                   chosenRate.taxes ?? null,
+          // What the consultant ticked at Confirm. Kept here because the
+          // snapshot is filed whole with the booking (booking_details).
+          refundableAtConfirm:     chosenRefundable,
+          acknowledgedNonRefundable:    chosenRefundable === false && termsAck,
+          acknowledgedUnconfirmedTerms: chosenRefundable == null && termsAck,
           pricing: {
             currency:   chosenRate.pricing?.currency ?? null,
             audSource:  chosenRate.pricing?.audSource ?? null,
@@ -1728,6 +1749,7 @@ export default function ConsoleSearchPage() {
         expectedNetCurrency:     prebook?.currency ?? undefined,
         cancellationDeadlineUtc: chosenRate.cancellationDeadlineUtc || undefined,
         refundable:              chosenRate.refundable ?? undefined,
+        acknowledgedNonRefundable: chosenRefundable === false && termsAck ? true : undefined,
         // Audit-trail handoff: stamp the rate_decisions row with this
         // booking's internalBookingId once it's created.
         searchId:            searchId || undefined
@@ -2617,7 +2639,11 @@ export default function ConsoleSearchPage() {
           prebook={prebook}
           acceptedNewPrice={acceptedNewPrice}
           onAcceptNewPrice={() => setAcceptedNewPrice(true)}
-          canSubmit={!!prebook?.prebookHash && acceptedNewPrice}
+          canSubmit={!!prebook?.prebookHash && acceptedNewPrice && (chosenRefundable === true || termsAck)}
+          refundableNow={chosenRefundable}
+          freeCancelUntilUtc={prebook?.supplierCancellationDeadlineUtc ?? chosenRate.supplierCancellationDeadlineUtc ?? null}
+          termsAck={termsAck}
+          onTermsAck={setTermsAck}
           onClose={() => { setChosenRate(null); setBookingErr(null); setBookingResult(null); }}
           onConfirm={confirmBooking}
           onBookAnother={() => { setBookingResult(null); setChosenRate(null); setCustFirst(''); setCustLast(''); setCustEmail(''); setCustPhone(''); }}
@@ -7370,6 +7396,12 @@ function BookingSidebar(props: {
   acceptedNewPrice: boolean;
   onAcceptNewPrice: () => void;
   canSubmit: boolean;
+  /** true / false / null (supplier did not say), after prebook. */
+  refundableNow: boolean | null;
+  /** The supplier's free-cancellation deadline, never our buffered one. */
+  freeCancelUntilUtc: string | null;
+  termsAck: boolean;
+  onTermsAck: (v: boolean) => void;
   onClose: () => void;
   onConfirm: () => void;
   onBookAnother: () => void;
@@ -7842,6 +7874,24 @@ function BookingSidebar(props: {
               </button>
             </>
           ) : (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {props.refundableNow === false && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, lineHeight: 1.45, color: 'var(--c-danger)', fontWeight: 600, padding: '8px 10px', border: '1px solid var(--c-danger)', borderRadius: 6 }}>
+                <input type="checkbox" checked={props.termsAck} onChange={(e) => props.onTermsAck(e.target.checked)} style={{ marginTop: 2 }} />
+                <span>I understand this rate is non-refundable. The full amount is charged and can&apos;t be refunded.</span>
+              </label>
+            )}
+            {props.refundableNow == null && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, lineHeight: 1.45, color: 'var(--c-fg-soft)', padding: '8px 10px', border: '1px solid var(--c-line)', borderRadius: 6 }}>
+                <input type="checkbox" checked={props.termsAck} onChange={(e) => props.onTermsAck(e.target.checked)} style={{ marginTop: 2 }} />
+                <span>Cancellation terms not confirmed by the supplier. I&apos;ve checked them.</span>
+              </label>
+            )}
+            {props.refundableNow === true && props.freeCancelUntilUtc && (
+              <div style={{ fontSize: 12, color: 'var(--c-success)' }}>
+                Free cancellation until {fmtCancelDate(props.freeCancelUntilUtc)}
+              </div>
+            )}
             <button
               className="c-btn c-btn-primary"
               onClick={props.onConfirm}
@@ -7850,8 +7900,10 @@ function BookingSidebar(props: {
               // a hash the booking would 400 at the supplier; without
               // accepting price change ETG §1.1 would flag the booking.
               disabled={props.busy || !props.canSubmit}
-              title={!props.canSubmit ? 'Verifying rate or awaiting price-change confirmation' : ''}
-              style={{ flex: 1, justifyContent: 'center', opacity: props.canSubmit ? 1 : 0.6 }}
+              title={!props.canSubmit
+                ? (props.refundableNow !== true && !props.termsAck ? 'Tick the box above to continue' : 'Verifying rate or awaiting price-change confirmation')
+                : ''}
+              style={{ justifyContent: 'center', opacity: props.canSubmit ? 1 : 0.6 }}
             >
               {props.busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
               {props.busy ? 'Booking…' : (() => {
@@ -7883,6 +7935,7 @@ function BookingSidebar(props: {
                   : `${verb} · ${fmtMoney(q.amount)} ${q.currency}`;
               })()}
             </button>
+            </div>
           )}
         </div>
       </aside>
