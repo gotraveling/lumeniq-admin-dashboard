@@ -106,6 +106,22 @@ function currentPenalty(b: Pick<Booking, 'bookingDetails' | 'currency'>) {
 // Refundable or not, as the supplier stated it when the rate was booked
 // (RateHawk: free_cancellation_before). Shown even when no penalty ladder was
 // captured, which is the usual case for a non-refundable rate.
+/** The booked hotel in Search, with the same dates and party, so rebooking is one click. */
+function hotelSearchHref(b: any): string | null {
+  const id = b.bookingDetails?.hotelId ?? b.hotelId;
+  if (!id) return null;
+  const sp = b.bookingDetails?.searchParams || {};
+  const q = new URLSearchParams({ hotelId: String(id) });
+  if (b.supplierId) q.set('supplier', String(b.supplierId));
+  if (sp.checkIn) q.set('checkIn', String(sp.checkIn).slice(0, 10));
+  if (sp.checkOut) q.set('checkOut', String(sp.checkOut).slice(0, 10));
+  for (const g of (Array.isArray(sp.guests) ? sp.guests : [])) {
+    const kids = (g.children || []).map((c: any) => (typeof c === 'object' ? c?.age : c)).filter((n: any) => Number.isFinite(Number(n)));
+    q.append('r', `${g.adults || 2}${kids.length ? '|' + kids.join(',') : ''}`);
+  }
+  return `/console/search?${q}`;
+}
+
 function refundTerms(b: Pick<Booking, 'bookingDetails'>): { text: string; nonRefundable: boolean } | null {
   const t = b.bookingDetails?.rateTerms;
   if (!t) return null;
@@ -400,7 +416,12 @@ export default function ConsoleBookingsPage() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 500 }}>
-                        {b.hotelName || (hotelId ? `Hotel #${hotelId}` : '?')}
+                        {hotelSearchHref(b) ? (
+                          <a href={hotelSearchHref(b)!} target="_blank" rel="noopener" title="Open this hotel in Search with the same dates and guests"
+                            onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                            {b.hotelName || `Hotel #${hotelId}`}
+                          </a>
+                        ) : (b.hotelName || '?')}
                       </div>
                       {(b.hotelCity || b.hotelCountry) && (
                         <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
@@ -1121,7 +1142,14 @@ function BookingDetailSidebar({ booking, onClose, onChanged }: { booking: Bookin
           </Section>
 
           <Section label="Hotel">
-            <div style={{ fontWeight: 600, fontSize: 15 }}>{b.hotelName || `Hotel #${b.bookingDetails?.hotelId}`}</div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>
+              {hotelSearchHref(b) ? (
+                <a href={hotelSearchHref(b)!} target="_blank" rel="noopener" title="Open this hotel in Search with the same dates and guests"
+                  style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                  {b.hotelName || `Hotel #${b.bookingDetails?.hotelId}`}
+                </a>
+              ) : b.hotelName}
+            </div>
             <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{[b.hotelCity, b.hotelCountry].filter(Boolean).join(', ') || '—'}</div>
             <div className="c-mono" style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 4 }}>id {b.bookingDetails?.hotelId} · {b.supplierId}</div>
           </Section>
