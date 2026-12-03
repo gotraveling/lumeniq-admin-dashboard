@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const auth = await requireConsoleUser(request);
   if ('response' in auth) return auth.response;
   return NextResponse.json(
-    { email: auth.user.email, certifier: auth.user.certifier, admin: auth.user.admin },
+    { email: auth.user.email, certifier: auth.user.certifier, admin: auth.user.admin, roomMapper: auth.user.roomMapper },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

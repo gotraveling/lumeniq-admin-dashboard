@@ -16,17 +16,20 @@ export type ConsoleRole = {
   isAdmin: boolean;
   /** A Hotelbeds certifier: sees /console/hotelbeds only, sell prices only. */
   isCertifier: boolean;
+  /** May open Room Mappings without being an admin. */
+  isRoomMapper: boolean;
   loading: boolean;
 };
 
 export function useConsoleRole(): ConsoleRole {
   const [role, setRole] = useState<string | null>(null);
   const [isCertifier, setIsCertifier] = useState(false);
+  const [isRoomMapper, setIsRoomMapper] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const unsub = onIdTokenChanged(auth, async (u) => {
-      if (!u) { setRole(null); setIsCertifier(false); setLoading(false); return; }
+      if (!u) { setRole(null); setIsCertifier(false); setIsRoomMapper(false); setLoading(false); return; }
       setLoading(true);
       try {
         const t = await u.getIdTokenResult();
@@ -39,6 +42,7 @@ export function useConsoleRole(): ConsoleRole {
           const res = await fetch('/api/console/me', { headers: { Authorization: `Bearer ${t.token}` }, cache: 'no-store' });
           const me = res.ok ? await res.json() : null;
           setIsCertifier(me?.certifier === true);
+          setIsRoomMapper(me?.roomMapper === true);
         } catch {
           setIsCertifier(false);
         }
@@ -50,5 +54,5 @@ export function useConsoleRole(): ConsoleRole {
     return () => unsub();
   }, []);
 
-  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, loading };
+  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, isRoomMapper, loading };
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApps, initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { isCertifierEmail, certifierMayCall } from './certifierPolicy';
+import { isRoomMapperEmail } from './roomMapperPolicy';
 
 /**
  * Server-side proof of who is calling.
@@ -44,6 +45,8 @@ export type ConsoleUser = {
   role: string | null;
   /** A Hotelbeds certifier: may use /console/hotelbeds and nothing else. */
   certifier: boolean;
+  /** Not an admin, but may use Room Mappings (roomMapperPolicy). */
+  roomMapper: boolean;
 };
 
 // Hotelbeds' certifiers sign in to this console to test our integration. They
@@ -72,6 +75,7 @@ export async function getConsoleUser(request: NextRequest): Promise<ConsoleUser 
       admin: !certifier && (decoded.admin === true || decoded.role === 'admin'),
       role: certifier ? null : (typeof decoded.role === 'string' ? decoded.role : null),
       certifier,
+      roomMapper: !certifier && isRoomMapperEmail(decoded.email),
     };
   } catch {
     return null;

@@ -113,7 +113,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, loading] = useAuthState(auth);
-  const { isAdmin, isCertifier, loading: roleLoading } = useConsoleRole();
+  const { isAdmin, isCertifier, isRoomMapper, loading: roleLoading } = useConsoleRole();
 
   // Prove who is calling, on every console request to our own API.
   //
@@ -145,10 +145,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       if (!certifierMayOpen(pathname)) router.replace('/console/hotelbeds');
       return;
     }
-    if (!isAdmin && !consultantMayAccess(pathname)) {
+    const mapperPage = isRoomMapper && pathname.startsWith('/console/room-mappings');
+    if (!isAdmin && !mapperPage && !consultantMayAccess(pathname)) {
       router.replace('/console/search');
     }
-  }, [loading, user, roleLoading, isAdmin, isCertifier, pathname, router]);
+  }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, pathname, router]);
 
   // Block render until firebase has answered. Otherwise the shell
   // flashes briefly before the redirect on slow connections — that
@@ -186,7 +187,8 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             // Hide admin-only items (and any section left empty) from
             // consultants. A certifier sees the Hotelbeds item only.
             const items = section.items.filter((it) =>
-              isCertifier ? certifierMayOpen(it.href) : (isAdmin || !it.adminOnly));
+              isCertifier ? certifierMayOpen(it.href)
+                : (isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/room-mappings')));
             if (items.length === 0) return null;
             return (
             <div key={section.section}>
