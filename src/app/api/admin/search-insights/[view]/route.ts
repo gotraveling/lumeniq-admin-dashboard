@@ -3,7 +3,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
 const API_KEY = process.env.BOOKING_API_KEY || '';
-const VIEWS = new Set(['summary', 'price-history', 'audit-prune-report']);
+const VIEWS = new Set(['summary', 'price-history', 'audit-prune-report', 'failed-searches']);
 
 // Proxy for search insights (booking-engine search_log / search_price_daily). Read only.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ view: string }> }) {

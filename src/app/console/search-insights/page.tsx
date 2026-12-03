@@ -65,6 +65,12 @@ export default function SearchInsightsPage() {
   const [hotelId, setHotelId] = useState('');
   const [history, setHistory] = useState<History | null>(null);
   const [histErr, setHistErr] = useState<string | null>(null);
+  // Console hotel searches that found nothing or were retried within a minute.
+  const [failed, setFailed] = useState<any[] | null>(null);
+  useEffect(() => {
+    fetch(`/api/admin/search-insights/failed-searches?days=${Math.max(days, 14)}`, { cache: 'no-store' })
+      .then(r => r.json()).then(j => setFailed(j?.success ? j.data.searches : [])).catch(() => setFailed([]));
+  }, [days]);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -142,6 +148,7 @@ export default function SearchInsightsPage() {
           </label>
         </div>
       </div>
+
       <div style={{ ...MUTED, marginTop: 2, maxWidth: 860 }}>
         Every search on the website and in the console, including ones answered from our saved prices, which never reach a
         supplier. Use it to see what people look for, for which dates, and which hotels come back with no rooms. Recording
@@ -323,6 +330,28 @@ export default function SearchInsightsPage() {
           )}
         </Section>
       </div>
+      <section style={{ marginTop: 28 }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 4px' }}>Hotel searches that failed</h2>
+        <p style={{ ...MUTED, fontSize: 12.5, margin: '0 0 8px' }}>
+          Console searches that found nothing, or where the same person searched again within a minute. Last {Math.max(days, 14)} days.
+        </p>
+        {failed == null ? <div style={MUTED}>Loading…</div> : failed.length === 0 ? <div style={MUTED}>None.</div> : (
+          <table className="c-table" style={{ width: '100%', fontSize: 13 }}>
+            <thead><tr><th>Searched for</th><th>Found nothing</th><th>Then searched</th><th>Who</th><th>Last</th></tr></thead>
+            <tbody>
+              {failed.map((f: any) => (
+                <tr key={f.query}>
+                  <td style={{ fontWeight: 500 }}>{f.query}</td>
+                  <td>{f.found_nothing > 0 ? `${f.found_nothing} of ${f.times}` : '—'}</td>
+                  <td>{f.then_searched || '—'}</td>
+                  <td style={MUTED}>{(f.who || []).map((w: string) => w.split('@')[0]).join(', ')}</td>
+                  <td style={MUTED}>{new Date(f.last_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }
