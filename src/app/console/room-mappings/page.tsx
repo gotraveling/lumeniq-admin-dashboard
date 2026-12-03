@@ -29,6 +29,7 @@ interface HotelRow {
   total: number;
   needs_review: number;
   to_check: number;
+  not_sure?: number;
   no_match: number;
   matched: number;
 }
@@ -41,6 +42,8 @@ interface MappingRow {
   rh_room_name: string | null;
   confidence: number | string | null;
   status: string;
+  /** Why the reviewer was not sure (status 'unsure'). */
+  review_note?: string | null;
   updated_at?: string;
   updated_by?: string | null;
 }
@@ -171,6 +174,7 @@ export default function RoomMappingsPage() {
   const noMatch = rows.filter((r) => r.status === 'hb_only' || r.status === 'rh_only');
   const matched = rows.filter((r) => MATCHED.has(r.status));
   const notSame = rows.filter((r) => r.status === 'rejected');
+  const unsure = rows.filter((r) => r.status === 'unsure');
   // RateHawk rooms nobody has paired yet go first in the pick list.
   const usedRh = new Set(rows.filter((r) => MATCHED.has(r.status) || r.status === 'review_low').map((r) => r.rh_room_name));
   const rhOptions = [...(rooms.ratehawk || [])].sort((a, b) => Number(usedRh.has(a)) - Number(usedRh.has(b)));
@@ -240,6 +244,7 @@ export default function RoomMappingsPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
                     {h.to_check > 0 && <span className="c-pill c-pill-warn">{h.to_check} to check</span>}
+                    {(h.not_sure || 0) > 0 && <span className="c-pill c-pill-warn">{h.not_sure} not sure</span>}
                     {h.no_match > 0 && <span className="c-pill c-pill-muted">{h.no_match} no match</span>}
                     {h.to_check + h.no_match === 0 && <span className="c-pill c-pill-success">done</span>}
                   </div>
@@ -287,9 +292,27 @@ export default function RoomMappingsPage() {
                         <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
                           <X size={13} /> Not the same
                         </button>
+                        <NotSureButton onSave={(why) => saveRow(row.id, { status: 'unsure', review_note: why })} />
                       </PairRow>
                     )}
                   />
+                  {unsure.length > 0 && (
+                    <Section
+                      title={`Not sure (${unsure.length})`}
+                      hint="Someone wasn't sure. Kept apart in search until decided."
+                      rows={unsure}
+                      render={(row) => (
+                        <PairRow key={row.id} row={row} note={row.review_note ? `Why: ${row.review_note}` : undefined} photos={rooms.photos}>
+                          <button className="c-btn c-btn-primary" onClick={() => saveRow(row.id, { status: 'confirmed' })}>
+                            <Check size={13} /> Same room
+                          </button>
+                          <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
+                            <X size={13} /> Not the same
+                          </button>
+                        </PairRow>
+                      )}
+                    />
+                  )}
                   <Section
                     title={`No match yet (${noMatch.length})`}
                     hint="Pick the other supplier's room, or leave it if they don't sell it."
@@ -454,6 +477,22 @@ function RoomName({ supplier, name, photos }: { supplier: string; name: string |
       <div style={{ fontSize: 13.5 }}>{name || '—'}</div>
       {photos && name ? <RoomPhotos urls={photosFor(photos[key], name)} /> : null}
     </div>
+  );
+}
+
+// "Not sure": opens a box to say why, so whoever decides later knows what to check.
+function NotSureButton({ onSave }: { onSave: (why: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  if (!open) return <button className="c-btn" onClick={() => setOpen(true)}>Not sure</button>;
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <input className="c-input" autoFocus placeholder="Why?" value={why} onChange={(e) => setWhy(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && why.trim()) onSave(why.trim()); if (e.key === 'Escape') setOpen(false); }}
+        style={{ width: 220 }} />
+      <button className="c-btn c-btn-primary" disabled={!why.trim()} onClick={() => onSave(why.trim())}>Save</button>
+      <button className="c-btn" onClick={() => setOpen(false)}>Cancel</button>
+    </span>
   );
 }
 
