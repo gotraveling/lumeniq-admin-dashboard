@@ -780,6 +780,23 @@ export default function ConsoleSearchPage() {
   const [bookingBusy,   setBookingBusy]   = useState(false);
   const [bookingErr,    setBookingErr]    = useState<string | null>(null);
   const [bookingResult, setBookingResult] = useState<any>(null);
+  // "Change dates" from Bookings: the booking this new one replaces. Cancelled
+  // only after the new booking is confirmed, so the guest always holds a room.
+  const replaces = sp.get('replaces');
+  const [replacing, setReplacing] = useState<any>(null);
+  const [replaceOutcome, setReplaceOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!replaces) return;
+    fetch(`/api/bookings/${encodeURIComponent(replaces)}`, { cache: 'no-store' })
+      .then(r => r.json()).then(j => {
+        const bk = j?.data || j?.booking || j;
+        if (!bk?.internalBookingId) return;
+        setReplacing(bk);
+        const g = bk.guestInfo || {};
+        setCustFirst(f => f || g.firstName || ''); setCustLast(l => l || g.lastName || '');
+        setCustEmail(e => e || g.email || ''); setCustPhone(p => p || g.phone || '');
+      }).catch(() => {});
+  }, [replaces]);
 
   // ───────────────────────────────────────────────────────────
   // runSearch takes optional date overrides so the URL-restore path can
@@ -1763,6 +1780,26 @@ export default function ConsoleSearchPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || json.details || 'Booking failed');
       setBookingResult(json.data);
+      if (replaces) {
+        const newId = json.data?.internalBookingId || json.data?.bookingId;
+        const confirmed = String(json.data?.status || '').toLowerCase() === 'confirmed' && !json.data?.onRequest;
+        if (!confirmed) {
+          setReplaceOutcome({ ok: false, text: `The new booking is not confirmed yet, so ${replaces} was kept. Cancel it in Bookings once the new one confirms.` });
+        } else {
+          try {
+            const c = await fetch(`/api/bookings/${encodeURIComponent(replaces)}`, {
+              method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ reason: `Dates changed. Replaced by ${newId}`, actor: user?.email || 'console' }),
+            });
+            const cj = await c.json().catch(() => ({}));
+            setReplaceOutcome(c.ok && cj.success
+              ? { ok: true, text: `Done. ${replaces} is cancelled and ${newId} replaces it.` }
+              : { ok: false, text: `${newId} is booked but ${replaces} did NOT cancel (${cj.error || cj.message || c.status}). Cancel it in Bookings now or the guest is booked twice.` });
+          } catch {
+            setReplaceOutcome({ ok: false, text: `${newId} is booked but ${replaces} did NOT cancel (network error). Cancel it in Bookings now or the guest is booked twice.` });
+          }
+        }
+      }
     } catch (e: any) {
       setBookingErr(e.message || 'Booking failed');
     } finally {
@@ -1957,6 +1994,18 @@ export default function ConsoleSearchPage() {
             </p>
           </div>
         </div>
+
+        {replaces && (
+          <div style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 8, fontSize: 13,
+            border: `1px solid ${replaceOutcome ? (replaceOutcome.ok ? '#15803d' : '#b91c1c') : 'var(--c-border)'}`,
+            background: replaceOutcome ? (replaceOutcome.ok ? 'rgba(21,128,61,.08)' : 'rgba(185,28,28,.08)') : 'var(--c-bg-subtle, transparent)' }}>
+            {replaceOutcome ? replaceOutcome.text : (
+              <>Changing dates for <b>{replaces}</b>
+                {replacing ? ` (${replacing.guestInfo?.firstName || ''} ${replacing.guestInfo?.lastName || ''}, ${String(replacing.bookingDetails?.searchParams?.checkIn || '').slice(0, 10)} to ${String(replacing.bookingDetails?.searchParams?.checkOut || '').slice(0, 10)})` : ''}.
+                {' '}Pick the new dates and room, then book. The old booking is cancelled once the new one is confirmed.</>
+            )}
+          </div>
+        )}
 
         {/* Search form — stays mounted; detail opens as a drawer */}
         {(

@@ -1055,6 +1055,22 @@ function BookingDetailSidebar({ booking, onClose, onChanged }: { booking: Bookin
                 Edit guest / flight
               </button>
             )}
+            {active && (() => {
+              // Book-new-then-cancel-old is only safe while cancelling the old one is free.
+              const t = b.bookingDetails?.rateTerms || {};
+              const dl = t.cancellationDeadlineUtc || t.supplierCancellationDeadlineUtc;
+              const free = t.refundable === true && dl && Date.parse(String(dl).endsWith('Z') ? dl : dl + 'Z') > Date.now();
+              const href = hotelSearchHref(b);
+              if (!href) return null;
+              return (
+                <a className="c-btn" href={free ? `${href}&replaces=${encodeURIComponent(id)}` : undefined}
+                  aria-disabled={!free}
+                  title={free ? 'Book the new dates in Search. This booking is cancelled once the new one is confirmed.' : 'Only while this booking can still be cancelled free'}
+                  style={{ padding: '5px 11px', fontSize: 12, textDecoration: 'none', ...(free ? {} : { opacity: 0.5, pointerEvents: 'none' }) }}>
+                  Change dates
+                </a>
+              );
+            })()}
             {active && (
               <button className="c-btn" disabled={!!busy} onClick={handleCancel} style={{ padding: '5px 11px', fontSize: 12, borderColor: '#b91c1c', color: '#b91c1c' }}>
                 {busy === 'cancel' ? 'Cancelling…' : 'Cancel booking'}
