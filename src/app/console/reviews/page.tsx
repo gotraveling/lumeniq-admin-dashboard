@@ -15,6 +15,11 @@
  * supplier's overall score is its own number, shown at the top, never mixed
  * with our reviews. A hotel's reviews include those on its other supplier
  * record (same property), as on the website.
+ *
+ * AI summary: hotels with 5+ published written reviews get a short summary
+ * from a weekly job (hotel-api review_summaries). It shows at the top here
+ * and above the reviews on the website. Edit marks it Edited (the job then
+ * leaves it alone), Hide takes it off the website, Regenerate rebuilds it.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -42,6 +47,14 @@ type Review = {
 };
 type SourceScore = { source: string; rating: string | null; review_count: number; feed_updated_at: string | null };
 type Counts = Array<{ source: string; status: string; n: number }>;
+type SummaryRow = {
+  hotel_id: number; summary_text: string; likes: string[]; dislikes: string[];
+  review_count: number; date_from: string | null; date_to: string | null;
+  model: string | null; generated_at: string; status: 'auto' | 'edited' | 'hidden';
+  edited_by: string | null; edited_at: string | null;
+};
+type SummaryInfo = { eligible: boolean; min_reviews: number; input_reviews: number; stale: boolean; summary: SummaryRow | null };
+type SummaryDraft = { text: string; likes: string; dislikes: string };
 
 type Form = {
   id?: string | number; source: 'client' | 'team'; author_name: string; role: string;
@@ -236,6 +249,8 @@ export default function ReviewsPage() {
             <button className="c-btn c-btn-primary" onClick={() => { setFormErr(null); setForm(emptyForm()); }}>Add review</button>
           </div>
 
+          <SummaryCard hotelId={hotel.hotel_id} />
+
           <div className="c-filter-row">
             <div className="c-seg" role="group" aria-label="Source">
               {['', ...presentSources].map((s) => (
@@ -375,6 +390,122 @@ export default function ReviewsPage() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+const yearOf = (d: string | null) => (d ? String(d).slice(0, 4) : '');
+const lines = (s: string, max: number) => s.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, max);
+
+// The hotel's AI review summary: view, edit, hide/show, regenerate.
+function SummaryCard({ hotelId }: { hotelId: number }) {
+  const [info, setInfo] = useState<SummaryInfo | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [draft, setDraft] = useState<SummaryDraft | null>(null);
+
+  const load = useCallback(async () => {
+    setErr(null);
+    try {
+      const r = await fetch(`/api/admin/reviews/summary/${hotelId}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Could not load the summary');
+      setInfo(d);
+    } catch (e) { setErr((e as Error).message); }
+  }, [hotelId]);
+  useEffect(() => { setInfo(null); setDraft(null); void load(); }, [load]);
+
+  const call = async (what: string, method: 'PUT' | 'POST', body?: unknown) => {
+    setBusy(what); setErr(null);
+    try {
+      const r = await fetch(`/api/admin/reviews/summary/${hotelId}`, {
+        method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Save failed');
+      setInfo(d); setDraft(null);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+  };
+
+  if (!info) return err ? <div className="c-error" style={{ marginBottom: 12 }}>{err}</div> : null;
+  const s = info.summary;
+  if (!s && !info.eligible) {
+    return (
+      <div style={{ fontSize: 12.5, color: 'var(--c-fg-muted)', marginBottom: 14 }}>
+        No AI summary: it needs at least {info.min_reviews} published written reviews (this hotel has {info.input_reviews}).
+      </div>
+    );
+  }
+
+  const hidden = s?.status === 'hidden';
+  const years = s ? [yearOf(s.date_from), yearOf(s.date_to)].filter(Boolean) : [];
+  const period = years.length ? ` (${years[0] === years[1] ? years[0] : years.join('–')})` : '';
+  const small = { padding: '4px 10px', fontSize: 12 };
+
+  return (
+    <div className="c-card" style={{ padding: 14, marginBottom: 16, opacity: hidden && !draft ? 0.6 : 1 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 11, color: 'var(--c-fg-muted)', letterSpacing: '0.04em', textTransform: 'uppercase', fontWeight: 700 }}>Review summary</span>
+          {s && <span style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>Based on {s.review_count} guest reviews{period}</span>}
+          {hidden && <span className="c-pill c-pill-muted">Hidden</span>}
+          {s?.status === 'edited' && <span className="c-pill c-pill-success">Edited</span>}
+        </div>
+        {!draft && (
+          <div style={{ display: 'flex', gap: 6 }}>
+            {s && <button className="c-btn c-btn-ghost" style={small} disabled={!!busy}
+              onClick={() => setDraft({ text: s.summary_text, likes: (s.likes || []).join('\n'), dislikes: (s.dislikes || []).join('\n') })}>Edit</button>}
+            {s && <button className="c-btn" style={small} disabled={!!busy}
+              onClick={() => void call('hide', 'PUT', { status: hidden ? 'shown' : 'hidden' })}>{busy === 'hide' ? '…' : hidden ? 'Show' : 'Hide'}</button>}
+            {info.eligible && <button className="c-btn" style={small} disabled={!!busy}
+              onClick={() => {
+                if (s?.status === 'edited' && !window.confirm('Regenerate replaces the edited text. Continue?')) return;
+                void call('regen', 'POST');
+              }}>{busy === 'regen' ? 'Generating…' : s ? 'Regenerate' : 'Generate'}</button>}
+          </div>
+        )}
+      </div>
+
+      {!s && !draft && <div style={{ fontSize: 13, marginTop: 8, color: 'var(--c-fg-soft)' }}>Not generated yet. The weekly job will add it, or press Generate.</div>}
+
+      {s && !draft && (
+        <>
+          <p style={{ fontSize: 13.5, margin: '8px 0 0', lineHeight: 1.55 }}>{s.summary_text}</p>
+          {(s.likes?.length > 0 || s.dislikes?.length > 0) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginTop: 10, fontSize: 13 }}>
+              {s.likes?.length > 0 && <div><b>Guests mention</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.likes.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+              {s.dislikes?.length > 0 && <div><b>Common complaints</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.dislikes.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+            </div>
+          )}
+          <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginTop: 10 }}>
+            {s.status === 'edited' && s.edited_by
+              ? `Edited by ${s.edited_by} · ${fmtDate(s.edited_at)} (the weekly job leaves edited text alone)`
+              : `AI summary · generated ${fmtDate(s.generated_at)}`}
+            {info.stale ? ' · reviews have changed since' : ''}
+          </div>
+        </>
+      )}
+
+      {draft && (
+        <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+          <div><label className="c-label">Summary</label>
+            <textarea className="c-input" rows={4} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div><label className="c-label">Guests mention (one per line, up to 4)</label>
+              <textarea className="c-input" rows={4} value={draft.likes} onChange={(e) => setDraft({ ...draft, likes: e.target.value })} /></div>
+            <div><label className="c-label">Common complaints (one per line, up to 2)</label>
+              <textarea className="c-input" rows={4} value={draft.dislikes} onChange={(e) => setDraft({ ...draft, dislikes: e.target.value })} /></div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="c-btn c-btn-primary" disabled={busy === 'save' || !draft.text.trim()}
+              onClick={() => void call('save', 'PUT', { summary_text: draft.text.trim(), likes: lines(draft.likes, 4), dislikes: lines(draft.dislikes, 2) })}>
+              {busy === 'save' ? 'Saving…' : 'Save'}</button>
+            <button className="c-btn" onClick={() => setDraft(null)} disabled={busy === 'save'}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {err && <div className="c-error" style={{ marginTop: 10 }}>{err}</div>}
     </div>
   );
 }
