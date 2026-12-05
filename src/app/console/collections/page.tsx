@@ -1399,67 +1399,82 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
       </div>
 
       {metaOpen && (
-      <div style={{ display: 'grid', gap: 12 }}>
-        {!!value.id && !!value.slug && <PromoLinkBuilder slug={value.slug} />}
-
-        {'internalNotes' in value && (
-          <Field label="Internal note — team and AI assistant only, never shown on the website (e.g. properties we sell but that are not online yet)">
-            <textarea className="c-input" rows={3} value={value.internalNotes || ''}
-              onChange={(e) => set({ internalNotes: e.target.value })}
-              placeholder="Pinetrees Lodge — not on RateHawk yet, we can book it direct." />
+      <div className="c-settings">
+        <SettingsGroup title="Page text">
+          <Field label="Subtitle"><input className="c-input" value={value.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} /></Field>
+          <Field label="Intro" help="Leave a blank line between paragraphs.">
+            <IntroEditor
+              key={value.id ?? 'new'}
+              intro={value.intro || []}
+              onChange={(intro) => set({ intro })}
+            />
           </Field>
-        )}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Field label="Tags — comma separated: destination, brand, interest (e.g. japan, marriott, ski)">
-          <input className="c-input" value={tagText}
-            onChange={(e) => setTagText(e.target.value)}
-            onBlur={() => {
-              const tags = [...new Set(tagText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
-              setTagText(tags.join(', ')); set({ tags });
-            }}
-            placeholder="japan, ski, luxury" />
-        </Field>
-        <Field label="Subtitle"><input className="c-input" value={value.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} /></Field>
-        <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
-          onChange={(url) => set({ heroImage: url })} onVideoChange={(url) => set({ heroVideo: url || null })} />
-        <Field label="Member benefit line"><input className="c-input" value={value.memberBenefit || ''} onChange={(e) => set({ memberBenefit: e.target.value })} /></Field>
-        <Field label="Destination name (e.g. Maldives) — shown in the page heading “Discover Maldives like never before” and used by the search box at the top of the page">
-          <input className="c-input" value={value.searchDestination || ''} onChange={(e) => set({ searchDestination: e.target.value })} placeholder="Maldives" />
-        </Field>
+          <Field label="Member benefit line"><input className="c-input" value={value.memberBenefit || ''} onChange={(e) => set({ memberBenefit: e.target.value })} /></Field>
+          <div className="c-settings-pair">
+            <Field label="Travel guide button text"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
+            <Field label="Travel guide link" help="Opens in a new tab."><input className="c-input" value={value.travelGuideUrl || ''} onChange={(e) => set({ travelGuideUrl: e.target.value })} placeholder="https://firstclass.com.au/destination/…" /></Field>
+          </div>
+        </SettingsGroup>
+
+        <SettingsGroup title="Hero">
+          <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
+            onChange={(url) => set({ heroImage: url })} onVideoChange={(url) => set({ heroVideo: url || null })} />
+        </SettingsGroup>
+
+        <SettingsGroup title="Search & listing">
+          <Field label="Destination name" help="Shown as “Discover Maldives like never before” and used by the search box at the top of the page.">
+            <input className="c-input" value={value.searchDestination || ''} onChange={(e) => set({ searchDestination: e.target.value })} placeholder="Maldives" />
+          </Field>
+          {'moreRule' in value && <MoreRuleField value={value.moreRule ?? null} destination={value.searchDestination || ''}
+            onChange={(moreRule) => set({ moreRule })} />}
+        </SettingsGroup>
+
         {/* Advertised-package campaign — drives the collection cards' "from $X ·
             N nights · stays till <date>". Leave blank for no campaign. Enter the
             advertise cutoff (e.g. 30 Sep) even if the offer terms run later. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-          <Field label="Campaign · min stay (nights)">
-            <input className="c-input" type="number" min={1} value={value.campaignMinStay ?? ''}
-              onChange={(e) => set({ campaignMinStay: e.target.value === '' ? null : Number(e.target.value) })} placeholder="4" />
-          </Field>
-          <Field label="Campaign · package nights (from-rate is for this stay length)">
-            <input className="c-input" type="number" min={1} value={value.campaignPackageNights ?? ''}
-              onChange={(e) => set({ campaignPackageNights: e.target.value === '' ? null : Number(e.target.value) })} placeholder="7" />
-          </Field>
-          <Field label="Campaign · advertise stays from">
-            <input className="c-input" type="date" value={(value.campaignAdvertiseFrom || '').slice(0, 10)}
-              onChange={(e) => set({ campaignAdvertiseFrom: e.target.value || null })} />
-          </Field>
-          <Field label="Campaign · advertise stays until (advertise cutoff)">
-            <input className="c-input" type="date" value={(value.campaignAdvertiseTo || '').slice(0, 10)}
-              onChange={(e) => set({ campaignAdvertiseTo: e.target.value || null })} />
-          </Field>
-        </div>
-        {'moreRule' in value && <MoreRuleField value={value.moreRule ?? null} destination={value.searchDestination || ''}
-          onChange={(moreRule) => set({ moreRule })} />}
-        <Field label="Intro paragraphs (leave a blank line between paragraphs)">
-          <IntroEditor
-            key={value.id ?? 'new'}
-            intro={value.intro || []}
-            onChange={(intro) => set({ intro })}
-          />
-        </Field>
-        <Field label="Travel guide button — label"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
-        <Field label="Travel guide button — URL (opens in a new tab)"><input className="c-input" value={value.travelGuideUrl || ''} onChange={(e) => set({ travelGuideUrl: e.target.value })} placeholder="https://firstclass.com.au/destination/…" /></Field>
-        <Field label="Quote / reference"><input className="c-input" value={value.quoteRef || ''} onChange={(e) => set({ quoteRef: e.target.value })} /></Field>
-      </div>
+        <SettingsGroup title="Campaign" help="Drives the cards’ “from $X · N nights · stays till” line. Leave blank for no campaign.">
+          <div className="c-settings-pair">
+            <Field label="Minimum stay (nights)">
+              <input className="c-input" type="number" min={1} value={value.campaignMinStay ?? ''}
+                onChange={(e) => set({ campaignMinStay: e.target.value === '' ? null : Number(e.target.value) })} placeholder="4" />
+            </Field>
+            <Field label="Package nights" help="The from price is for this many nights.">
+              <input className="c-input" type="number" min={1} value={value.campaignPackageNights ?? ''}
+                onChange={(e) => set({ campaignPackageNights: e.target.value === '' ? null : Number(e.target.value) })} placeholder="7" />
+            </Field>
+            <Field label="Advertise stays from">
+              <input className="c-input" type="date" value={(value.campaignAdvertiseFrom || '').slice(0, 10)}
+                onChange={(e) => set({ campaignAdvertiseFrom: e.target.value || null })} />
+            </Field>
+            <Field label="Advertise stays until">
+              <input className="c-input" type="date" value={(value.campaignAdvertiseTo || '').slice(0, 10)}
+                onChange={(e) => set({ campaignAdvertiseTo: e.target.value || null })} />
+            </Field>
+          </div>
+        </SettingsGroup>
+
+        <SettingsGroup title="Internal">
+          {'internalNotes' in value && (
+            <Field label="Internal note" help="Team and AI assistant only. Never shown on the website.">
+              <textarea className="c-input" rows={2} value={value.internalNotes || ''}
+                onChange={(e) => set({ internalNotes: e.target.value })}
+                placeholder="Pinetrees Lodge — not on RateHawk yet, we can book it direct." />
+            </Field>
+          )}
+          <div className="c-settings-pair">
+            <Field label="Tags" help="Comma separated: destination, brand, interest.">
+              <input className="c-input" value={tagText}
+                onChange={(e) => setTagText(e.target.value)}
+                onBlur={() => {
+                  const tags = [...new Set(tagText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
+                  setTagText(tags.join(', ')); set({ tags });
+                }}
+                placeholder="japan, ski, luxury" />
+            </Field>
+            <Field label="Quote / reference"><input className="c-input" value={value.quoteRef || ''} onChange={(e) => set({ quoteRef: e.target.value })} /></Field>
+          </div>
+          {!!value.id && !!value.slug && <PromoLinkBuilder slug={value.slug} />}
+        </SettingsGroup>
       </div>
       )}
 
@@ -1984,7 +1999,7 @@ function IntroEditor({ intro, onChange }: { intro: string[]; onChange: (v: strin
   return (
     <textarea
       className="c-input"
-      rows={6}
+      rows={3}
       value={text}
       onChange={(e) => update(e.target.value)}
       onPaste={(e) => {
@@ -2103,12 +2118,26 @@ function CompetitorEditor({ value, onChange }: { value: CompetitorCheck | null; 
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: 'grid', gap: 4 }}>
+    <label style={{ display: 'grid', gap: 4, alignContent: 'start' }}>
       <span className="c-label">{label}</span>
       {children}
+      {help && <span className="c-field-help">{help}</span>}
     </label>
+  );
+}
+
+/** A titled block in More settings: the light tint sections use, no borders. */
+function SettingsGroup({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
+  return (
+    <section className="c-settings-group">
+      <div>
+        <h3 className="c-settings-title">{title}</h3>
+        {help && <p className="c-field-help" style={{ margin: '2px 0 0' }}>{help}</p>}
+      </div>
+      {children}
+    </section>
   );
 }
 
