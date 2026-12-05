@@ -722,6 +722,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // and B2B Search use). Inline expanding rows turned the list into a wall of
   // forms and you lost your place (Murali, Dec 2026).
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const toggleRow = (k: string) => setOpenKey((cur) => (cur === k ? null : k));
   useEffect(() => {
     if (!openKey) return;
@@ -1098,14 +1099,20 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   }}>no image</span>
                 )}
                 <div style={{ minWidth: 0, flex: 1, display: 'grid', gap: 2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px', minWidth: 0 }}>
+                    <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                       {h.name || '(unnamed)'}
                     </strong>
                     {h.hotelId
                       ? <span className="c-mono" style={{ flex: 'none', fontSize: 11, color: 'var(--c-fg-muted)' }}>#{h.hotelId}</span>
                       : <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>enquiry-only</span>}
                     {h.hidden ? <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>hidden</span> : null}
+                    <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>{h.tier === 'secondary' ? 'Secondary' : 'Main'}</span>
+                    {h.sectionId != null ? (() => {
+                      const si = (value.sections || []).findIndex((sec, k) => (sec.id ?? -(k + 1)) === h.sectionId);
+                      const sec = si >= 0 ? value.sections![si] : null;
+                      return sec ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>{sec.title || `Section ${si + 1}`}</span> : null;
+                    })() : null}
                     {rankOf(h) > 0 ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>Order {rankOf(h)}</span> : null}
                   </div>
                   <HotelFacts insight={h.hotelId ? insights[h.hotelId] : undefined} />
@@ -1116,18 +1123,6 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     {pkgCount} package{pkgCount === 1 ? '' : 's'}
                     {pkgCount > 0 && firstPrice ? ` · ${firstPrice}` : ''}
                   </div>
-                </div>
-                <div style={{ whiteSpace: 'nowrap', flex: 'none' }} onClick={(e) => e.stopPropagation()}>
-                  <select className="c-select" style={{ width: 'auto', marginRight: 6 }}
-                    title="Card size on this page. Secondary = smaller card, two to a row, after the main hotels."
-                    value={h.tier || ''}
-                    onChange={(e) => setHotel(i, { tier: e.target.value === 'secondary' ? 'secondary' : undefined })}>
-                    <option value="">Main card</option>
-                    <option value="secondary">Secondary card</option>
-                  </select>
-                  <button className="c-btn" title="Move up" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp size={13} /></button>{' '}
-                  <button className="c-btn" title="Move down" onClick={() => move(i, 1)} disabled={i === value.hotels.length - 1}><ArrowDown size={13} /></button>{' '}
-                  <button className="c-btn c-btn-danger" title="Remove from collection" onClick={() => removeHotel(i)}><Trash2 size={13} /></button>
                 </div>
                 <span style={{ flex: 'none', color: 'var(--c-fg-muted)', display: 'inline-flex' }}>
                   <ChevronRight size={16} />
@@ -1150,6 +1145,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   <div style={{ fontSize: 17, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.name || '(unnamed)'}</div>
                   <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>Changes stay here until you click Save.</div>
                 </div>
+                <button className="c-btn" title="Move up the list" aria-label="Move up" disabled={i === 0}
+                  onClick={() => { move(i, -1); if (!h.hotelId) setOpenKey(`idx:${i - 1}`); }}><ArrowUp size={13} /></button>
+                <button className="c-btn" title="Move down the list" aria-label="Move down" disabled={i === value.hotels.length - 1}
+                  onClick={() => { move(i, 1); if (!h.hotelId) setOpenKey(`idx:${i + 1}`); }}><ArrowDown size={13} /></button>
                 <button className="c-btn" onClick={() => setOpenKey(null)}>Done</button>
                 <button className="c-btn c-btn-primary" onClick={onSave} disabled={busy}><Save size={14} /> {busy ? 'Saving…' : 'Save'}</button>
                 <button className="c-btn" onClick={() => setOpenKey(null)} aria-label="Close" style={{ padding: '4px 6px' }}><X size={16} /></button>
@@ -1291,6 +1290,21 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   <div className="c-empty" style={{ padding: '10px 12px', fontSize: 12 }}>
                     No packages — this card shows no price.
                   </div>
+                )}
+              </div>
+              {/* Remove lives here, behind a second click: in the row it sat
+                  beside the open arrow and went with no warning (Dec 2026). */}
+              <div style={{ borderTop: '1px solid var(--c-line-soft)', paddingTop: 14, marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {confirmRemove === key ? (
+                  <>
+                    <span style={{ fontSize: 13 }}>Remove {h.name || 'this hotel'} from this collection?</span>
+                    <button className="c-btn c-btn-danger" onClick={() => { setConfirmRemove(null); setOpenKey(null); removeHotel(i); }}>Yes, remove</button>
+                    <button className="c-btn" onClick={() => setConfirmRemove(null)}>Cancel</button>
+                  </>
+                ) : (
+                  <button className="c-btn c-btn-ghost c-btn-danger" onClick={() => setConfirmRemove(key)}>
+                    <Trash2 size={13} /> Remove from collection
+                  </button>
                 )}
               </div>
             </div>
