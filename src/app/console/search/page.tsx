@@ -5858,6 +5858,8 @@ interface AdminMatrix {
   defaultMeal: string;
   defaultTransfer: string;
   from: AdminRate;
+  /** Supplier promotion behind the "Complimentary ... Upgrade" meal, if named. */
+  upgradeOffer: string | null;
 }
 
 // Adapt the API's presentation block (services/presentRates) into the
@@ -5879,6 +5881,7 @@ function adminMatrixFromPresentation(p: any, list: AdminRate[]): AdminMatrix | n
     defaultMeal: defOpt?.meal ?? (p.meals[0] || ''),
     defaultTransfer: defOpt?.transfer ?? (p.transfers[0] || ''),
     from,
+    upgradeOffer: p.upgradeOffer?.name || null,
   };
 }
 
@@ -6427,7 +6430,7 @@ function RoomGroupedRates({
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-fg-muted)', minWidth: 52 }}>Meal</span>
                           {matrix.meals.map(mm => (
-                            <button key={mm} onClick={() => setSelMeal(s => ({ ...s, [g.name]: mm }))} style={pillStyle(mm === selM)}>{mm}</button>
+                            <button key={mm} onClick={() => setSelMeal(s => ({ ...s, [g.name]: mm }))} style={pillStyle(mm === selM)}>{mm}{matrix.upgradeOffer && /^complimentary /i.test(mm) ? ` · ${matrix.upgradeOffer}` : ''}</button>
                           ))}
                         </div>
                       )}
@@ -6465,7 +6468,7 @@ function RoomGroupedRates({
                         <tbody>
                           {rows.map((m) => (
                             <tr key={m || 'meal'}>
-                              <td style={{ ...tdStyle, fontWeight: 600, border: '1px solid var(--c-line-soft)' }}>{m || 'Room only'}</td>
+                              <td style={{ ...tdStyle, fontWeight: 600, border: '1px solid var(--c-line-soft)' }}>{m || 'Room only'}{matrix.upgradeOffer && /^complimentary /i.test(m) && <div style={{ fontSize: 10.5, fontWeight: 400, color: 'var(--c-fg-muted)' }}>{matrix.upgradeOffer}</div>}</td>
                               {cols.map((c) => {
                                 const r = matrix.byCombo.get(admKey(m, c));
                                 const sell = sellOf(r);
