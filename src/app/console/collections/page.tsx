@@ -14,7 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
-import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Search, Save, X, RefreshCw, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Search, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
@@ -708,16 +708,9 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   const addPkg = (hi: number) => setHotel(hi, { packages: [...(value.hotels[hi].packages || []), {}] });
   const removePkg = (hi: number, pi: number) =>
     setHotel(hi, { packages: (value.hotels[hi].packages || []).filter((_, j) => j !== pi) });
-  // Which hotels are expanded for editing. Collapsed, a hotel is a listing row
-  // (photo + the handful of fields that identify it); expanded, it is the full
-  // form. Keyed by hotelId rather than index so moving a hotel up or down does
-  // not hand its open state to whichever row took its place.
-  // The collection's own fields (slug, hero, intro, campaign dates, travel
-  // guide...) are ~16 inputs you set once and rarely touch, sitting above the
-  // hotel list you came to edit. Collapsed by default on an existing
-  // collection; open on a new one, where they all still need filling in.
-  // Closed even on a new collection: Title, Slug and Add hotels are all Tina
-  // uses when she starts one (Dec 2026).
+  // The collection's own fields (hero, intro, campaign dates, travel guide...)
+  // sit under More settings, closed even on a new collection: Title, Slug and
+  // Add hotels are all Tina uses when she starts one (Dec 2026).
   const [metaOpen, setMetaOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState((value.sections || []).length > 0);
 
@@ -725,12 +718,17 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // a key would open and collapse together.
   const rowKey = (h: CollectionHotel, i: number) =>
     (h.hotelId ? `id:${h.hotelId}:${h.sectionId ?? 'main'}` : `idx:${i}`);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const toggleRow = (k: string) => setExpanded((prev) => {
-    const next = new Set(prev);
-    if (next.has(k)) next.delete(k); else next.add(k);
-    return next;
-  });
+  // One hotel open at a time, in a drawer on the right (the pattern Bookings
+  // and B2B Search use). Inline expanding rows turned the list into a wall of
+  // forms and you lost your place (Murali, Dec 2026).
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const toggleRow = (k: string) => setOpenKey((cur) => (cur === k ? null : k));
+  useEffect(() => {
+    if (!openKey) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenKey(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openKey]);
 
   // New hotels go in above the hidden ones. Appended at the very end they sat
   // under the "Hidden / check rates later" heading until Save re-sorted them,
@@ -743,7 +741,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     // A hotel you just added has nothing filled in, so open it straight away
     // rather than making you hunt for it at the bottom and click again.
     const at = value.hotels.findIndex((x) => x.hidden);
-    setExpanded((prev) => new Set(prev).add(h.hotelId ? `id:${h.hotelId}:main` : `idx:${at < 0 ? value.hotels.length : at}`));
+    setOpenKey(h.hotelId ? `id:${h.hotelId}:main` : `idx:${at < 0 ? value.hotels.length : at}`);
     set({ hotels: insertVisible(value.hotels, [h]) });
   };
   // Several at once from the Browse panel. Same row shape as the single
@@ -956,8 +954,11 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     // sticking while the page scrolls.
     <div className={`c-coll-editor${browseOpen ? '' : ' is-closed'}`}>
     <div className="c-card" style={{ padding: 18, display: 'grid', gap: 18, overflow: 'visible', minWidth: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <strong>{value.id ? `Edit: ${value.title || value.slug}` : 'New collection'}</strong>
+      {/* Stays at the top while you scroll, so Save is always one click away. */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+        position: 'sticky', top: 0, zIndex: 5, background: 'var(--c-bg)', margin: '-18px -18px 0', padding: '14px 18px',
+        borderBottom: '1px solid var(--c-line)', borderRadius: '8px 8px 0 0' }}>
+        <strong style={{ fontSize: 16 }}>{value.id ? `Edit: ${value.title || value.slug}` : 'New collection'}</strong>
         <div>
           {/* View from inside the editor too: Tina looked for it here, the
               list's View is out of sight once a collection is open. Shows the
@@ -1066,11 +1067,6 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {expanded.size > 0 && (
-              <button className="c-btn" onClick={() => setExpanded(new Set())}>
-                Collapse all ({expanded.size})
-              </button>
-            )}
             <button className="c-btn c-btn-primary" onClick={() => openAdd('')} style={{ fontSize: 14, padding: '8px 14px' }}>
               <Plus size={15} /> Add hotels
             </button>
@@ -1105,17 +1101,12 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         {pricesMsg && <div style={{ color: pricesMsg.ok ? 'var(--c-success)' : 'var(--c-warning, #b45309)', fontSize: 12, marginBottom: 8 }}>{pricesMsg.text}</div>}
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}
-        {/* One card per hotel. Each card carries ~20 fields plus its packages,
-            so at 15 hotels the page is a single undifferentiated wall of
-            inputs — you cannot tell where one property ends and the next
-            begins. Hence: a generous gap between cards, an accent left edge,
-            and a numbered header bar that STICKS to the top of the viewport
-            while you scroll through that hotel's fields, so the name of the
-            hotel you are editing is always on screen. */}
-        <div style={{ display: 'grid', gap: 22, marginTop: 12 }}>
+        {/* One compact row per hotel; clicking it opens the hotel's fields in a
+            drawer on the right. Keyed by hotelId so moving a row keeps its drawer. */}
+        <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
           {value.hotels.map((h, i) => {
             const key = rowKey(h, i);
-            const isOpen = expanded.has(key);
+            const isOpen = openKey === key;
             const thumb = h.image || h.images?.[0] || '';
             const pkgCount = h.packages?.length || 0;
             const firstPrice = h.packages?.find((p) => p.ourOffer)?.ourOffer || '';
@@ -1128,12 +1119,9 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
               padding: 0,
               display: 'grid',
               gap: 0,
-              opacity: h.hidden ? 0.78 : 1,
-              borderLeft: `4px solid ${h.hidden ? 'var(--c-line)' : 'var(--c-accent, #7a6a45)'}`,
-              // .c-card sets overflow:hidden, which makes it a scroll container
-              // and kills the sticky header below. The header carries its own
-              // top corner radius, so nothing needs clipping here.
-              overflow: 'visible',
+              opacity: h.hidden ? 0.72 : 1,
+              outline: isOpen ? '2px solid var(--c-accent, #7a6a45)' : 'none',
+              outlineOffset: -1,
             }}>
               {/* Listing row: photo left, identity right. Click anywhere on it
                   to open the full form. The reorder/remove buttons stop the
@@ -1141,19 +1129,17 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
               <div
                 role="button"
                 tabIndex={0}
-                aria-expanded={isOpen}
+                aria-haspopup="dialog"
                 onClick={() => toggleRow(key)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRow(key); }
                 }}
                 style={{
-                  position: isOpen ? 'sticky' : 'static', top: 0, zIndex: 2,
                   display: 'flex', alignItems: 'center', gap: 12,
                   padding: 10,
                   cursor: 'pointer',
-                  background: isOpen ? 'var(--c-bg-soft, #f6f4ef)' : 'var(--c-bg)',
-                  borderBottom: isOpen ? '1px solid var(--c-line)' : 'none',
-                  borderRadius: '6px 6px 0 0',
+                  background: 'var(--c-bg)',
+                  borderRadius: 6,
                 }}
               >
                 <span style={{
@@ -1218,11 +1204,31 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   <button className="c-btn c-btn-danger" title="Remove from collection" onClick={() => removeHotel(i)}><Trash2 size={13} /></button>
                 </div>
                 <span style={{ flex: 'none', color: 'var(--c-fg-muted)', display: 'inline-flex' }}>
-                  {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  <ChevronRight size={16} />
                 </span>
               </div>
+            </div>
+              {/* Outside the card: the card's opacity (hidden hotels) would
+                  otherwise fade the drawer and trap it under the page. */}
               {isOpen && (
-              <div style={{ padding: 12, display: 'grid', gap: 8 }}>
+              <>
+              <div onClick={() => setOpenKey(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.32)', zIndex: 99 }} />
+              <div role="dialog" aria-modal="true" aria-label={`Edit ${h.name || 'hotel'}`} style={{
+                position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(720px, 100vw)',
+                background: 'var(--c-bg)', borderLeft: '1px solid var(--c-line)',
+                boxShadow: '-12px 0 32px rgba(0,0,0,0.18)', zIndex: 100, overflowY: 'auto',
+              }}>
+              <div style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--c-bg)', borderBottom: '1px solid var(--c-line)',
+                padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 17, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.name || '(unnamed)'}</div>
+                  <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>Changes stay here until you click Save.</div>
+                </div>
+                <button className="c-btn" onClick={() => setOpenKey(null)}>Done</button>
+                <button className="c-btn c-btn-primary" onClick={onSave} disabled={busy}><Save size={14} /> {busy ? 'Saving…' : 'Save'}</button>
+                <button className="c-btn" onClick={() => setOpenKey(null)} aria-label="Close" style={{ padding: '4px 6px' }}><X size={16} /></button>
+              </div>
+              <div style={{ padding: 18, display: 'grid', gap: 10 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <Field label="Display name"><input className="c-input" value={h.name} onChange={(e) => setHotel(i, { name: e.target.value })} /></Field>
                 {/* Which group this card appears under. A hotel can be added
@@ -1349,8 +1355,9 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 )}
               </div>
             </div>
-            )}
             </div>
+            </>
+            )}
             </div>
             );
           })}
