@@ -980,7 +980,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           else sits under More settings at the foot (Dec 2026: the editor was too busy). */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 0.6fr', gap: 12, alignItems: 'start' }}>
         <Field label="Title"><input className="c-input" value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder="The Maldives, Reimagined" /></Field>
-        <Field label="Slug (web address) — type words, e.g. “luxury hotel collections in singapore”">
+        <Field label="Slug (web address)">
           <input className="c-input" value={value.slug}
             onChange={(e) => set({ slug: e.target.value.toLowerCase() })}
             onBlur={() => set({ slug: slugify(value.slug) })}
@@ -998,64 +998,6 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             <option value="published">Published (live)</option>
           </select>
         </Field>
-      </div>
-
-      {/* Named groups on the page. Most collections have none; Istanbul has
-          one for the hotels Turkish Airlines gives business class. A hotel
-          picks its group on its own row below. */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <button type="button" onClick={() => setSectionsOpen((o) => !o)} aria-expanded={sectionsOpen}
-            style={{ all: 'unset', cursor: 'pointer', display: 'grid', gap: 2 }}>
-            <span className="c-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              Sections ({(value.sections || []).length}) {sectionsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </span>
-            <span style={{ color: 'var(--c-fg-muted)', fontSize: 12 }}>
-              Optional extra headings below the main list. Hotels without a section stay in the main list.
-            </span>
-          </button>
-          <button className="c-btn" onClick={() => { setSectionsOpen(true); set({ sections: [...(value.sections || []), { title: '', intro: '' }] }); }}>
-            <Plus size={13} /> Add section
-          </button>
-        </div>
-        {sectionsOpen && (value.sections || []).map((sec, i) => (
-          <div key={sec.id ?? `new-${i}`} style={{ display: 'grid', gap: 6, padding: 10, border: '1px solid var(--c-line)', borderRadius: 6, marginBottom: 8 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input className="c-input" style={{ flex: 1 }} placeholder="Heading, e.g. Turkish Airlines free stopover hotels"
-                value={sec.title}
-                onChange={(e) => {
-                  const next = [...(value.sections || [])];
-                  next[i] = { ...next[i], title: e.target.value };
-                  set({ sections: next });
-                }} />
-              <button className="c-btn" title="Add hotels straight into this section"
-                onClick={() => openAdd(sec.id != null ? String(sec.id) : String(-(i + 1)))}>
-                <Plus size={13} /> Add hotels
-              </button>
-              <button className="c-btn c-btn-danger" title="Remove section"
-                onClick={() => {
-                  const removed = value.sections?.[i];
-                  const next = (value.sections || []).filter((_, j) => j !== i);
-                  // Its hotels return to the main list rather than disappearing.
-                  const hotels = value.hotels.map((h) => (
-                    (removed?.id != null && h.sectionId === removed.id) || h.sectionId === -(i + 1)
-                      ? { ...h, sectionId: null } : h
-                  ));
-                  set({ sections: next, hotels });
-                }}>
-                <Trash2 size={13} />
-              </button>
-            </div>
-            <textarea className="c-input" rows={2}
-              placeholder="Line under the heading, e.g. Turkish Airlines offers these free stopover hotels for business class travellers for 2 nights. Book your additional nights here."
-              value={sec.intro || ''}
-              onChange={(e) => {
-                const next = [...(value.sections || [])];
-                next[i] = { ...next[i], intro: e.target.value };
-                set({ sections: next });
-              }} />
-          </div>
-        ))}
       </div>
 
       <div>
@@ -1151,10 +1093,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 }}>{i + 1}</span>
                 {thumb ? (
                   <img src={thumb} alt="" loading="lazy"
-                    style={{ flex: 'none', width: 92, height: 62, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--c-line)' }} />
+                    style={{ flex: 'none', width: 72, height: 48, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--c-line)' }} />
                 ) : (
                   <span style={{
-                    flex: 'none', width: 92, height: 62, borderRadius: 5,
+                    flex: 'none', width: 72, height: 48, borderRadius: 5,
                     border: '1px dashed var(--c-line)', display: 'inline-flex',
                     alignItems: 'center', justifyContent: 'center',
                     fontSize: 10, color: 'var(--c-fg-muted)',
@@ -1169,6 +1111,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                       ? <span className="c-mono" style={{ flex: 'none', fontSize: 11, color: 'var(--c-fg-muted)' }}>#{h.hotelId}</span>
                       : <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>enquiry-only</span>}
                     {h.hidden ? <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>hidden</span> : null}
+                    {rankOf(h) > 0 ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>Order {rankOf(h)}</span> : null}
                   </div>
                   <HotelFacts insight={h.hotelId ? insights[h.hotelId] : undefined} />
                   <div style={{ fontSize: 12, color: 'var(--c-fg-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1180,18 +1123,6 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   </div>
                 </div>
                 <div style={{ whiteSpace: 'nowrap', flex: 'none' }} onClick={(e) => e.stopPropagation()}>
-                  {h.hotelId ? (
-                    <select className="c-select" style={{ width: 'auto', marginRight: 6 }}
-                      title="Manual rank — higher comes first and overrides specials and markup. Applies wherever this hotel appears, not just here. Saved with Save."
-                      value={rankOf(h)}
-                      onChange={(e) => setHotel(i, {
-                        rankDirty: true,
-                        marketing: { ...(h.marketing || {}), recommend_rank: Number(e.target.value) },
-                      })}>
-                      {RANK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      {![0, 1, 3, 5].includes(rankOf(h)) && <option value={rankOf(h)}>{rankOf(h)} (old value)</option>}
-                    </select>
-                  ) : null}
                   <select className="c-select" style={{ width: 'auto', marginRight: 6 }}
                     title="Card size on this page. Secondary = smaller card, two to a row, after the main hotels."
                     value={h.tier || ''}
@@ -1262,6 +1193,19 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     <input type="checkbox" checked={!!h.customisable} onChange={(e) => setHotel(i, { customisable: e.target.checked })} /> packages can be tailored
                   </label>
                 </Field>
+                {h.hotelId ? (
+                  <Field label="Order on the page">
+                    <select className="c-input" value={rankOf(h)}
+                      title="Higher comes first and overrides specials and markup. Applies wherever this hotel appears."
+                      onChange={(e) => setHotel(i, {
+                        rankDirty: true,
+                        marketing: { ...(h.marketing || {}), recommend_rank: Number(e.target.value) },
+                      })}>
+                      {RANK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      {![0, 1, 3, 5].includes(rankOf(h)) && <option value={rankOf(h)}>{rankOf(h)} (old value)</option>}
+                    </select>
+                  </Field>
+                ) : null}
                 <Field label="Card on the page">
                   <select className="c-input" value={h.tier || ''} onChange={(e) => setHotel(i, { tier: e.target.value === 'secondary' ? 'secondary' : undefined })}>
                     <option value="">Main · large photo, full row</option>
@@ -1364,6 +1308,64 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           {value.hotels.length === 0 && <div className="c-empty">No hotels yet. Click Add hotels.</div>}
         </div>
       </div>
+      {/* Named groups on the page. Most collections have none; Istanbul has
+          one for the hotels Turkish Airlines gives business class. A hotel
+          picks its group on its own row below. */}
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <button type="button" onClick={() => setSectionsOpen((o) => !o)} aria-expanded={sectionsOpen}
+            style={{ all: 'unset', cursor: 'pointer', display: 'grid', gap: 2 }}>
+            <span className="c-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              Sections ({(value.sections || []).length}) {sectionsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </span>
+            <span style={{ color: 'var(--c-fg-muted)', fontSize: 12 }}>
+              Optional extra headings below the main list. Hotels without a section stay in the main list.
+            </span>
+          </button>
+          <button className="c-btn" onClick={() => { setSectionsOpen(true); set({ sections: [...(value.sections || []), { title: '', intro: '' }] }); }}>
+            <Plus size={13} /> Add section
+          </button>
+        </div>
+        {sectionsOpen && (value.sections || []).map((sec, i) => (
+          <div key={sec.id ?? `new-${i}`} style={{ display: 'grid', gap: 6, padding: 10, border: '1px solid var(--c-line)', borderRadius: 6, marginBottom: 8 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input className="c-input" style={{ flex: 1 }} placeholder="Heading, e.g. Turkish Airlines free stopover hotels"
+                value={sec.title}
+                onChange={(e) => {
+                  const next = [...(value.sections || [])];
+                  next[i] = { ...next[i], title: e.target.value };
+                  set({ sections: next });
+                }} />
+              <button className="c-btn" title="Add hotels straight into this section"
+                onClick={() => openAdd(sec.id != null ? String(sec.id) : String(-(i + 1)))}>
+                <Plus size={13} /> Add hotels
+              </button>
+              <button className="c-btn c-btn-danger" title="Remove section"
+                onClick={() => {
+                  const removed = value.sections?.[i];
+                  const next = (value.sections || []).filter((_, j) => j !== i);
+                  // Its hotels return to the main list rather than disappearing.
+                  const hotels = value.hotels.map((h) => (
+                    (removed?.id != null && h.sectionId === removed.id) || h.sectionId === -(i + 1)
+                      ? { ...h, sectionId: null } : h
+                  ));
+                  set({ sections: next, hotels });
+                }}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+            <textarea className="c-input" rows={2}
+              placeholder="Line under the heading, e.g. Turkish Airlines offers these free stopover hotels for business class travellers for 2 nights. Book your additional nights here."
+              value={sec.intro || ''}
+              onChange={(e) => {
+                const next = [...(value.sections || [])];
+                next[i] = { ...next[i], intro: e.target.value };
+                set({ sections: next });
+              }} />
+          </div>
+        ))}
+      </div>
+
       <div
         role="button"
         tabIndex={0}
