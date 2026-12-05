@@ -20,6 +20,10 @@
  * from a weekly job (hotel-api review_summaries). It shows at the top here
  * and above the reviews on the website. Edit marks it Edited (the job then
  * leaves it alone), Hide takes it off the website, Regenerate rebuilds it.
+ * When the reviews of an edited or hidden summary change, the job stores a
+ * suggested update instead of touching it: the card shows current vs
+ * suggested with Use suggestion / Keep mine / Edit, and "Summaries needing
+ * review" (shown before a hotel is picked) lists every hotel waiting on one.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -52,9 +56,16 @@ type SummaryRow = {
   review_count: number; date_from: string | null; date_to: string | null;
   model: string | null; generated_at: string; status: 'auto' | 'edited' | 'hidden';
   edited_by: string | null; edited_at: string | null;
+  suggested_text: string | null; suggested_likes: string[] | null; suggested_dislikes: string[] | null;
+  suggested_review_count: number | null; suggested_new_reviews: number | null;
+  suggested_date_from: string | null; suggested_date_to: string | null; suggested_at: string | null;
+};
+type SummaryListRow = {
+  hotel_id: number; name: string | null; city: string | null; country: string | null; status: string;
+  edited_by: string | null; suggested_at: string | null; suggested_new_reviews: number | null;
 };
 type SummaryInfo = { eligible: boolean; min_reviews: number; input_reviews: number; stale: boolean; summary: SummaryRow | null };
-type SummaryDraft = { text: string; likes: string; dislikes: string };
+type SummaryDraft = { text: string; likes: string; dislikes: string; fromSuggestion?: boolean };
 
 type Form = {
   id?: string | number; source: 'client' | 'team'; author_name: string; role: string;
@@ -229,6 +240,8 @@ export default function ReviewsPage() {
           ))}
         </div>
       )}
+
+      {!hotel && <SummariesNeedingReview onOpen={(id, name) => void openHotel(id, name || undefined)} />}
 
       {hotel && (
         <>
@@ -487,6 +500,34 @@ function SummaryCard({ hotelId }: { hotelId: number }) {
         </>
       )}
 
+      {s?.suggested_text && !draft && (
+        <div style={{ marginTop: 12, padding: 12, borderRadius: 8, border: '1px solid var(--c-line)', background: 'var(--c-bg-soft, rgba(155,123,51,0.06))' }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>
+            {s.suggested_new_reviews
+              ? `${s.suggested_new_reviews} new ${s.suggested_new_reviews === 1 ? 'review' : 'reviews'} since your ${hidden ? 'change' : 'edit'}`
+              : 'The reviews have changed since your ' + (hidden ? 'change' : 'edit')} — suggested update ready
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginTop: 10, fontSize: 13 }}>
+            {[{ label: hidden ? 'Current (hidden)' : 'Current (on the website)', text: s.summary_text, likes: s.likes, dislikes: s.dislikes },
+              { label: `Suggested · ${s.suggested_review_count} reviews${s.suggested_at ? ` · ${fmtDate(s.suggested_at)}` : ''}`, text: s.suggested_text, likes: s.suggested_likes || [], dislikes: s.suggested_dislikes || [] }]
+              .map((v) => (
+                <div key={v.label}>
+                  <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700 }}>{v.label}</div>
+                  <p style={{ margin: '4px 0 0', lineHeight: 1.5 }}>{v.text}</p>
+                  {v.likes.length > 0 && <div style={{ marginTop: 6 }}><b>Guests mention:</b> {v.likes.join(' · ')}</div>}
+                  {v.dislikes.length > 0 && <div style={{ marginTop: 2 }}><b>Complaints:</b> {v.dislikes.join(' · ')}</div>}
+                </div>
+              ))}
+          </div>
+          <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+            <button className="c-btn c-btn-primary" style={small} disabled={!!busy} onClick={() => void call('use', 'PUT', { action: 'use_suggestion' })}>{busy === 'use' ? '…' : 'Use suggestion'}</button>
+            <button className="c-btn" style={small} disabled={!!busy} onClick={() => void call('keep', 'PUT', { action: 'keep_mine' })}>{busy === 'keep' ? '…' : 'Keep mine'}</button>
+            <button className="c-btn c-btn-ghost" style={small} disabled={!!busy}
+              onClick={() => setDraft({ text: s.suggested_text || '', likes: (s.suggested_likes || []).join('\n'), dislikes: (s.suggested_dislikes || []).join('\n'), fromSuggestion: true })}>Edit</button>
+          </div>
+        </div>
+      )}
+
       {draft && (
         <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
           <div><label className="c-label">Summary</label>
@@ -499,13 +540,51 @@ function SummaryCard({ hotelId }: { hotelId: number }) {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="c-btn c-btn-primary" disabled={busy === 'save' || !draft.text.trim()}
-              onClick={() => void call('save', 'PUT', { summary_text: draft.text.trim(), likes: lines(draft.likes, 4), dislikes: lines(draft.dislikes, 2) })}>
+              onClick={() => void call('save', 'PUT', { summary_text: draft.text.trim(), likes: lines(draft.likes, 4), dislikes: lines(draft.dislikes, 2), from_suggestion: !!draft.fromSuggestion })}>
               {busy === 'save' ? 'Saving…' : 'Save'}</button>
             <button className="c-btn" onClick={() => setDraft(null)} disabled={busy === 'save'}>Cancel</button>
           </div>
         </div>
       )}
       {err && <div className="c-error" style={{ marginTop: 10 }}>{err}</div>}
+    </div>
+  );
+}
+
+// Hotels whose edited or hidden summary has a suggested update waiting.
+function SummariesNeedingReview({ onOpen }: { onOpen: (id: number, name: string | null) => void }) {
+  const [rows, setRows] = useState<SummaryListRow[] | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const r = await fetch('/api/admin/reviews/summaries?needs_review=1', { cache: 'no-store' });
+        const d = await r.json();
+        setRows(r.ok ? d.summaries || [] : []);
+      } catch { setRows([]); }
+    })();
+  }, []);
+  if (!rows) return null;
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', letterSpacing: '0.04em', textTransform: 'uppercase', fontWeight: 700, marginBottom: 6 }}>
+        Summaries needing review <span style={{ fontWeight: 600 }}>{rows.length}</span>
+      </div>
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 13, color: 'var(--c-fg-soft)' }}>None. Edited or hidden summaries show here when their reviews change.</div>
+      ) : (
+        <div className="c-card">
+          {rows.map((r) => (
+            <button key={r.hotel_id} onClick={() => onOpen(r.hotel_id, r.name)}
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', border: 0, borderBottom: '1px solid var(--c-line)', background: 'none', cursor: 'pointer', color: 'var(--c-fg)' }}>
+              <span style={{ fontWeight: 600 }}>{r.name || `Hotel #${r.hotel_id}`}</span>
+              <span style={{ color: 'var(--c-fg-muted)', fontSize: 12 }}>
+                {' '}· {[r.city, r.country].filter(Boolean).join(', ')} · {r.status === 'hidden' ? 'hidden' : `edited${r.edited_by ? ` by ${r.edited_by}` : ''}`}
+                {r.suggested_new_reviews ? ` · ${r.suggested_new_reviews} new reviews` : ''}{r.suggested_at ? ` · ${fmtDate(r.suggested_at)}` : ''}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
