@@ -716,7 +716,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // guide...) are ~16 inputs you set once and rarely touch, sitting above the
   // hotel list you came to edit. Collapsed by default on an existing
   // collection; open on a new one, where they all still need filling in.
-  const [metaOpen, setMetaOpen] = useState(!value.id);
+  // Closed even on a new collection: Title, Slug and Add hotels are all Tina
+  // uses when she starts one (Dec 2026).
+  const [metaOpen, setMetaOpen] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState((value.sections || []).length > 0);
 
   // Section-aware: the same hotel can sit in two groups, and two rows sharing
   // a key would open and collapse together.
@@ -729,11 +732,19 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     return next;
   });
 
+  // New hotels go in above the hidden ones. Appended at the very end they sat
+  // under the "Hidden / check rates later" heading until Save re-sorted them,
+  // so they looked hidden when they were not (Tina, Dec 2026).
+  const insertVisible = (list: CollectionHotel[], added: CollectionHotel[]) => {
+    const firstHidden = list.findIndex((h) => h.hidden);
+    return firstHidden < 0 ? [...list, ...added] : [...list.slice(0, firstHidden), ...added, ...list.slice(firstHidden)];
+  };
   const addHotel = (h: CollectionHotel) => {
     // A hotel you just added has nothing filled in, so open it straight away
     // rather than making you hunt for it at the bottom and click again.
-    setExpanded((prev) => new Set(prev).add(h.hotelId ? `id:${h.hotelId}` : `idx:${value.hotels.length}`));
-    set({ hotels: [...value.hotels, h] });
+    const at = value.hotels.findIndex((x) => x.hidden);
+    setExpanded((prev) => new Set(prev).add(h.hotelId ? `id:${h.hotelId}:main` : `idx:${at < 0 ? value.hotels.length : at}`));
+    set({ hotels: insertVisible(value.hotels, [h]) });
   };
   // Several at once from the Browse panel. Same row shape as the single
   // search adds, in one update so none overwrite each other. Left collapsed:
@@ -748,9 +759,24 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     setBrowseOpen(open);
     try { localStorage.setItem('fc.collections.browseOpen', open ? '1' : '0'); } catch { /* storage off */ }
   };
+  // Where the next batch from Browse lands: card size and section, picked in
+  // the panel's footer. "Add hotels" on a section presets its section.
+  const [addTier, setAddTier] = useState<'' | 'secondary'>('');
+  const [addSection, setAddSection] = useState('');
+  const [browseFocus, setBrowseFocus] = useState(0);
+  const openAdd = (sectionId: string) => {
+    setAddSection(sectionId);
+    toggleBrowse(true);
+    setBrowseFocus((n) => n + 1);
+  };
   const addHotels = (picks: BrowsePick[]) => {
     if (!picks.length) return;
-    set({ hotels: [...value.hotels, ...picks.map((p) => ({ hotelId: p.hotelId, name: p.name, atoll: p.city, customisable: false }))] });
+    const sectionId = addSection === '' ? null : Number(addSection);
+    set({ hotels: insertVisible(value.hotels, picks.map((p) => ({
+      hotelId: p.hotelId, name: p.name, atoll: p.city, customisable: false,
+      ...(addTier === 'secondary' ? { tier: 'secondary' as const } : {}),
+      ...(sectionId != null ? { sectionId } : {}),
+    }))) });
   };
   const inCollection = useMemo(
     () => new Set(value.hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0)),
@@ -945,34 +971,14 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </div>
       </div>
 
-      {!!value.id && !!value.slug && <PromoLinkBuilder slug={value.slug} />}
 
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={metaOpen}
-        onClick={() => setMetaOpen((o) => !o)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMetaOpen((o) => !o); } }}
-        style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-          padding: '8px 10px', cursor: 'pointer', borderRadius: 6,
-          border: '1px solid var(--c-line)', background: 'var(--c-bg-soft, #f6f4ef)',
-        }}
-      >
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          <strong style={{ fontSize: 13 }}>Collection details</strong>
-          <span style={{ fontSize: 12, color: 'var(--c-fg-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {value.slug || 'no slug'} · {value.status}
-            {value.searchDestination ? ` · ${value.searchDestination}` : ''}
-          </span>
-        </span>
-        <span style={{ color: 'var(--c-fg-muted)', display: 'inline-flex', flex: 'none' }}>
-          {metaOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </span>
-      </div>
 
-      {metaOpen && (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+
+
+      {/* The three fields Tina uses on every collection, always in view. Everything
+          else sits under More settings at the foot (Dec 2026: the editor was too busy). */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 0.6fr', gap: 12, alignItems: 'start' }}>
+        <Field label="Title"><input className="c-input" value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder="The Maldives, Reimagined" /></Field>
         <Field label="Slug (web address) — type words, e.g. “luxury hotel collections in singapore”">
           <input className="c-input" value={value.slug}
             onChange={(e) => set({ slug: e.target.value.toLowerCase() })}
@@ -991,83 +997,27 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             <option value="published">Published (live)</option>
           </select>
         </Field>
-        <Field label="Tags — comma separated: destination, brand, interest (e.g. japan, marriott, ski)">
-          <input className="c-input" value={tagText}
-            onChange={(e) => setTagText(e.target.value)}
-            onBlur={() => {
-              const tags = [...new Set(tagText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
-              setTagText(tags.join(', ')); set({ tags });
-            }}
-            placeholder="japan, ski, luxury" />
-        </Field>
-        <Field label="Title"><input className="c-input" value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder="The Maldives, Reimagined" /></Field>
-        <Field label="Subtitle"><input className="c-input" value={value.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} /></Field>
-        <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
-          onChange={(url) => set({ heroImage: url })} onVideoChange={(url) => set({ heroVideo: url || null })} />
-        <Field label="Member benefit line"><input className="c-input" value={value.memberBenefit || ''} onChange={(e) => set({ memberBenefit: e.target.value })} /></Field>
-        <Field label="Search destination — fills the “Discover {this} like never before” heading and scopes the hero search box (e.g. Maldives, Cairo). Clear the intro below to hide the heading entirely.">
-          <input className="c-input" value={value.searchDestination || ''} onChange={(e) => set({ searchDestination: e.target.value })} placeholder="Maldives" />
-        </Field>
-        {/* Advertised-package campaign — drives the collection cards' "from $X ·
-            N nights · stays till <date>". Leave blank for no campaign. Enter the
-            advertise cutoff (e.g. 30 Sep) even if the offer terms run later. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-          <Field label="Campaign · min stay (nights)">
-            <input className="c-input" type="number" min={1} value={value.campaignMinStay ?? ''}
-              onChange={(e) => set({ campaignMinStay: e.target.value === '' ? null : Number(e.target.value) })} placeholder="4" />
-          </Field>
-          <Field label="Campaign · package nights (from-rate is for this stay length)">
-            <input className="c-input" type="number" min={1} value={value.campaignPackageNights ?? ''}
-              onChange={(e) => set({ campaignPackageNights: e.target.value === '' ? null : Number(e.target.value) })} placeholder="7" />
-          </Field>
-          <Field label="Campaign · advertise stays from">
-            <input className="c-input" type="date" value={(value.campaignAdvertiseFrom || '').slice(0, 10)}
-              onChange={(e) => set({ campaignAdvertiseFrom: e.target.value || null })} />
-          </Field>
-          <Field label="Campaign · advertise stays until (advertise cutoff)">
-            <input className="c-input" type="date" value={(value.campaignAdvertiseTo || '').slice(0, 10)}
-              onChange={(e) => set({ campaignAdvertiseTo: e.target.value || null })} />
-          </Field>
-        </div>
-        {'moreRule' in value && <MoreRuleField value={value.moreRule ?? null} destination={value.searchDestination || ''}
-          onChange={(moreRule) => set({ moreRule })} />}
-        <Field label="Intro paragraphs (leave a blank line between paragraphs)">
-          <IntroEditor
-            key={value.id ?? 'new'}
-            intro={value.intro || []}
-            onChange={(intro) => set({ intro })}
-          />
-        </Field>
-        <Field label="Travel guide button — label"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
-        <Field label="Travel guide button — URL (opens in a new tab)"><input className="c-input" value={value.travelGuideUrl || ''} onChange={(e) => set({ travelGuideUrl: e.target.value })} placeholder="https://firstclass.com.au/destination/…" /></Field>
-        <Field label="Quote / reference"><input className="c-input" value={value.quoteRef || ''} onChange={(e) => set({ quoteRef: e.target.value })} /></Field>
       </div>
-      )}
-
-      {'internalNotes' in value && (
-        <Field label="Internal note — team and AI assistant only, never shown on the website (e.g. properties we sell but that are not online yet)">
-          <textarea className="c-input" rows={3} value={value.internalNotes || ''}
-            onChange={(e) => set({ internalNotes: e.target.value })}
-            placeholder="Pinetrees Lodge — not on RateHawk yet, we can book it direct." />
-        </Field>
-      )}
 
       {/* Named groups on the page. Most collections have none; Istanbul has
           one for the hotels Turkish Airlines gives business class. A hotel
           picks its group on its own row below. */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div>
-            <div className="c-label">Sections ({(value.sections || []).length})</div>
-            <div style={{ color: 'var(--c-fg-muted)', fontSize: 12, marginTop: 2 }}>
-              Extra headings below the main list. Hotels without a section stay in the main list.
-            </div>
-          </div>
-          <button className="c-btn" onClick={() => set({ sections: [...(value.sections || []), { title: '', intro: '' }] })}>
+          <button type="button" onClick={() => setSectionsOpen((o) => !o)} aria-expanded={sectionsOpen}
+            style={{ all: 'unset', cursor: 'pointer', display: 'grid', gap: 2 }}>
+            <span className="c-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              Sections ({(value.sections || []).length}) {sectionsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </span>
+            <span style={{ color: 'var(--c-fg-muted)', fontSize: 12 }}>
+              Optional extra headings below the main list. Hotels without a section stay in the main list.
+            </span>
+          </button>
+          <button className="c-btn" onClick={() => { setSectionsOpen(true); set({ sections: [...(value.sections || []), { title: '', intro: '' }] }); }}>
             <Plus size={13} /> Add section
           </button>
         </div>
-        {(value.sections || []).map((sec, i) => (
+        {sectionsOpen && (value.sections || []).map((sec, i) => (
           <div key={sec.id ?? `new-${i}`} style={{ display: 'grid', gap: 6, padding: 10, border: '1px solid var(--c-line)', borderRadius: 6, marginBottom: 8 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input className="c-input" style={{ flex: 1 }} placeholder="Heading, e.g. Turkish Airlines free stopover hotels"
@@ -1077,6 +1027,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   next[i] = { ...next[i], title: e.target.value };
                   set({ sections: next });
                 }} />
+              <button className="c-btn" title="Add hotels straight into this section"
+                onClick={() => openAdd(sec.id != null ? String(sec.id) : String(-(i + 1)))}>
+                <Plus size={13} /> Add hotels
+              </button>
               <button className="c-btn c-btn-danger" title="Remove section"
                 onClick={() => {
                   const removed = value.sections?.[i];
@@ -1108,17 +1062,23 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           <div>
             <div className="c-label">Hotels ({value.hotels.length})</div>
             <div style={{ color: 'var(--c-fg-muted)', fontSize: 12, marginTop: 2 }}>
-              {visibleCount} visible · {hiddenCount} hidden/check later. Page order: rank (5 → 3 → 1) first, then hotels with a current special, then highest markup, then your ↑/↓ order.
+              {visibleCount} on the page{hiddenCount ? ` · ${hiddenCount} hidden` : ''}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {/* With 15 hotels open at once you lose the list again, so give a
-                one-click way back to it. */}
             {expanded.size > 0 && (
               <button className="c-btn" onClick={() => setExpanded(new Set())}>
                 Collapse all ({expanded.size})
               </button>
             )}
+            <button className="c-btn c-btn-primary" onClick={() => openAdd('')} style={{ fontSize: 14, padding: '8px 14px' }}>
+              <Plus size={15} /> Add hotels
+            </button>
+          </div>
+        </div>
+        <details style={{ margin: '4px 0 8px' }}>
+          <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--c-fg-soft)' }}>Prices &amp; offers tools</summary>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
             <button className="c-btn" onClick={fetchPricesNow}
               disabled={fetchingPrices || !value.id || !originalSlug}
               title={value.id ? 'Price the saved hotels now so the page cards show from prices (next 60 days). Save first if you changed the list.' : 'Save the collection first'}>
@@ -1138,15 +1098,13 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             <button className="c-btn" onClick={applyReport} disabled={!reportId || applyingReport || value.hotels.length === 0}>
               {applyingReport ? 'Applying…' : 'Apply saved'}
             </button>
+            <button className="c-btn" onClick={() => addHotel({ name: '', customisable: false })}
+              title="Add an enquiry-only entry with no linked hotel">+ Manual entry</button>
           </div>
-        </div>
+        </details>
         {pricesMsg && <div style={{ color: pricesMsg.ok ? 'var(--c-success)' : 'var(--c-warning, #b45309)', fontSize: 12, marginBottom: 8 }}>{pricesMsg.text}</div>}
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button className="c-btn" onClick={() => addHotel({ name: '', customisable: false })}
-            title="Add an enquiry-only entry with no linked hotel">+ Manual entry</button>
-        </div>
         {/* One card per hotel. Each card carries ~20 fields plus its packages,
             so at 15 hotels the page is a single undifferentiated wall of
             inputs — you cannot tell where one property ends and the next
@@ -1396,9 +1354,97 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             </div>
             );
           })}
-          {value.hotels.length === 0 && <div className="c-empty">No hotels yet. Find them in Browse hotels on the right.</div>}
+          {value.hotels.length === 0 && <div className="c-empty">No hotels yet. Click Add hotels.</div>}
         </div>
       </div>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={metaOpen}
+        onClick={() => setMetaOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMetaOpen((o) => !o); } }}
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+          padding: '8px 10px', cursor: 'pointer', borderRadius: 6,
+          border: '1px solid var(--c-line)', background: 'var(--c-bg-soft, #f6f4ef)',
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <strong style={{ fontSize: 13 }}>More settings</strong>
+          <span style={{ fontSize: 12, color: 'var(--c-fg-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            Hero, intro, campaign dates, travel guide, promotion link, internal note
+          </span>
+        </span>
+        <span style={{ color: 'var(--c-fg-muted)', display: 'inline-flex', flex: 'none' }}>
+          {metaOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </div>
+
+      {metaOpen && (
+      <div style={{ display: 'grid', gap: 12 }}>
+        {!!value.id && !!value.slug && <PromoLinkBuilder slug={value.slug} />}
+
+        {'internalNotes' in value && (
+          <Field label="Internal note — team and AI assistant only, never shown on the website (e.g. properties we sell but that are not online yet)">
+            <textarea className="c-input" rows={3} value={value.internalNotes || ''}
+              onChange={(e) => set({ internalNotes: e.target.value })}
+              placeholder="Pinetrees Lodge — not on RateHawk yet, we can book it direct." />
+          </Field>
+        )}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <Field label="Tags — comma separated: destination, brand, interest (e.g. japan, marriott, ski)">
+          <input className="c-input" value={tagText}
+            onChange={(e) => setTagText(e.target.value)}
+            onBlur={() => {
+              const tags = [...new Set(tagText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
+              setTagText(tags.join(', ')); set({ tags });
+            }}
+            placeholder="japan, ski, luxury" />
+        </Field>
+        <Field label="Subtitle"><input className="c-input" value={value.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} /></Field>
+        <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
+          onChange={(url) => set({ heroImage: url })} onVideoChange={(url) => set({ heroVideo: url || null })} />
+        <Field label="Member benefit line"><input className="c-input" value={value.memberBenefit || ''} onChange={(e) => set({ memberBenefit: e.target.value })} /></Field>
+        <Field label="Destination name (e.g. Maldives) — shown in the page heading “Discover Maldives like never before” and used by the search box at the top of the page">
+          <input className="c-input" value={value.searchDestination || ''} onChange={(e) => set({ searchDestination: e.target.value })} placeholder="Maldives" />
+        </Field>
+        {/* Advertised-package campaign — drives the collection cards' "from $X ·
+            N nights · stays till <date>". Leave blank for no campaign. Enter the
+            advertise cutoff (e.g. 30 Sep) even if the offer terms run later. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          <Field label="Campaign · min stay (nights)">
+            <input className="c-input" type="number" min={1} value={value.campaignMinStay ?? ''}
+              onChange={(e) => set({ campaignMinStay: e.target.value === '' ? null : Number(e.target.value) })} placeholder="4" />
+          </Field>
+          <Field label="Campaign · package nights (from-rate is for this stay length)">
+            <input className="c-input" type="number" min={1} value={value.campaignPackageNights ?? ''}
+              onChange={(e) => set({ campaignPackageNights: e.target.value === '' ? null : Number(e.target.value) })} placeholder="7" />
+          </Field>
+          <Field label="Campaign · advertise stays from">
+            <input className="c-input" type="date" value={(value.campaignAdvertiseFrom || '').slice(0, 10)}
+              onChange={(e) => set({ campaignAdvertiseFrom: e.target.value || null })} />
+          </Field>
+          <Field label="Campaign · advertise stays until (advertise cutoff)">
+            <input className="c-input" type="date" value={(value.campaignAdvertiseTo || '').slice(0, 10)}
+              onChange={(e) => set({ campaignAdvertiseTo: e.target.value || null })} />
+          </Field>
+        </div>
+        {'moreRule' in value && <MoreRuleField value={value.moreRule ?? null} destination={value.searchDestination || ''}
+          onChange={(moreRule) => set({ moreRule })} />}
+        <Field label="Intro paragraphs (leave a blank line between paragraphs)">
+          <IntroEditor
+            key={value.id ?? 'new'}
+            intro={value.intro || []}
+            onChange={(intro) => set({ intro })}
+          />
+        </Field>
+        <Field label="Travel guide button — label"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
+        <Field label="Travel guide button — URL (opens in a new tab)"><input className="c-input" value={value.travelGuideUrl || ''} onChange={(e) => set({ travelGuideUrl: e.target.value })} placeholder="https://firstclass.com.au/destination/…" /></Field>
+        <Field label="Quote / reference"><input className="c-input" value={value.quoteRef || ''} onChange={(e) => set({ quoteRef: e.target.value })} /></Field>
+      </div>
+      </div>
+      )}
+
       {/* Delete lives here, at the foot of the editor, not on the list: a list
           row put it one misclick from Rate sheet. */}
       {!!value.id && onDelete && (
@@ -1413,7 +1459,27 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
       )}
     </div>
     <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels}
-      onClose={() => toggleBrowse(false)} hidden={!browseOpen} />
+      onClose={() => toggleBrowse(false)} hidden={!browseOpen} focusKey={browseFocus}
+      placement={
+        <div style={{ display: 'grid', gridTemplateColumns: (value.sections || []).length ? '1fr 1fr' : '1fr', gap: 6 }}>
+          <select className="c-select" aria-label="Add as" value={addTier}
+            onChange={(e) => setAddTier(e.target.value === 'secondary' ? 'secondary' : '')}>
+            <option value="">Add as Main card</option>
+            <option value="secondary">Add as Secondary card</option>
+          </select>
+          {!!(value.sections || []).length && (
+            <select className="c-select" aria-label="Add to section" value={addSection}
+              onChange={(e) => setAddSection(e.target.value)}>
+              <option value="">Into Main list</option>
+              {(value.sections || []).map((sec, si) => (
+                <option key={sec.id ?? `new-${si}`} value={String(sec.id ?? -(si + 1))}>
+                  Into {sec.title || `Section ${si + 1}`}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      } />
     {!browseOpen && (
       <button type="button" className="c-btn c-browse-open" onClick={() => toggleBrowse(true)}
         aria-label="Open Browse hotels">

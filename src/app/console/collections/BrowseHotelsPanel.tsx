@@ -17,7 +17,7 @@
  *    whole page of results, zero supplier calls. Hotels nobody has warmed have
  *    no price, and we show none rather than guess.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { viaResizer } from '@/lib/imageUrl';
 
@@ -70,9 +70,13 @@ function priceLabel(p: FromPrice): string {
   return `from ${sym}${Math.round(p.nightly).toLocaleString('en-AU')}/night`;
 }
 
-export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden }: {
+export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden, focusKey, placement }: {
   /** hotelIds already in the collection (any section). */
   inCollection: Set<number>;
+  /** Bumped by the editor's Add hotels buttons: focus the search box. */
+  focusKey?: number;
+  /** Where the added hotels go (card size, section), shown above Add selected. */
+  placement?: React.ReactNode;
   onAdd: (picks: BrowsePick[]) => void;
   /** Shows a close button; the editor keeps the panel mounted so a search survives. */
   onClose?: () => void;
@@ -89,6 +93,8 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden }: {
   const [prices, setPrices] = useState<Record<number, FromPrice>>({});
   const [picked, setPicked] = useState<Map<number, BrowsePick>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focusKey) inputRef.current?.focus(); }, [focusKey]);
 
   const isIn = (h: Hit) => (h.linkedHotelIds?.length ? h.linkedHotelIds : [h.id]).some((id) => inCollection.has(Number(id)));
 
@@ -180,7 +186,7 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden }: {
         </div>
         <div className="c-browse-hint">Search a place or a hotel name, tick the ones you want, then add them.</div>
         <form className="c-browse-search" onSubmit={(e) => { e.preventDefault(); run(0); }}>
-          <input className="c-input" value={q} onChange={(e) => setQ(e.target.value)}
+          <input ref={inputRef} className="c-input" value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Maldives, Venice, Four Seasons…" aria-label="Place or hotel name" />
           <button className="c-btn c-btn-primary" type="submit" disabled={loading || q.trim().length < 2} aria-label="Search">
             <Search size={14} />
@@ -259,6 +265,7 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden }: {
         {loading && hits.length === 0 && <div className="c-browse-msg">Searching…</div>}
       </div>
 
+      {placement && <div style={{ padding: '8px 12px 0', borderTop: '1px solid var(--c-line)' }}>{placement}</div>}
       <div className="c-browse-foot">
         <span className="c-browse-foot-text">
           {notice ? <span style={{ color: 'var(--c-success)' }}>{notice}</span>
