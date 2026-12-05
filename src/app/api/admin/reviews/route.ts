@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, actorEmail } from '@/lib/apiAuth';
 
 /**
  * Server-side proxy for the entity-agnostic reviews API.
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
   try {
     const res = await fetch(`${HOTEL_API_URL}/api/reviews${qs ? `?${qs}` : ''}`, {
       cache: 'no-store',
+      headers: { 'x-admin-key': ADMIN_KEY },
     });
     return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });
   } catch (err) {
@@ -41,7 +42,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const res = await fetch(`${HOTEL_API_URL}/api/reviews`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+      headers: {
+        'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY,
+        // Proven console user: hotel-api publishes only for these (others land as pending).
+        'x-review-actor': actorEmail(auth.user),
+      },
       body: JSON.stringify(body),
     });
     return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });

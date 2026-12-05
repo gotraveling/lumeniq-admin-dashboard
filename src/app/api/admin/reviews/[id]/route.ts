@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, actorEmail } from '@/lib/apiAuth';
 
 /**
  * Single-review proxy. Attaches COLLECTIONS_ADMIN_KEY as x-admin-key on writes
@@ -21,6 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const res = await fetch(`${HOTEL_API_URL}/api/reviews/${encodeURIComponent(id)}`, {
       cache: 'no-store',
+      headers: { 'x-admin-key': ADMIN_KEY },
     });
     return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });
   } catch (err) {
@@ -37,7 +38,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const body = await request.json();
     const res = await fetch(`${HOTEL_API_URL}/api/reviews/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+      headers: {
+        'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY,
+        // Proven console user: hotel-api publishes only for these (others land as pending).
+        'x-review-actor': actorEmail(auth.user),
+      },
       body: JSON.stringify(body),
     });
     return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });

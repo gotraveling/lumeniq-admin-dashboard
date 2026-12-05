@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale} from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote} from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 
 /**
@@ -79,6 +79,7 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
       { href: '/console/room-mappings',    label: 'Room Mappings',     icon: Link2, adminOnly: true },
       { href: '/console/profiles',         label: 'Profiles',          icon: SlidersHorizontal, adminOnly: true },
       { href: '/console/editorial',        label: 'Editorial Content', icon: Sparkles, adminOnly: true },
+      { href: '/console/reviews',          label: 'Reviews',           icon: MessageSquareQuote, adminOnly: true },
       { href: '/console/hotels/visibility', label: 'Hotel Visibility', icon: EyeOff, adminOnly: true },
       { href: '/console/near',             label: 'Near a place (test)', icon: MapPin, adminOnly: true },
     ],

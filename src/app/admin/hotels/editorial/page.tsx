@@ -98,14 +98,9 @@ export default function HotelEditorialPage() {
 
   // Form states
   const [showMediaForm, setShowMediaForm] = useState(false);
-  const [showReviewForm, setShowReviewForm] = useState(false);
   const [newMedia, setNewMedia] = useState<Partial<EditorialMedia>>({
     media_type: 'image',
     sort_order: 0,
-    is_featured: false
-  });
-  const [newReview, setNewReview] = useState<Partial<EditorialReview>>({
-    rating: 5,
     is_featured: false
   });
 
@@ -244,47 +239,6 @@ export default function HotelEditorialPage() {
       }
     } catch (error) {
       console.error('Error deleting media:', error);
-    }
-  };
-
-  // Save review
-  const handleSaveReview = async () => {
-    if (!selectedHotel || !newReview.reviewer_name || !newReview.review_text) return;
-
-    try {
-      const response = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...newReview,
-          review_date: new Date().toISOString().split('T')[0],
-          created_by: 'admin@firstclass.com.au'
-        })
-      });
-
-      if (response.ok) {
-        loadEditorialContent(selectedHotel.hotel_id);
-        setShowReviewForm(false);
-        setNewReview({ rating: 5, is_featured: false });
-      }
-    } catch (error) {
-      console.error('Error saving review:', error);
-    }
-  };
-
-  // Delete review
-  const handleDeleteReview = async (reviewId: number) => {
-    if (!confirm('Delete this review?')) return;
-
-    try {
-      await fetch(`${HOTEL_API_URL}/api/editorial/reviews/${reviewId}`, {
-        method: 'DELETE'
-      });
-      if (selectedHotel) {
-        loadEditorialContent(selectedHotel.hotel_id);
-      }
-    } catch (error) {
-      console.error('Error deleting review:', error);
     }
   };
 
@@ -905,155 +859,28 @@ export default function HotelEditorialPage() {
                 </div>
               )}
 
-              {/* Reviews Tab */}
+              {/* Reviews Tab: reviews moved to the console Reviews page (one
+                  place for travel team notes, client feedback and guest reviews). */}
               {activeTab === 'reviews' && (
                 <div>
-                  <div className="flex justify-between items-center mb-6">
-                    <h3 className="font-semibold">Editorial Reviews</h3>
-                    <button
-                      onClick={() => setShowReviewForm(!showReviewForm)}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Add Review
-                    </button>
-                  </div>
-
-                  {showReviewForm && (
-                    <div className="bg-gray-50 p-4 rounded-lg mb-6 space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium mb-2">Reviewer Name*</label>
-                          <input
-                            type="text"
-                            value={newReview.reviewer_name || ''}
-                            onChange={(e) => setNewReview({ ...newReview, reviewer_name: e.target.value })}
-                            placeholder="Jane Smith"
-                            className="w-full px-4 py-2 border rounded-lg"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium mb-2">Job title (optional, not Mr/Ms)</label>
-                          <input
-                            type="text"
-                            value={newReview.reviewer_title || ''}
-                            onChange={(e) => setNewReview({ ...newReview, reviewer_title: e.target.value })}
-                            placeholder="FirstClass Specialist"
-                            className="w-full px-4 py-2 border rounded-lg"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Rating (0-5)</label>
-                        <input
-                          type="number"
-                          value={newReview.rating || 5}
-                          onChange={(e) => setNewReview({ ...newReview, rating: parseFloat(e.target.value) })}
-                          min="0"
-                          max="5"
-                          step="0.1"
-                          className="w-full px-4 py-2 border rounded-lg"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Review Title*</label>
-                        <input
-                          type="text"
-                          value={newReview.review_title || ''}
-                          onChange={(e) => setNewReview({ ...newReview, review_title: e.target.value })}
-                          placeholder="An Unforgettable Experience"
-                          className="w-full px-4 py-2 border rounded-lg"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Review Text*</label>
-                        <textarea
-                          value={newReview.review_text || ''}
-                          onChange={(e) => setNewReview({ ...newReview, review_text: e.target.value })}
-                          placeholder="Full review content..."
-                          rows={6}
-                          className="w-full px-4 py-2 border rounded-lg"
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={newReview.is_featured || false}
-                            onChange={(e) => setNewReview({ ...newReview, is_featured: e.target.checked })}
-                            className="w-4 h-4"
-                          />
-                          <span>Featured Review</span>
-                        </label>
-                      </div>
-
-                      <div className="flex gap-2">
-                        <button
-                          onClick={handleSaveReview}
-                          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-                        >
-                          Save Review
-                        </button>
-                        <button
-                          onClick={() => setShowReviewForm(false)}
-                          className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-4">
-                    {reviews.map(review => (
-                      <div key={review.id} className="border rounded-lg p-4">
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <div className="font-semibold">{review.review_title}</div>
-                            <div className="text-sm text-gray-600">
-                              by {review.reviewer_name}
-                              {review.reviewer_title && ` - ${review.reviewer_title}`}
-                            </div>
-                            <div className="flex items-center gap-1 mt-1">
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className={`w-4 h-4 ${
-                                    i < Math.floor(review.rating)
-                                      ? 'fill-yellow-400 text-yellow-400'
-                                      : 'text-gray-300'
-                                  }`}
-                                />
-                              ))}
-                              <span className="text-sm text-gray-600 ml-1">{review.rating}</span>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleDeleteReview(review.id!)}
-                            className="text-red-600 hover:text-red-700"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                        <p className="text-gray-700 text-sm mt-3">{review.review_text}</p>
-                        {review.is_featured && (
-                          <span className="inline-block mt-2 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded">
-                            Featured
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {reviews.length === 0 && (
-                    <div className="text-center text-gray-500 py-8">
-                      No reviews added yet. Click "Add Review" to get started.
-                    </div>
+                  <p className="text-sm text-gray-700 mb-4">
+                    Reviews for this hotel (travel team notes, client feedback and guest reviews) are managed on the Reviews page.
+                  </p>
+                  <a
+                    href={`/console/reviews?hotel=${selectedHotel?.hotel_id ?? ''}`}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  >
+                    Open Reviews
+                  </a>
+                  {reviews.length > 0 && (
+                    <ul className="mt-6 space-y-2 text-sm text-gray-700">
+                      {reviews.map(review => (
+                        <li key={review.id}>
+                          <span className="font-medium">{review.review_title || 'Travel team note'}</span>
+                          {' '}by {review.reviewer_name}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               )}
