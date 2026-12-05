@@ -14,7 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
-import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Search, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
@@ -749,14 +749,9 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // opening ten forms at once buries the list.
   // Browse sidebar open/closed, remembered per browser. Closed gives the form
   // the full width; the panel stays mounted so its search is kept.
-  const [browseOpen, setBrowseOpen] = useState(true);
-  useEffect(() => {
-    try { if (localStorage.getItem('fc.collections.browseOpen') === '0') setBrowseOpen(false); } catch { /* storage off */ }
-  }, []);
-  const toggleBrowse = (open: boolean) => {
-    setBrowseOpen(open);
-    try { localStorage.setItem('fc.collections.browseOpen', open ? '1' : '0'); } catch { /* storage off */ }
-  };
+  // Closed until Add hotels is clicked, so an empty panel doesn't split the page.
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const toggleBrowse = (open: boolean) => setBrowseOpen(open);
   // Where the next batch from Browse lands: card size and section, picked in
   // the panel's footer. "Add hotels" on a section presets its section.
   const [addTier, setAddTier] = useState<'' | 'secondary'>('');
@@ -984,7 +979,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           <input className="c-input" value={value.slug}
             onChange={(e) => set({ slug: e.target.value.toLowerCase() })}
             onBlur={() => set({ slug: slugify(value.slug) })}
-            placeholder="maldives-finest-luxury-resorts" />
+            placeholder="e.g. luxury hotel collections in singapore" />
           {value.id && originalSlug && slugify(value.slug) !== originalSlug ? (
             <span style={{ fontSize: 11.5, color: 'var(--c-warn)' }}>
               New address on Save: /luxury-hotels/collections/{slugify(value.slug) || '…'}. The old address
@@ -1327,20 +1322,20 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           </button>
         </div>
         {sectionsOpen && (value.sections || []).map((sec, i) => (
-          <div key={sec.id ?? `new-${i}`} style={{ display: 'grid', gap: 6, padding: 10, border: '1px solid var(--c-line)', borderRadius: 6, marginBottom: 8 }}>
+          <div key={sec.id ?? `new-${i}`} className="c-coll-section">
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input className="c-input" style={{ flex: 1 }} placeholder="Heading, e.g. Turkish Airlines free stopover hotels"
+              <input className="c-input c-input-quiet" style={{ flex: 1, fontWeight: 600, fontSize: 14 }} aria-label="Section heading" placeholder="Heading, e.g. Turkish Airlines free stopover hotels"
                 value={sec.title}
                 onChange={(e) => {
                   const next = [...(value.sections || [])];
                   next[i] = { ...next[i], title: e.target.value };
                   set({ sections: next });
                 }} />
-              <button className="c-btn" title="Add hotels straight into this section"
+              <button className="c-btn c-btn-ghost" title="Add hotels straight into this section"
                 onClick={() => openAdd(sec.id != null ? String(sec.id) : String(-(i + 1)))}>
                 <Plus size={13} /> Add hotels
               </button>
-              <button className="c-btn c-btn-danger" title="Remove section"
+              <button className="c-btn c-btn-ghost c-btn-danger" title="Remove section" aria-label="Remove section"
                 onClick={() => {
                   const removed = value.sections?.[i];
                   const next = (value.sections || []).filter((_, j) => j !== i);
@@ -1354,7 +1349,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 <Trash2 size={13} />
               </button>
             </div>
-            <textarea className="c-input" rows={2}
+            <textarea className="c-input c-input-quiet" rows={1} aria-label="Line under the heading" style={{ resize: 'vertical', fontSize: 13 }}
               placeholder="Line under the heading, e.g. Turkish Airlines offers these free stopover hotels for business class travellers for 2 nights. Book your additional nights here."
               value={sec.intro || ''}
               onChange={(e) => {
@@ -1489,12 +1484,6 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           )}
         </div>
       } />
-    {!browseOpen && (
-      <button type="button" className="c-btn c-browse-open" onClick={() => toggleBrowse(true)}
-        aria-label="Open Browse hotels">
-        <Search size={14} /> Browse hotels
-      </button>
-    )}
     </div>
   );
 }
