@@ -26,6 +26,8 @@ import {
   Tag,
   LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote} from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
+import { BellDot } from 'lucide-react';
+import { TaskCountBadge } from './_needsAttention';
 
 /**
  * Console shell — sidebar nav + topbar + content slot.
@@ -182,6 +184,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               className={`c-nav-link ${pathname === '/console' ? 'active' : ''}`}
             >
               <Calendar size={15} /> Overview
+            </Link>
+          )}
+          {!isCertifier && (isAdmin || isRoomMapper) && (
+            <Link href="/console#needs-attention" className="c-nav-link">
+              <BellDot size={15} /> Needs attention <TaskCountBadge />
             </Link>
           )}
           {NAV.map((section) => {

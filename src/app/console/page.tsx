@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { ClipboardList, Search, Sparkles, ArrowRight } from 'lucide-react';
+import { useConsoleRole } from '@/lib/useConsoleRole';
+import { NeedsAttention } from './_needsAttention';
 
 const TILES = [
   {
@@ -25,8 +27,10 @@ const TILES = [
 ];
 
 export default function ConsoleHome() {
+  const { isAdmin, isRoomMapper } = useConsoleRole();
   return (
     <>
+      <NeedsAttention show={isAdmin || isRoomMapper} />
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Console</h1>
