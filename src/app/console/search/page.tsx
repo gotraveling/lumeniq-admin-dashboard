@@ -1254,6 +1254,13 @@ export default function ConsoleSearchPage() {
       // Don't clobber the richer copy if rates somehow got back first, and
       // don't paint a hotel the consultant has already navigated away from.
       setDetailContent((prev: any) => (prev ? prev : (json && !json.error ? json : prev)));
+      // A link from Bookings opens the drawer from the id alone, so the header
+      // had no hotel name or place until now. Fill them from the content.
+      if (!h.name && json && !json.error && (json.hotel_name || json.name)) {
+        setDetailHotel(prev => (prev && prev.id === h.id && !prev.name
+          ? { ...prev, name: json.hotel_name || json.name, city: prev.city || json.city, country: prev.country || json.country }
+          : prev));
+      }
     } catch { /* best-effort — the rates response still carries content */ }
   }
 
@@ -1839,8 +1846,11 @@ export default function ConsoleSearchPage() {
       const parsed: RoomGuests[] = rParams.map(v => {
         const [aStr, kStr] = v.split('|');
         const a = Math.max(1, Math.min(10, Number(aStr) || 2));
+        // Drop empty pieces first: "2" (no children) split to [""], and
+        // Number("") is 0, so every Bookings link added an infant to the party.
         const kids = (kStr || '')
           .split(',')
+          .filter(s => s.trim() !== '')
           .map(s => Number(s))
           .filter(n => Number.isFinite(n) && n >= 0 && n <= 17);
         return { adults: a, childrenAges: kids };
