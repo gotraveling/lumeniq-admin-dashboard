@@ -13,7 +13,7 @@ import {
  * changes; snooze hides it for a day or a week.
  */
 
-type TaskItem = { key: string; label: string; why?: string; fp?: string };
+type TaskItem = { key: string; label: string; why?: string; fp?: string; href?: string };
 type TaskGroup = { key: string; icon: string; title: string; why: string; count: number; href: string; items?: TaskItem[] };
 
 const ICONS: Record<string, any> = {
@@ -140,7 +140,7 @@ function GroupRow({ g }: { g: TaskGroup }) {
           {g.items.map((it) => (
             <li key={it.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontSize: 13 }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                {it.label}{it.why && <span style={{ color: 'var(--c-fg-soft)' }}> · {it.why}</span>}
+                {it.href ? <Link href={it.href}>{it.label}</Link> : it.label}{it.why && <span style={{ color: 'var(--c-fg-soft)' }}> · {it.why}</span>}
               </span>
               <DismissMenu label={it.label}
                 onPick={(days) => dismissTask({ task_key: it.key, fingerprint: it.fp, snooze_days: days })} />

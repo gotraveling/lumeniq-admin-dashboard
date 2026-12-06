@@ -22,7 +22,7 @@ const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engi
 const BOOKING_KEY = process.env.BOOKING_API_KEY || '';
 
 export type Audience = 'admin' | 'mapper';
-export type TaskItem = { key: string; label: string; why?: string; fp?: string };
+export type TaskItem = { key: string; label: string; why?: string; fp?: string; href?: string };
 export type TaskGroup = {
   key: string;
   icon: string;           // lucide icon name, mapped in the UI
@@ -63,13 +63,12 @@ const ctx: Ctx = {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-// Card-check causes worth a person's look. Price up/down means the supplier
-// moved since the card was saved; the next prewarm fixes the card itself.
-const CARD_CAUSES: Record<string, string> = {
-  other_supplier_cheaper: 'another supplier is cheaper than the card',
-  card_supplier_no_rooms: "the card's supplier has no rooms now",
-  page_no_rooms: 'the hotel page shows no rooms',
-};
+// Card vs hotel page. The check fixes supplier price moves and cards with no
+// rooms behind them itself (booking-engine services/cardFixes); "another
+// supplier is cheaper" is left for a person, so only that comes here.
+const aud = (n: number | null | undefined) => (n == null ? 'none' : `A$${Math.round(Number(n)).toLocaleString('en-AU')}`);
+const SUPPLIER_LABEL: Record<string, string> = { ratehawk: 'RateHawk', hummingbird: 'Hummingbird', hotelbeds: 'Hotelbeds' };
+const supplierLabel = (s: string | null | undefined) => (s ? SUPPLIER_LABEL[s] || s : '?');
 const FAILED_SEARCH_MIN = 3;
 
 const SOURCES: Source[] = [
@@ -123,14 +122,24 @@ const SOURCES: Source[] = [
     load: async ({ booking }) => {
       const d = await booking('/api/admin/card-checks?days=3');
       const last = new Map<number, string>((d.byHotel || []).map((h: any) => [h.hotel_id, h.last_checked]));
-      // A hotel counts when its most recent check is one of the causes above.
+      // A hotel counts while its most recent check is flagged.
       const items: TaskItem[] = (d.recent || [])
-        .filter((r: any) => last.get(r.hotel_id) === r.checked_at && CARD_CAUSES[r.cause])
-        .map((r: any) => ({ key: `card-checks:${r.hotel_id}`, label: r.hotel_name || `Hotel ${r.hotel_id}`,
-          why: CARD_CAUSES[r.cause], fp: r.cause }));
+        .filter((r: any) => last.get(r.hotel_id) === r.checked_at && r.action === 'flagged')
+        .map((r: any) => {
+          const stay = r.check_in && r.check_out
+            ? `&checkIn=${String(r.check_in).slice(0, 10)}&checkOut=${String(r.check_out).slice(0, 10)}` : '';
+          return {
+            key: `card-checks:${r.hotel_id}`,
+            label: r.hotel_name || `Hotel ${r.hotel_id}`,
+            why: `card ${aud(r.card_aud)} ${supplierLabel(r.card_supplier)}, page ${aud(r.page_aud)} ${supplierLabel(r.page_supplier)}`,
+            // Stays dismissed until the suppliers involved change.
+            fp: `${r.card_supplier}>${r.page_supplier}`,
+            href: `/console/search?hotelId=${r.hotel_id}${stay}`,
+          };
+        });
       if (!items.length) return null;
-      return { key: 'card-checks', icon: 'activity', title: 'Card vs hotel page', count: items.length,
-        why: 'Latest check disagreed and it was not just a supplier price move.',
+      return { key: 'card-checks', icon: 'activity', title: 'Card vs hotel page: another supplier is cheaper', count: items.length,
+        why: 'The card quotes one supplier and the hotel page has a cheaper one. Price moves and sold-out cards are fixed automatically.',
         href: '/console/card-checks', items };
     },
   },
