@@ -438,7 +438,33 @@ function nameMatchScore(name: string | null | undefined, query: string): number 
   for (const t of tokens) if (n.includes(t)) hits++;
   // Whole-name exact match gets a decisive boost over partial token matches.
   const exact = n === qn ? 10 : 0;
-  return hits + exact;
+  // The typed phrase, give or take two letters, appears in the name: that is
+  // the hotel they meant. "hotel des cataratas" scored the same 2 for all five
+  // Cataratas hotels (no name has "des"), so cheapest-first put Hotel das
+  // Cataratas, the one Tina typed, last. Same rule as the booking engine.
+  const near = foldName(qn).length >= 8 && phraseDistance(qn, n) <= 2 ? 5 : 0;
+  return hits + exact + near;
+}
+
+// Accents, case and punctuation ignored.
+function foldName(s: string): string {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Edit distance from the phrase to the closest stretch of the name.
+function phraseDistance(q: string, name: string): number {
+  const a = foldName(q), b = foldName(name);
+  if (!a || !b) return Infinity;
+  let prev: number[] = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const cur: number[] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return Math.min(...prev);
 }
 
 // True when the hotel is in a state Tina should notice at a glance.
