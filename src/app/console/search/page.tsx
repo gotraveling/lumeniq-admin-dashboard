@@ -234,6 +234,9 @@ type AdminRate = {
     // 'supplier' = the AUD is the supplier's own billing amount, untouched;
     // 'converted' = we multiplied by the configured fx rate.
     audSource?: 'supplier' | 'converted' | null;
+    // Card fee built into sell (engine pricingService). Staff only; the
+    // public routes never carry it. amount is native currency, aud beside it.
+    cardSurcharge?: { percent: number; amount: number; aud?: number | null } | null;
     markup?: {
       type: string; value: number; amount: number; ruleName?: string;
       // What the rule that priced this rate reaches (engine ruleScopeOf).
@@ -3458,8 +3461,9 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
         const net = Number(r.pricing?.net?.aud?.totalAmount);
         // A room priced on its own keeps that price; this markup sits under it.
         const ownPrice = !!r.pricing?.markup?.ruleScope?.roomName;
+        const card = Number(r.pricing?.cardSurcharge?.percent) || 0;
         const after = !ownPrice && Number.isFinite(pctNum) && pct !== '' && net > 0
-          ? Math.round(net * (1 + pctNum / 100))
+          ? Math.round(net * (1 + pctNum / 100) * (1 + card / 100))
           : null;
         return { r, before, after, ownPrice };
       });
@@ -3626,6 +3630,12 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
       {err && <div style={{ marginTop: 4, fontSize: 11, color: 'var(--c-warning, #b45309)' }}>{err}</div>}
     </div>
   );
+}
+
+/** The card fee % the engine priced these rates with (0 when none). */
+function cardPctOf(rates?: AdminRate[]): number {
+  const hit = (rates || []).find((x) => x.pricing?.cardSurcharge?.percent);
+  return Number(hit?.pricing?.cardSurcharge?.percent) || 0;
 }
 
 function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNetAud, cheapestSellAud, roomRates, stay, hotelCity, hotelCountry, onSaved, onCloseDrawer }: {
@@ -4359,6 +4369,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                   <PriceToMarkup
                     netAud={cheapestNetAud}
                     sellAud={cheapestSellAud}
+                    cardPct={cardPctOf(roomRates)}
                     onApply={(pct) => set('markup_override_pct', String(pct))}
                   />
                   {/* Meal-plan-scoped markups. A rate's board decides which
@@ -6850,11 +6861,15 @@ function RoomGroupedRates({
                               // either side of it, so the row always adds up on
                               // screen. Native amount stays underneath so
                               // nothing is lost.
+                              // The card fee is inside sell but goes to the
+                              // bank, so it comes off before this is margin.
                               const audSell = r.pricing.aud?.totalAmount;
                               const audNet = r.pricing.net?.aud?.totalAmount;
                               const nativeAmt = r.pricing.markup?.amount;
+                              const card = r.pricing.cardSurcharge;
+                              const cardAud = typeof card?.aud === 'number' ? card.aud : 0;
                               const audAmt = (typeof audSell === 'number' && typeof audNet === 'number')
-                                ? audSell - audNet
+                                ? audSell - audNet - cardAud
                                 : (typeof nativeAmt === 'number' && r.pricing.aud?.fxRate
                                     ? nativeAmt * r.pricing.aud.fxRate
                                     : null);
@@ -6873,6 +6888,11 @@ function RoomGroupedRates({
                                   {nativeIsReal && (
                                     <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
                                       {fmtMoney(nativeAmt)} {r.pricing.currency}
+                                    </div>
+                                  )}
+                                  {card && card.percent > 0 && (
+                                    <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }} title="Card fee built into the sell price. Customers never see it.">
+                                      + card fee {card.percent}%{cardAud ? ` ${fmtMoney(cardAud)}` : ''}
                                     </div>
                                   )}
                                 </>
@@ -7042,6 +7062,7 @@ function RoomGroupedRates({
                             <PriceToMarkup
                               netAud={r.pricing?.net?.aud?.totalAmount ?? null}
                               sellAud={r.pricing?.aud?.totalAmount ?? null}
+                              cardPct={r.pricing?.cardSurcharge?.percent ?? 0}
                               actionLabel="Save"
                               busy={pricingBusy}
                               onApply={(pct) => void savePriceForRate(r, pct)}
@@ -8058,9 +8079,12 @@ function FactCell({ label, value }: { label: string; value: React.ReactNode }) {
  *
  * Totals for the searched stay, in AUD, matching the figures on the card.
  */
-function PriceToMarkup({ netAud, sellAud, actionLabel = 'Use', busy, onApply }: {
+function PriceToMarkup({ netAud, sellAud, cardPct = 0, actionLabel = 'Use', busy, onApply }: {
   netAud?: number | null;
   sellAud?: number | null;
+  /** Card fee the engine adds on top of the markup; backed out so the price
+      typed is the price that shows. */
+  cardPct?: number;
   actionLabel?: string;
   busy?: boolean;
   onApply: (pct: number) => void;
@@ -8084,7 +8108,8 @@ function PriceToMarkup({ netAud, sellAud, actionLabel = 'Use', busy, onApply }: 
   const netNum = Number(net);
   const priceNum = Number(price);
   const ready = Number.isFinite(netNum) && netNum > 0 && price !== '' && Number.isFinite(priceNum);
-  const pct = ready ? Math.round((priceNum / netNum - 1) * 1000) / 10 : null;
+  const card = Number(cardPct) > 0 ? Number(cardPct) : 0;
+  const pct = ready ? Math.round((priceNum / (1 + card / 100) / netNum - 1) * 1000) / 10 : null;
 
   const money = (set: (v: string) => void, value: string, label: string) => (
     <input
@@ -8115,6 +8140,9 @@ function PriceToMarkup({ netAud, sellAud, actionLabel = 'Use', busy, onApply }: 
         )}
         {pct != null && pct < 0 && (
           <span style={{ fontSize: 11, color: '#b45309' }}>below net</span>
+        )}
+        {card > 0 && (
+          <span style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>plus {card}% card fee on top</span>
         )}
       </div>
       {!(Number.isFinite(Number(netAud)) && Number(netAud) > 0) && (

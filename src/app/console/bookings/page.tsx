@@ -1201,8 +1201,15 @@ function BookingDetailSidebar({ booking, onClose, onChanged }: { booking: Bookin
               const agreed = b.clientPrice ?? null;
               const netSame = pb?.supplierNet != null
                 && (pb.supplierNetCurrency || pb.sellingCurrency || b.currency) === b.currency;
+              // The card fee (built into the price, paid to the bank) is not
+              // margin. On an agreed price it is that price's share at the
+              // same %, since the client still pays by card.
+              const cardPct = Number(pb?.cardSurcharge?.percent) || 0;
+              const cardFee = agreed != null
+                ? Math.round(agreed * cardPct / (100 + cardPct) * 100) / 100
+                : (Number(pb?.cardSurcharge?.amount) || 0);
               const margin = agreed != null
-                ? (netSame ? agreed - pb.supplierNet : null)
+                ? (netSame ? agreed - pb.supplierNet - cardFee : null)
                 : (pb?.commissionAmount ?? null);
               const marginPct = agreed != null
                 ? (netSame && pb.supplierNet > 0 ? Math.round((margin as number) / pb.supplierNet * 1000) / 10 : null)
@@ -1211,6 +1218,9 @@ function BookingDetailSidebar({ booking, onClose, onChanged }: { booking: Bookin
                 <div style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid var(--c-line)', background: 'var(--c-bg-soft)', display: 'grid', gap: 5, marginBottom: 8 }}>
                   {margin != null && (
                     <KV k={`Our margin${marginPct != null ? ` (${marginPct}%)` : ''}`} v={fmtMoney(margin, agreed != null ? b.currency : pb.sellingCurrency)} />
+                  )}
+                  {cardPct > 0 && (
+                    <KV k={`Card fee in the price (${cardPct}%)`} v={fmtMoney(cardFee, agreed != null ? b.currency : pb.sellingCurrency)} />
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
                     <span style={{ fontSize: 12, color: 'var(--c-fg-soft)', fontWeight: 600 }}>Charge the client</span>
