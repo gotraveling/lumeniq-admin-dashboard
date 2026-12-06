@@ -44,6 +44,7 @@
   padding: 18px 14px;
   display: flex; flex-direction: column;
   position: sticky; top: 0; height: 100vh;
+  min-height: 0;
 }
 @media (max-width: 720px) { .c-sidebar { position: static; height: auto; } }
 .c-brand {
@@ -52,6 +53,19 @@
 }
 .c-brand .accent { color: var(--c-accent); }
 .c-nav { display: flex; flex-direction: column; gap: 2px; }
+/* The sidebar is pinned at viewport height, so on a long page (B2B Search)
+   any menu taller than the screen was cut off with no way to reach it. The
+   nav scrolls on its own; the brand stays put above it. */
+.c-sidebar .c-nav {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--c-line) transparent;
+  margin: 0 -6px; padding: 0 6px 4px;
+}
+.c-sidebar .c-nav::-webkit-scrollbar { width: 6px; }
+.c-sidebar .c-nav::-webkit-scrollbar-thumb { background: var(--c-line); border-radius: 3px; }
+.c-sidebar .c-nav::-webkit-scrollbar-track { background: transparent; }
+@media (max-width: 720px) { .c-sidebar .c-nav { overflow: visible; } }
 .c-nav-section {
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em;
   text-transform: uppercase; color: var(--c-fg-muted);

@@ -1,7 +1,7 @@
 'use client';
 import { installApiAuthFetch } from '@/lib/apiAuthFetch';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
@@ -154,6 +154,20 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     }
   }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, pathname, router]);
 
+  // The nav is its own scroll area (see .c-nav in _console.css). Bring the
+  // current page's link into view inside it, without moving the page itself.
+  const navRef = useRef<HTMLElement>(null);
+  const shellReady = !loading && !!user && !roleLoading;
+  useEffect(() => {
+    const nav = navRef.current;
+    const link = nav?.querySelector<HTMLElement>('.c-nav-link.active');
+    if (!nav || !link) return;
+    const top = link.offsetTop - nav.offsetTop;
+    if (top < nav.scrollTop || top + link.offsetHeight > nav.scrollTop + nav.clientHeight) {
+      nav.scrollTop = Math.max(0, top - nav.clientHeight / 3);
+    }
+  }, [pathname, shellReady]);
+
   // Block render until firebase has answered. Otherwise the shell
   // flashes briefly before the redirect on slow connections — that
   // 'just enough to see' window is exactly what raised the question
@@ -177,7 +191,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
         <div className="c-brand">
           First<span className="accent">Class</span> · Console
         </div>
-        <nav className="c-nav">
+        <nav className="c-nav" ref={navRef}>
           {!isCertifier && (
             <Link
               href="/console"

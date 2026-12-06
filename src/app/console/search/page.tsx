@@ -62,6 +62,8 @@ type HotelHit = {
     netNightly?: number;
     netTotal?: number;
     markupPct?: number;
+    /** Card fee % the engine built into sell (pricing.cardSurcharge). */
+    cardPct?: number;
     currency?: string;
     roomTypeName?: string;
     ratePlan?: string;
@@ -107,6 +109,8 @@ type Quote = {
   fxRate?: number;
   netNightly?: number;
   markupPct?: number;
+  /** Card fee % the engine built into sell (pricing.cardSurcharge). */
+  cardPct?: number;
   markupAmount?: number;
   // Which pricing rule the engine actually applied. Read this instead of
   // inferring the source from hotel_control.markup_override_pct — that is a
@@ -1063,6 +1067,7 @@ export default function ConsoleSearchPage() {
             netNightly:              net?.nightlyAmount,
             netTotal:                 net?.totalAmount,
             markupPct:               q.cheapestRate?.pricing?.markup?.value,
+            cardPct:                 q.cheapestRate?.pricing?.cardSurcharge?.percent ?? undefined,
             markupAmount:            q.cheapestRate?.pricing?.markup?.amount,
             markupRuleId:            q.cheapestRate?.pricing?.markup?.ruleId ?? null,
             markupRuleName:          q.cheapestRate?.pricing?.markup?.ruleName ?? null,
@@ -1114,6 +1119,7 @@ export default function ConsoleSearchPage() {
           netNightly:              net?.nightlyAmount,
           netTotal:                 net?.totalAmount,
           markupPct:               r.cheapestRate?.pricing?.markup?.value,
+          cardPct:                 r.cheapestRate?.pricing?.cardSurcharge?.percent ?? undefined,
           markupAmount:            r.cheapestRate?.pricing?.markup?.amount,
           markupRuleId:            r.cheapestRate?.pricing?.markup?.ruleId ?? null,
           markupRuleName:          r.cheapestRate?.pricing?.markup?.ruleName ?? null,
@@ -1156,6 +1162,7 @@ export default function ConsoleSearchPage() {
             netNightly:              net?.nightlyAmount,
             netTotal:                net?.totalAmount,
             markupPct:               r.cheapestRate?.pricing?.markup?.value,
+            cardPct:                 r.cheapestRate?.pricing?.cardSurcharge?.percent ?? undefined,
             markupRuleId:            r.cheapestRate?.pricing?.markup?.ruleId ?? null,
             markupRuleName:          r.cheapestRate?.pricing?.markup?.ruleName ?? null,
             markupRuleHotelId:       r.cheapestRate?.pricing?.markup?.ruleHotelId ?? null,
@@ -1790,6 +1797,7 @@ export default function ConsoleSearchPage() {
             sellTotalAud: chosenRate.pricing?.aud?.totalAmount ?? null,
             fxRate:     chosenRate.pricing?.aud?.fxRate ?? null,
             markupPct:  chosenRate.pricing?.markup?.value ?? null,
+            cardSurcharge: chosenRate.pricing?.cardSurcharge ?? null,
             markupRule: chosenRate.pricing?.markup?.ruleName ?? null,
           },
           quotedAt: new Date().toISOString(),
@@ -5328,6 +5336,7 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
         netNightlyAud: h.priced.netNightlyAud, netTotalAud: h.priced.netTotalAud,
         audSource: h.priced.audSource,
         netNightly: h.priced.netNightly, netTotal: h.priced.netTotal, markupPct: h.priced.markupPct,
+        cardPct: h.priced.cardPct,
         currency: h.priced.currency, ratePlan: h.priced.ratePlan,
         refundable: h.priced.refundable, breakfastIncluded: h.priced.breakfastIncluded,
         cancellationDeadlineUtc: h.priced.cancellationDeadlineUtc,
@@ -5492,7 +5501,7 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
                   </div>
                   {net != null && (
                     <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)', fontFamily: 'var(--c-mono)' }}>
-                      (net {fmtMoney(net)}{best.markupPct != null ? ` + ${best.markupPct}%` : ''})
+                      (net {fmtMoney(net)}{best.markupPct != null ? ` + ${best.markupPct}%` : ''}{best.cardPct ? ` + ${best.cardPct}% card fee` : ''})
                     </div>
                   )}
                   {!isMaldives && sellTotal != null && sellTotal !== sellUnit && (
@@ -6498,10 +6507,12 @@ function RoomGroupedRates({
                   const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('en-AU'));
                   const sellOf = (r?: AdminRate) => (r ? (r.pricing?.aud?.totalAmount ?? r.pricing?.sell?.totalAmount ?? null) : null);
                   const netOf = (r?: AdminRate) => (r ? (r.pricing?.net?.aud?.totalAmount ?? r.pricing?.net?.totalAmount ?? null) : null);
+                  const matrixCard = cardPctOf([...matrix.byCombo.values()]);
                   return (
                     <div style={{ marginBottom: 12, overflowX: 'auto' }}>
                       <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-fg-muted)', marginBottom: 6 }}>
                         Sell / net for {nightsLabel || 'the stay'} (AUD) — meal plan × transfer
+                        {matrixCard > 0 && <span style={{ fontWeight: 400 }}> · sell = net + markup + {matrixCard}% card fee</span>}
                       </div>
                       <table style={{ borderCollapse: 'collapse', fontSize: 12, minWidth: 320, border: '1px solid var(--c-line)' }}>
                         <thead>
@@ -6539,6 +6550,10 @@ function RoomGroupedRates({
                     </div>
                   );
                 })()}
+                {/* The card clips overflow, so the table scrolls inside its own
+                    box as a last resort instead of cutting off the action
+                    buttons at the panel edge. */}
+                <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--c-fg-muted)' }}>
@@ -6940,7 +6955,7 @@ function RoomGroupedRates({
                                     total, the way Hummingbird's bundled transfer does,
                                     so the two suppliers' rows compare like for like
                                     (Tina, 25 Nov 2026). */}
-                                <div style={{ fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                                <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
                                   {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
                                 </div>
                                 {r.transferAtHotel?.aud != null && (
@@ -6949,7 +6964,7 @@ function RoomGroupedRates({
                                   </div>
                                 )}
                                 {nativeIsReal && (
-                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 11, fontWeight: 500 }}>
+                                  <div style={{ ...SELL_FIG, color: 'var(--c-fg-soft)', fontSize: 11, fontWeight: 500 }}>
                                     {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency}
                                   </div>
                                 )}
@@ -6962,7 +6977,7 @@ function RoomGroupedRates({
                               </>
                             ) : (
                               <>
-                                <div style={{ fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                                <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
                                   {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>total</span>
                                 </div>
                                 {showPerNight && (
@@ -6992,7 +7007,7 @@ function RoomGroupedRates({
                               return (
                                 <div
                                   title="Paid by the guest at the hotel, not in the price above"
-                                  style={{ fontSize: 10.5, color: 'var(--c-warn)', marginTop: 2, whiteSpace: 'nowrap' }}
+                                  style={{ fontSize: 10.5, color: 'var(--c-warn)', marginTop: 2, whiteSpace: 'normal' }}
                                 >
                                   {parts.map((p, i) => <div key={i}>+ {p}</div>)}
                                   <div>at hotel</div>
@@ -7018,7 +7033,8 @@ function RoomGroupedRates({
                             })()}
                           </div>
                         </td>
-                        <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        <td style={actionTdStyle}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
                           {/* On-request rate → present as a REQUEST, not an instant
                               "Choose". Still proceeds to the booking form (the
                               consultant raises the request), but the amber label +
@@ -7039,7 +7055,7 @@ function RoomGroupedRates({
                           {hotelId && (
                             <button
                               className="c-btn"
-                              style={{ padding: '4px 9px', fontSize: 11, marginLeft: 6 }}
+                              style={{ padding: '4px 9px', fontSize: 11 }}
                               title="Set what this rate sells for"
                               onClick={() => {
                                 setPricingErr(null);
@@ -7049,6 +7065,7 @@ function RoomGroupedRates({
                               {pricingKey === r.rateKey ? 'Close' : 'Price'}
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                       {pricingKey === r.rateKey && (
@@ -7090,6 +7107,7 @@ function RoomGroupedRates({
                     })}
                   </tbody>
                 </table>
+                </div>
                 {hiddenCount > 0 && (
                   <button
                     onClick={() => setExpandedGroups(prev => {
@@ -7395,10 +7413,19 @@ const netThStyle: React.CSSProperties = {
   borderLeft: MONEY_BLOCK_EDGE,
   background: 'rgba(0,0,0,0.022)',
 };
+// Notes under the headline sell (transfer paid at hotel, city tax, member
+// lines) wrap inside a capped width; the headline figures stay on one line via
+// SELL_FIG. Left on nowrap, one long note widened the column until the action
+// buttons were pushed past the panel edge and clipped.
 const sellTdStyle: React.CSSProperties = {
   ...moneyTdStyle,
+  whiteSpace: 'normal',
+  maxWidth: 220,
   background: 'rgba(138,106,40,0.06)',
 };
+const SELL_FIG: React.CSSProperties = { whiteSpace: 'nowrap' };
+// Choose / Price stacked, so the column is one button wide.
+const actionTdStyle: React.CSSProperties = { ...tdStyle, textAlign: 'right', width: 1, whiteSpace: 'nowrap', paddingLeft: 10 };
 const sellThStyle: React.CSSProperties = {
   ...moneyThStyle,
   background: 'rgba(138,106,40,0.06)',
@@ -7528,8 +7555,12 @@ function BookingSidebar(props: {
   const netOfSell = (amount?: number | null): number | null => {
     if (typeof amount !== 'number' || !Number.isFinite(amount)) return null;
     const mk = r.pricing?.markup;
-    if (mk?.type === 'percentage' && Number(mk.value) > 0) return amount / (1 + Number(mk.value) / 100);
-    if (typeof mk?.amount === 'number') return amount - mk.amount;
+    // Sell = net + markup, then the card fee on top of that. Back the card
+    // fee out first or the "net" we state is short by the fee's markup share.
+    const card = Number(r.pricing?.cardSurcharge?.percent) || 0;
+    const markedUp = amount / (1 + card / 100);
+    if (mk?.type === 'percentage' && Number(mk.value) > 0) return markedUp / (1 + Number(mk.value) / 100);
+    if (typeof mk?.amount === 'number') return markedUp - mk.amount;
     return null;
   };
   const totalAdults = props.rooms.reduce((s, x) => s + x.adults, 0);
@@ -7623,7 +7654,16 @@ function BookingSidebar(props: {
                 !t.currency || String(t.currency).toUpperCase() === rateCur;
               const hasIncluded = included.length > 0;
               const hasExcluded = excluded.length > 0;
-              const markupAmount = netTotal != null ? sellTotal - netTotal : (r.pricing.markup?.amount ?? null);
+              // Card fee sits inside sell (engine addCardFee). Shown on its
+              // own line and kept out of the markup so the box adds up.
+              const card = r.pricing.cardSurcharge;
+              const cardPct = Number(card?.percent) || 0;
+              const cardAmt = cardPct > 0
+                ? (inAud ? (typeof card?.aud === 'number' ? card.aud : null) : (card?.amount ?? null))
+                : 0;
+              const markupAmount = netTotal != null
+                ? sellTotal - netTotal - (cardAmt || 0)
+                : (r.pricing.markup?.amount ?? null);
               const markupPct = r.pricing.markup?.value ?? null;
               const prettify = (t: { name?: string; type?: string }) =>
                 String(t.name || t.type || 'Tax').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -7668,6 +7708,10 @@ function BookingSidebar(props: {
                     {markupAmount != null && row(
                       <>+ Markup{markupPct != null ? ` ${markupPct}%` : ''}</>,
                       <>{fmtMoney(markupAmount)} {cur}</>
+                    )}
+                    {cardPct > 0 && row(
+                      <>+ Card fee {cardPct}%</>,
+                      <>{cardAmt != null ? `${fmtMoney(cardAmt)} ${cur}` : 'in price'}</>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
                       <span style={{ fontSize: 12, color: 'var(--c-fg-soft)', fontWeight: 600 }}>

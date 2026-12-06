@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
 import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY } from '@/lib/pricingRulesMap';
+import Link from 'next/link';
 import { MembersSection } from '../_members';
 
 // Same-origin proxy -> authoritative booking-engine pricing_rules (the table
@@ -20,6 +21,15 @@ const TIERS: { key: Tier; label: string; blurb: string }[] = [
 // A fixed markup is added to the supplier net in the RATE's own currency
 // (pricingService applyMarkup), so it has no currency of its own — "+$40"
 // implied dollars on a rate that may be quoted in anything.
+// Card fee, same bounds as the engine's clampCardPct: outside 0-10 the engine
+// ignores it (no fee), so the page says so rather than showing a fee that is
+// not being charged.
+const CARD_KEY = 'card_surcharge_percent';
+function effectiveCardPct(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n <= 10 ? n : 0;
+}
+
 const markupLabel = (r: ConsoleRule) =>
   r.markup_type === 'percentage' ? `+${r.markup_value}%` : `+${r.markup_value} flat`;
 
@@ -51,6 +61,30 @@ export default function ConsoleRulesPage() {
     } finally { setBusy(false); }
   };
   useEffect(() => { refresh(); }, []);
+
+  // Card fee from the platform settings store (the value the engine reads).
+  // undefined = not loaded yet, null = could not load.
+  const [cardRaw, setCardRaw] = useState<number | null | undefined>(undefined);
+  const loadCard = async () => {
+    try {
+      const r = await fetch('/api/admin/settings', { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok) throw new Error();
+      const row = (j?.settings || []).find((x: any) => x.key === CARD_KEY);
+      setCardRaw(row ? Number(row.value ?? row.default) : null);
+    } catch { setCardRaw(null); }
+  };
+  useEffect(() => { loadCard(); }, []);
+  const saveCard = async (value: number) => {
+    const r = await fetch('/api/admin/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: CARD_KEY, value }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j?.error || j?.message || `HTTP ${r.status}`);
+    await loadCard();
+  };
+  const cardPct = effectiveCardPct(cardRaw);
 
   const save = async (rule: Partial<ConsoleRule> & { id?: number }) => {
     const r = await fetch(rule.id ? `${API}/${rule.id}` : API, {
@@ -201,14 +235,15 @@ export default function ConsoleRulesPage() {
                   </span>
                 </div>
               </div>
-              {i < TIERS.length - 1 && <ArrowRight size={16} style={{ color: 'var(--c-fg-muted)' }} />}
+              <ArrowRight size={16} style={{ color: 'var(--c-fg-muted)' }} />
             </div>
           ))}
+          <CardFeeStep raw={cardRaw} onSave={saveCard} />
         </div>
       </div>
 
       {/* Live resolver — which rule wins for a given hotel */}
-      <RuleResolver rules={rules} />
+      <RuleResolver rules={rules} cardPct={cardPct} />
 
       {/* Compose / edit */}
       {editing && (
@@ -216,6 +251,7 @@ export default function ConsoleRulesPage() {
           initial={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
           onSave={save}
+          cardPct={cardPct}
         />
       )}
 
@@ -261,9 +297,9 @@ export default function ConsoleRulesPage() {
                           const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-AU', { month: 'short', year: 'numeric' });
                           return (
                             <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)', marginTop: 2 }}
-                                 title={`Cheapest 7-night stay we currently hold, with this markup applied — what a client would be quoted. From rates warmed overnight, 2 adults.`}>
+                                 title={`Cheapest 7-night stay we currently hold, with this markup and the card fee applied — what a client would be quoted. From rates warmed overnight, 2 adults.`}>
                               Sells from <strong>{sp.currency} {sp.perNight.toLocaleString()}</strong>/night
-                              <span style={{ color: 'var(--c-fg-muted)' }}> · {sp.currency} {sp.total.toLocaleString()} for 7 nights, {label}</span>
+                              <span style={{ color: 'var(--c-fg-muted)' }}> · {sp.currency} {sp.total.toLocaleString()} for 7 nights, {label}{cardPct > 0 ? `, incl. ${cardPct}% card fee` : ''}</span>
                             </div>
                           );
                         })()}
@@ -312,7 +348,7 @@ export default function ConsoleRulesPage() {
 }
 
 /* ------- Live resolver: pick a hotel, see which rule wins ------- */
-function RuleResolver({ rules }: { rules: ConsoleRule[] }) {
+function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: number }) {
   const [hotel, setHotel] = useState<{ hotel_id?: number; name?: string; country?: string; city?: string } | null>(null);
   const [star, setStar] = useState('');
   const [hotelInput, setHotelInput] = useState('');
@@ -355,9 +391,17 @@ function RuleResolver({ rules }: { rules: ConsoleRule[] }) {
             <span>
               → <strong>{markupLabel(winner)}</strong> applies via rule <span className="c-mono">#{winner.id}</span>{' '}
               <span style={{ color: 'var(--c-fg-muted)' }}>({winner.name || conditionSummary(winner.conditions)}, priority {winner.priority})</span>
+              {cardPct > 0 && <> → then <strong>card fee +{cardPct}%</strong> on top</>}
             </span>
           ) : (
-            <span style={{ color: 'var(--c-fg-muted)' }}>→ No rule matches — net rate passes through with no markup.</span>
+            <span style={{ color: 'var(--c-fg-muted)' }}>
+              → No rule matches — no markup on the net{cardPct > 0 ? <>, then <strong style={{ color: 'var(--c-fg)' }}>card fee +{cardPct}%</strong> on top</> : ', net rate passes through'}.
+            </span>
+          )}
+          {cardPct > 0 && (
+            <div style={{ marginTop: 4, fontSize: 11.5, color: 'var(--c-fg-muted)' }}>
+              Sell = net × (1 + markup) × {(1 + cardPct / 100).toFixed(3)}
+            </div>
           )}
         </div>
       )}
@@ -367,9 +411,10 @@ function RuleResolver({ rules }: { rules: ConsoleRule[] }) {
 
 /* ------- Create / edit form (rich conditions) ------- */
 function RuleForm({
-  initial, onCancel, onSave,
+  initial, onCancel, onSave, cardPct = 0,
 }: {
   initial: ConsoleRule | null;
+  cardPct?: number;
   onCancel: () => void;
   onSave: (r: Partial<ConsoleRule> & { id?: number }) => Promise<void>;
 }) {
@@ -433,7 +478,7 @@ function RuleForm({
               {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
-          {markupType === 'percentage' && <PercentFromPrices onUse={setMarkupValue} />}
+          {markupType === 'percentage' && <PercentFromPrices onUse={setMarkupValue} cardPct={cardPct} />}
         </div>
         <div>
           <label className="c-label">Priority <span style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>(higher wins)</span></label>
@@ -499,14 +544,16 @@ function RuleForm({
  * stay shown beside a hotel rule is already marked up, and backing a net out of
  * it would mean assuming which rule priced it — a guess presented as a cost.
  */
-function PercentFromPrices({ onUse }: { onUse: (pct: string) => void }) {
+function PercentFromPrices({ onUse, cardPct = 0 }: { onUse: (pct: string) => void; cardPct?: number }) {
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
 
   const c = Number(cost);
   const s = Number(sell);
   const ready = cost !== '' && sell !== '' && Number.isFinite(c) && Number.isFinite(s) && c > 0;
-  const pct = ready ? Math.round((s / c - 1) * 1000) / 10 : null;
+  // The engine adds the card fee on top of the markup, so back it out of the
+  // typed sell price or the saved markup would overshoot by the fee.
+  const pct = ready ? Math.round((s / (1 + cardPct / 100) / c - 1) * 1000) / 10 : null;
   const belowCost = pct != null && pct < 0;
 
   return (
@@ -539,7 +586,84 @@ function PercentFromPrices({ onUse }: { onUse: (pct: string) => void }) {
       )}
       <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 6 }}>
         Use the same basis for both — per night or whole stay, one currency.
+        {cardPct > 0 && ` The ${cardPct}% card fee is added on top of this markup, so the % here is worked out net of it.`}
       </div>
+    </div>
+  );
+}
+
+/* ------- Card fee: the last step after every rule ------- */
+/**
+ * The engine adds the card fee on top of the marked-up price for every hotel,
+ * including hotels no rule matches. It lives in the settings store, not in
+ * pricing_rules, so it is shown here as the final step of the cascade and
+ * edited through the same settings API as /console/settings.
+ */
+function CardFeeStep({ raw, onSave }: { raw: number | null | undefined; onSave: (v: number) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const pct = effectiveCardPct(raw);
+  const outOfRange = raw != null && Number.isFinite(raw) && raw > 10;
+
+  const start = () => { setVal(raw != null && Number.isFinite(raw) ? String(raw) : ''); setErr(null); setEditing(true); };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(val);
+    if (val.trim() === '' || !Number.isFinite(n) || n < 0 || n > 10) {
+      setErr('Enter 0 to 10 (0 = off).');
+      return;
+    }
+    setSaving(true); setErr(null);
+    try { await onSave(n); setEditing(false); }
+    catch (e: any) { setErr(e?.message || 'Save failed'); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div style={{
+      border: '1px dashed var(--c-border)', borderRadius: 8, padding: '8px 12px', minWidth: 220, maxWidth: 320,
+      background: pct > 0 ? 'var(--c-bg-subtle, #f7f7f8)' : 'transparent',
+    }}>
+      <div style={{ fontSize: 12, fontWeight: 600 }}>
+        Card fee{raw === undefined ? '' : raw === null ? ' · ?' : ` · ${pct > 0 ? `${pct}%` : 'off'}`}
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>
+        Added on top of every sell price, after the markup (all hotels, incl. no rule)
+      </div>
+      {raw === null && (
+        <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>Could not read the setting.</div>
+      )}
+      {outOfRange && (
+        <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>
+          Set to {raw}%, which is outside 0–10, so the engine is charging no card fee.
+        </div>
+      )}
+      {editing ? (
+        <form onSubmit={submit} style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+          <input className="c-input" type="number" step="0.1" min={0} max={10} value={val}
+                 onChange={(e) => setVal(e.target.value)} style={{ width: 80 }} autoFocus />
+          <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>%</span>
+          <button type="submit" className="c-btn c-btn-primary" style={{ padding: '3px 10px' }} disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" className="c-btn" style={{ padding: '3px 10px' }} onClick={() => setEditing(false)}>Cancel</button>
+        </form>
+      ) : (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4, fontSize: 11 }}>
+          <button type="button" className="c-btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={start} disabled={raw === undefined}>
+            <Pencil size={11} /> Edit
+          </button>
+          <Link href="/console/settings" style={{ color: 'var(--c-accent)' }}>Settings</Link>
+        </div>
+      )}
+      {err && <div style={{ fontSize: 11, color: '#b91c1c', marginTop: 4 }}>{err}</div>}
+      {editing && (
+        <div style={{ fontSize: 10.5, color: 'var(--c-fg-muted)', marginTop: 4 }}>
+          0 = off. Prices update within about a minute.
+        </div>
+      )}
     </div>
   );
 }
