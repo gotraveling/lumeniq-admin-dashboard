@@ -3,7 +3,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 
 // Server-side proxy: keeps BOOKING_API_KEY out of the browser bundle.
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const API_KEY = process.env.BOOKING_API_KEY || '';
+const API_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 
 /**
  * The money history of one booking: every net the supplier quoted, what the

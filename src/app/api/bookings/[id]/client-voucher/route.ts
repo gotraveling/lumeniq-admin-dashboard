@@ -3,7 +3,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 import { renderClientVoucher } from '@/lib/clientVoucher';
 
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const API_KEY = process.env.BOOKING_API_KEY || '';
+const API_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 const HOTEL_API_URL = 'https://hotel-api-91901273027.australia-southeast1.run.app';
 
 // Our own voucher for the client, as an HTML page they can print or save as PDF.

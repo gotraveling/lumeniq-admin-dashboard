@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const API_KEY = process.env.BOOKING_API_KEY || '';
+const API_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 
 // Proxy for the rebook watch: candidates, the token lookup behind the alert
 // email's link, and the act/dismiss calls. The consultant's email is forwarded

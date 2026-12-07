@@ -6,7 +6,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 // `pricing_rules` table that pricingService.js actually applies as markup.
 // (The old hotel-api /api/pricing/rules is a dead duplicate; do not use it.)
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const API_KEY = process.env.BOOKING_API_KEY || '';
+const API_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 
 export async function GET(request: NextRequest) {
   const auth = await requireConsoleUser(request);

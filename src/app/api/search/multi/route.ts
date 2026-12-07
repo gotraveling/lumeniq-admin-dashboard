@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 const MEILI_HOST = process.env.MEILI_HOST || 'http://34.40.151.242:7700';
 const MEILI_KEY = process.env.MEILI_SEARCH_API_KEY || '';
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const BOOKING_API_KEY = process.env.BOOKING_API_KEY || '';
+const BOOKING_API_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 
 // ISO-3166-1 alpha-2 → display name for the destinations we actually sell, plus
 // common ones. Unknown 2-letter codes are left as-is; full names pass through.

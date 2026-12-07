@@ -19,7 +19,7 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 const ADMIN_KEY = process.env.COLLECTIONS_ADMIN_KEY || '';
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
-const BOOKING_KEY = process.env.BOOKING_API_KEY || '';
+const BOOKING_KEY = process.env.BOOKING_ADMIN_API_KEY || process.env.BOOKING_API_KEY || '';
 
 export type Audience = 'admin' | 'mapper';
 export type TaskItem = { key: string; label: string; why?: string; fp?: string; href?: string };
