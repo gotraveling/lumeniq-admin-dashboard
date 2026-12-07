@@ -23,7 +23,10 @@ export async function POST(request: NextRequest) {
   if ('response' in auth) return auth.response;
   try {
     const body = await request.json();
-    const consultantEmail = request.headers.get('x-consultant-email') || body.consultantEmail || null;
+    // Who placed it comes from the verified token, never from a header or the
+    // body: both are whatever the browser chose to send.
+    delete body.consultantEmail;
+    const consultantEmail = auth.user.email || null;
     if (consultantEmail) {
       body.specialRequests = `[Booked on behalf by ${consultantEmail}] ${body.specialRequests || ''}`.trim();
     }
@@ -35,7 +38,10 @@ export async function POST(request: NextRequest) {
     // Confirmations for trade bookings go to the consultant who placed them,
     // never to the traveller. Tina's call: the consultant decides what the
     // client is sent and when.
-    if (consultantEmail && !body.notifyEmail) body.notifyEmail = consultantEmail;
+    // Always the signed-in consultant: a caller-chosen address would let the
+    // confirmation (net price, supplier ref) go anywhere.
+    if (consultantEmail) body.notifyEmail = consultantEmail;
+    else delete body.notifyEmail;
     const res = await fetch(`${BOOKING_API_URL}/api/bookings`, {
       method: 'POST',
       headers: {

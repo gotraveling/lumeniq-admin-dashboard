@@ -4,6 +4,7 @@ import { getApps, initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { isCertifierEmail, certifierMayCall } from './certifierPolicy';
 import { isRoomMapperEmail } from './roomMapperPolicy';
+import { isStaff } from './staffPolicy';
 
 /**
  * Server-side proof of who is calling.
@@ -47,6 +48,8 @@ export type ConsoleUser = {
   certifier: boolean;
   /** Not an admin, but may use Room Mappings (roomMapperPolicy). */
   roomMapper: boolean;
+  /** FirstClass staff: a role claim or a verified @firstclass.com.au address (staffPolicy). */
+  staff: boolean;
 };
 
 // Hotelbeds' certifiers sign in to this console to test our integration. They
@@ -76,6 +79,7 @@ export async function getConsoleUser(request: NextRequest): Promise<ConsoleUser 
       role: certifier ? null : (typeof decoded.role === 'string' ? decoded.role : null),
       certifier,
       roomMapper: !certifier && isRoomMapperEmail(decoded.email),
+      staff: !certifier && isStaff(decoded),
     };
   } catch {
     return null;
@@ -103,8 +107,18 @@ export async function requireConsoleUser(
   }
   // Every route that proves its caller here refuses a certifier unless it is
   // one of theirs, so a new route is closed to them by default.
-  if (user.certifier && !certifierMayCall(request.nextUrl.pathname)) {
-    return { response: certifierForbidden() };
+  if (user.certifier) {
+    if (!certifierMayCall(request.nextUrl.pathname)) return { response: certifierForbidden() };
+    return { user };
+  }
+  // A valid token is not enough: it must belong to staff (staffPolicy).
+  if (!user.staff) {
+    return {
+      response: NextResponse.json(
+        { error: 'forbidden', message: 'This login has no access to the console. Ask an admin.' },
+        { status: 403 }
+      ),
+    };
   }
   return { user };
 }
