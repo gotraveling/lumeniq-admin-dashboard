@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote} from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck} from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { BellDot } from 'lucide-react';
 import { TaskCountBadge } from './_needsAttention';
@@ -52,6 +52,7 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
       { href: '/console/bookings',         label: 'Bookings',        icon: ClipboardList },
       { href: '/console/search',           label: 'B2B Search',      icon: Search },
       { href: '/console/rebook',           label: 'Rebook watch',    icon: TrendingDown },
+      { href: '/console/approvals',        label: 'Approvals',       icon: ShieldCheck },
       { href: '/console/supplier-payments', label: 'Supplier payments', icon: Receipt, adminOnly: true },
       { href: '/console/card-checks',      label: 'Card vs page',    icon: Activity },
       { href: '/console/season-calendar',  label: 'Season calendar', icon: CalendarDays },

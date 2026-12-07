@@ -55,7 +55,7 @@ export async function PUT(request: NextRequest) {
     // Forward who is making the change so the engine can write it into the
     // markup audit trail. Without it every history row reads "unknown", which
     // is most of the value gone.
-    const changedBy = request.headers.get('x-consultant-email') || '';
+    const changedBy = auth.user.email || '';
     const r = await fetch(upstream(hotelId), {
       method: 'PUT',
       headers: {
@@ -85,7 +85,7 @@ export async function DELETE(request: NextRequest) {
   const ruleId = request.nextUrl.searchParams.get('ruleId');
   if (!hotelId || !ruleId) return NextResponse.json({ error: 'hotelId and ruleId required' }, { status: 400 });
   try {
-    const changedBy = request.headers.get('x-consultant-email') || '';
+    const changedBy = auth.user.email || '';
     const r = await fetch(`${upstream(hotelId)}/scoped/${encodeURIComponent(ruleId)}`, {
       method: 'DELETE',
       headers: {

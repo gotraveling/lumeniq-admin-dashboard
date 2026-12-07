@@ -13,7 +13,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const input = await request.json();
     const r = await fetch(`${BOOKING_API_URL}/api/inventory/pricing-rules/${id}`, {
       method: 'PUT',
-      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json', ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}) },
       body: JSON.stringify(toBackend(input)),
     });
     if (!r.ok) return NextResponse.json(await r.json().catch(() => ({ message: `HTTP ${r.status}` })), { status: r.status });
@@ -32,7 +32,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     const { id } = await params;
     const r = await fetch(`${BOOKING_API_URL}/api/inventory/pricing-rules/${id}`, {
       method: 'DELETE',
-      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json', ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}) },
     });
     if (!r.ok) return NextResponse.json(await r.json().catch(() => ({ message: `HTTP ${r.status}` })), { status: r.status });
     return NextResponse.json({ success: true });

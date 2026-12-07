@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const input = await request.json();
     const r = await fetch(`${BOOKING_API_URL}/api/inventory/pricing-rules`, {
       method: 'POST',
-      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json', ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}) },
       body: JSON.stringify(toBackend(input)),
     });
     if (!r.ok) return NextResponse.json(await r.json().catch(() => ({ message: `HTTP ${r.status}` })), { status: r.status });

@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
+import { isApprover } from '@/lib/bookingSafety';
+
+// The booking-safety settings decide who must approve what. A consultant who
+// could edit them could switch their own approval off, so admins only.
+const ADMIN_ONLY_KEYS = new Set(['booking_approval_threshold_aud', 'booking_alert_recipients']);
 
 /**
  * Server-side proxy for generic platform settings (settingsService in the
@@ -53,9 +58,12 @@ export async function PUT(request: NextRequest) {
     if (!key) {
       return NextResponse.json({ error: 'key is required' }, { status: 400 });
     }
+    if (ADMIN_ONLY_KEYS.has(key) && !isApprover(auth.user)) {
+      return NextResponse.json({ error: 'forbidden', message: 'Only an admin can change this setting.' }, { status: 403 });
+    }
     const res = await fetch(SETTINGS_ENDPOINT, {
       method: 'PUT',
-      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      headers: adminHeaders({ 'Content-Type': 'application/json', ...(auth.user.email ? { 'X-Consultant-Email': auth.user.email } : {}) }),
       body: JSON.stringify({ key, value: body?.value })
     });
     const data = await res.json();

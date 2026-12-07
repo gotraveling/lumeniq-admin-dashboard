@@ -813,6 +813,23 @@ export default function ConsoleSearchPage() {
   const [bookingBusy,   setBookingBusy]   = useState(false);
   const [bookingErr,    setBookingErr]    = useState<string | null>(null);
   const [bookingResult, setBookingResult] = useState<any>(null);
+  // Step-up: every Book asks for a code emailed to the signed-in consultant.
+  const [stepUp, setStepUp] = useState<{ open: boolean; sending: boolean; sentTo: string | null; code: string; err: string | null }>(
+    { open: false, sending: false, sentTo: null, code: '', err: null });
+
+  async function requestStepUpCode() {
+    setStepUp(s => ({ ...s, open: true, sending: true, err: null, code: '' }));
+    try {
+      const r = await fetch('/api/admin/step-up', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose: 'booking' }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.success) throw new Error(j.message || 'Could not send the code.');
+      setStepUp(s => ({ ...s, sending: false, sentTo: j.data?.sentTo || null }));
+    } catch (e: any) {
+      setStepUp(s => ({ ...s, sending: false, err: e.message || 'Could not send the code.' }));
+    }
+  }
   // "Change dates" from Bookings: the booking this new one replaces. Cancelled
   // only after the new booking is confirmed, so the guest always holds a room.
   const replaces = sp.get('replaces');
@@ -1617,7 +1634,7 @@ export default function ConsoleSearchPage() {
   // the same tick would both read the old state value.
   const bookingInFlight = useRef(false);
 
-  async function confirmBooking() {
+  async function confirmBooking(stepUpCode?: string) {
     if (!detailHotel || !chosenRate) return;
     if (bookingInFlight.current) return;
     const missingExtra = extraRoomGuests.findIndex(g => !g.firstName.trim() || !g.lastName.trim());
@@ -1635,6 +1652,12 @@ export default function ConsoleSearchPage() {
         : 'Tick the box to confirm you have checked the cancellation terms.');
       return;
     }
+    // Ask for the emailed code first; the booking runs once it is entered.
+    if (!stepUpCode) {
+      void requestStepUpCode();
+      return;
+    }
+    setStepUp(s => ({ ...s, open: false }));
     setBookingBusy(true);
     setBookingErr(null);
 
@@ -1813,7 +1836,8 @@ export default function ConsoleSearchPage() {
         acknowledgedNonRefundable: chosenRefundable === false && termsAck ? true : undefined,
         // Audit-trail handoff: stamp the rate_decisions row with this
         // booking's internalBookingId once it's created.
-        searchId:            searchId || undefined
+        searchId:            searchId || undefined,
+        stepUpCode,
       };
       bookingInFlight.current = true;
       const res = await fetch('/api/admin/bookings', {
@@ -1822,7 +1846,17 @@ export default function ConsoleSearchPage() {
         body: JSON.stringify(payload)
       });
       const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || json.details || 'Booking failed');
+      if (res.status === 401 && json.error === 'step_up_required') {
+        // Wrong or stale code: nothing was sent to the supplier. Ask again.
+        setStepUp({ open: true, sending: false, sentTo: null, code: '', err: `${json.message || 'Code not accepted.'} A new code is needed.` });
+        return;
+      }
+      if (!res.ok || !json.success) throw new Error(json.message || json.error || json.details || 'Booking failed');
+      if (json.pendingApproval) {
+        // Over the approval limit: nothing booked yet, waiting for an admin.
+        setBookingResult({ pendingApproval: true, message: json.message, ...json.data });
+        return;
+      }
       setBookingResult(json.data);
       if (replaces) {
         const newId = json.data?.internalBookingId || json.data?.bookingId;
@@ -2700,6 +2734,34 @@ export default function ConsoleSearchPage() {
       {/* Booking sidebar — slides in from the right when consultant
           clicks 'Choose' on a rate. Keeps the hotel info + rate
           table visible on the left while they fill customer details. */}
+      {stepUp.open && (
+        <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <form
+            onSubmit={(e) => { e.preventDefault(); if (/^\d{6}$/.test(stepUp.code.trim())) void confirmBooking(stepUp.code.trim()); }}
+            style={{ background: 'var(--c-bg, #fff)', borderRadius: 10, padding: 20, width: '100%', maxWidth: 380, boxShadow: '0 10px 40px rgba(0,0,0,0.25)' }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>Enter your booking code</div>
+            <div style={{ fontSize: 13, color: 'var(--c-fg-soft)', marginBottom: 12, lineHeight: 1.45 }}>
+              {stepUp.sending ? 'Sending a 6-digit code to your email…'
+                : stepUp.sentTo ? <>We emailed a 6-digit code to <strong>{stepUp.sentTo}</strong>. It works once and expires in 10 minutes.</>
+                : 'Ask for a code to continue.'}
+            </div>
+            <input
+              autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456"
+              value={stepUp.code}
+              onChange={(e) => setStepUp(s => ({ ...s, code: e.target.value.replace(/\D/g, '').slice(0, 6), err: null }))}
+              style={{ width: '100%', fontSize: 22, letterSpacing: 6, textAlign: 'center', padding: '8px 10px', border: '1px solid var(--c-line)', borderRadius: 6 }}
+            />
+            {stepUp.err && <div style={{ color: 'var(--c-danger)', fontSize: 12.5, marginTop: 8 }}>{stepUp.err}</div>}
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button type="button" className="c-btn" onClick={() => setStepUp(s => ({ ...s, open: false, code: '', err: null }))} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+              <button type="button" className="c-btn" disabled={stepUp.sending} onClick={() => void requestStepUpCode()} style={{ flex: 1, justifyContent: 'center' }}>New code</button>
+              <button type="submit" className="c-btn c-btn-primary" disabled={bookingBusy || !/^\d{6}$/.test(stepUp.code.trim())} style={{ flex: 1, justifyContent: 'center' }}>Book</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {chosenRate && (
         <BookingSidebar
           hotel={detailHotel}
@@ -2741,7 +2803,7 @@ export default function ConsoleSearchPage() {
           termsAck={termsAck}
           onTermsAck={setTermsAck}
           onClose={() => { setChosenRate(null); setBookingErr(null); setBookingResult(null); }}
-          onConfirm={confirmBooking}
+          onConfirm={() => confirmBooking()}
           onBookAnother={() => { setBookingResult(null); setChosenRate(null); setCustFirst(''); setCustLast(''); setCustEmail(''); setCustPhone(''); }}
         />
       )}
@@ -7901,8 +7963,17 @@ function BookingSidebar(props: {
             </div>
           )}
 
+          {/* HELD FOR APPROVAL view */}
+          {props.result?.pendingApproval && (
+            <div style={{ padding: '12px 14px', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 6, fontSize: 13.5, lineHeight: 1.5 }}>
+              <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 4 }}>Sent for approval. Nothing is booked yet.</div>
+              <div>{props.result.message}</div>
+              <div style={{ marginTop: 6 }}>Approval #{props.result.approvalId}. An admin approves or rejects it on <a href="/console/approvals" style={{ textDecoration: 'underline' }}>Approvals</a>; the price is checked again then. Don&apos;t confirm it to the client until it is approved.</div>
+            </div>
+          )}
+
           {/* SUCCESS view */}
-          {props.result && (
+          {props.result && !props.result.pendingApproval && (
             <div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 6, color: 'var(--c-success)', fontSize: 13.5, fontWeight: 700, marginBottom: 14 }}>
                 <CheckCircle2 size={16} /> {r.onRequest ? 'Request submitted' : 'Booking confirmed'}

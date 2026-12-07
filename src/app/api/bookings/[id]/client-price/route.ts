@@ -16,7 +16,8 @@ export async function PUT(
   try {
     const { id: bookingId } = await params;
     const body = await request.json().catch(() => ({}));
-    const consultantEmail = request.headers.get('x-consultant-email') || '';
+    // Who did it comes from the verified login, never a header the browser chose.
+    const consultantEmail = auth.user.email || '';
 
     const response = await fetch(`${BOOKING_API_URL}/api/bookings/${bookingId}/client-price`, {
       method: 'PUT',

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
+import { verifyStepUp, stepUpMessage } from '@/lib/bookingSafety';
 
 /**
  * Server-side proxy for the consultant book-on-behalf flow.
@@ -23,10 +24,25 @@ export async function POST(request: NextRequest) {
   if ('response' in auth) return auth.response;
   try {
     const body = await request.json();
+    // Step-up: every Book needs a fresh code emailed to the signed-in user
+    // (POST /api/admin/step-up). Checked here, on the server, before anything
+    // reaches the booking engine; the code is consumed whatever happens next.
+    const check = await verifyStepUp(auth.user.email, body?.stepUpCode, 'booking');
+    delete body.stepUpCode;
+    if (!check.ok) {
+      return NextResponse.json(
+        { success: false, error: 'step_up_required', reason: check.reason, message: stepUpMessage(check.reason) },
+        { status: 401 }
+      );
+    }
     // Who placed it comes from the verified token, never from a header or the
     // body: both are whatever the browser chose to send.
     delete body.consultantEmail;
     const consultantEmail = auth.user.email || null;
+    // The engine records this as the booking's owner (alerts, approvals: the
+    // consultant who asked cannot approve their own).
+    if (consultantEmail) body.bookedBy = consultantEmail;
+    else delete body.bookedBy;
     if (consultantEmail) {
       body.specialRequests = `[Booked on behalf by ${consultantEmail}] ${body.specialRequests || ''}`.trim();
     }
