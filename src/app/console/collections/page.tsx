@@ -86,6 +86,13 @@ function keepSistersTogether<T extends { name?: string; sectionId?: number | nul
   }
   return out;
 }
+/** Main hotels, then Secondary, then hidden: the order the page shows them
+ *  in (Tina, 7 Dec 2026: "in admin, move secondary below main too"). Stable,
+ *  so her order within each group is kept. */
+function mainBeforeSecondary<T extends { tier?: string; hidden?: boolean }>(hotels: T[]): T[] {
+  const rank = (h: T) => (h.hidden ? 2 : h.tier === 'secondary' ? 1 : 0);
+  return hotels.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || a.i - b.i).map((x) => x.h);
+}
 /** One priced package on a hotel card. Every field is rendered by
  *  CollectionView's PackageBlock — nothing stored that the page ignores. */
 interface CollectionPackage {
@@ -365,7 +372,7 @@ export default function CollectionsPage() {
         ? await fetch(`/api/admin/collections/${d.id}/admin`, { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}))
         : {};
       const notes = adm && 'internalNotes' in adm ? { internalNotes: adm.internalNotes ?? '' } : {};
-      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(d.hotels || []), tags: d.tags || [] });
+      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(mainBeforeSecondary(d.hotels || [])), tags: d.tags || [] });
       setOriginalSlug(d.slug || slug);
       syncUrl(d.slug || slug);
     } catch (e) {
@@ -696,8 +703,11 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   const [reportNotice, setReportNotice] = useState<string | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
   const set = (patch: Partial<CollectionFull>) => onChange({ ...value, ...patch });
-  const setHotel = (i: number, patch: Partial<CollectionHotel>) =>
-    set({ hotels: value.hotels.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
+  const setHotel = (i: number, patch: Partial<CollectionHotel>) => {
+    const hotels = value.hotels.map((h, j) => (j === i ? { ...h, ...patch } : h));
+    // Switching Main/Secondary moves the hotel to its group straight away.
+    set({ hotels: 'tier' in patch ? mainBeforeSecondary(hotels) : hotels });
+  };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir; if (j < 0 || j >= value.hotels.length) return;
     const next = [...value.hotels]; [next[i], next[j]] = [next[j], next[i]]; set({ hotels: next });
@@ -736,7 +746,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // so they looked hidden when they were not (Tina, Dec 2026).
   const insertVisible = (list: CollectionHotel[], added: CollectionHotel[]) => {
     const firstHidden = list.findIndex((h) => h.hidden);
-    return firstHidden < 0 ? [...list, ...added] : [...list.slice(0, firstHidden), ...added, ...list.slice(firstHidden)];
+    return mainBeforeSecondary(firstHidden < 0 ? [...list, ...added] : [...list.slice(0, firstHidden), ...added, ...list.slice(firstHidden)]);
   };
   const addHotel = (h: CollectionHotel) => {
     // A hotel you just added has nothing filled in, so open it straight away
