@@ -749,6 +749,11 @@ export default function ConsoleSearchPage() {
   // Non-member (public) cheapest sell per plan signature, auto-fetched on hotel
   // open — drives the "All" vs "Member" tag without paired compare mode.
   const [b2cSellBySig, setB2cSellBySig] = useState<Map<string, number>>(new Map());
+  // Same rooms, priced as the public website shows them (AUD total incl. any
+  // transfer paid at the hotel). The console lists Member rates first and the
+  // website sells Non-Member ones, so a member row and the hotel page could
+  // disagree with no way to see why (Tina, Dec 2026: Electra Palace, COCO-MAT).
+  const [b2cAudBySig, setB2cAudBySig] = useState<Map<string, number>>(new Map());
   // Prebook state — set when the consultant picks a rate. We verify
   // availability + price BEFORE they fill the form. Per ETG cert §1.1
   // ("Moving prebook to the separate step is also highly recommended").
@@ -1325,6 +1330,7 @@ export default function ConsoleSearchPage() {
     setRates([]);
     setB2cLoaded(false);
     setB2cSellBySig(new Map());
+    setB2cAudBySig(new Map());
     try {
       // ETG cert §4: send per-room guests so the backend doesn't have
       // to floor-distribute adults or shove all children into room 1.
@@ -1472,12 +1478,19 @@ export default function ConsoleSearchPage() {
       const json = await res.json();
       if (!json.success) return;
       const m = new Map<string, number>();
+      const aud = new Map<string, number>();
       for (const r of (json.data.rates || []) as AdminRate[]) {
         const key = channelCmpKey(r);
         const s = r.pricing?.sell?.totalAmount;
         if (typeof s === 'number' && (!m.has(key) || s < m.get(key)!)) m.set(key, s);
+        const a = r.pricing?.aud?.totalAmount;
+        if (typeof a === 'number') {
+          const shown = a + (r.transferAtHotel?.aud ?? 0);
+          if (!aud.has(key) || shown < aud.get(key)!) aud.set(key, shown);
+        }
       }
       setB2cSellBySig(m);
+      setB2cAudBySig(aud);
     } catch { /* best-effort — tag just falls back to "Member" */ }
   }
 
@@ -2614,6 +2627,7 @@ export default function ConsoleSearchPage() {
                 rates={supplierFocus ? rates.filter(r => r.supplier === supplierFocus) : rates}
                 presentation={presentation}
                 b2cSellBySig={b2cSellBySig}
+                b2cAudBySig={b2cAudBySig}
                 country={detailHotel?.country}
                 onChoose={(r) => {
                   setChosenRate(r);
@@ -6022,7 +6036,7 @@ function adminMatrixFromPresentation(p: any, list: AdminRate[]): AdminMatrix | n
 }
 
 function RoomGroupedRates({
-  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, country,
+  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, b2cAudBySig, country,
   hotelId, hotelName, userEmail, onMarkupSaved
 }: {
   rates: AdminRate[];
@@ -6038,6 +6052,8 @@ function RoomGroupedRates({
   presentation?: any;
   // Non-member cheapest sell per plan sig — drives the "All" vs "Member" tag.
   b2cSellBySig?: Map<string, number>;
+  /** Website (public) AUD total per room + meal plan, for the line under a member price. */
+  b2cAudBySig?: Map<string, number>;
   country?: string;
   // Per-hotel control row (transfer cost) + the search occupancy, so a
   // room-only rate can show the transfer surcharge a transfer-bundled
@@ -7095,6 +7111,23 @@ function RoomGroupedRates({
                               );
                             })()}
                             {r._channel !== 'b2c' && <MemberPriceLines members={presentation?.members} rateKey={r.rateKey} />}
+                            {(() => {
+                              // What the hotel page on the website charges for this
+                              // room and meal plan. A member row is the closed user
+                              // group price, which the website never shows, so
+                              // without this line the two looked like a pricing
+                              // bug. Hidden until the public prices have loaded.
+                              if (comparing || r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
+                              const web = b2cAudBySig.get(channelCmpKey(r));
+                              const mine = (r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0);
+                              if (web != null && Math.round(web) === Math.round(mine)) return null;
+                              return (
+                                <div title="The price the public hotel page shows for this room and meal plan (non-member rate)"
+                                  style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>
+                                  {web != null ? <>Website {fmtMoney(web)} AUD</> : 'Not sold on the website'}
+                                </div>
+                              );
+                            })()}
                             {(() => {
                               // Compare hint: on a Member row, show how much
                               // cheaper (or dearer) it is than its Non-Member twin.
