@@ -1815,10 +1815,19 @@ function OfferSelector({ hotelId, packageNights, selection, onChange }: {
 /** Card photos the public page shows when none are set (page.tsx CARD_PHOTOS). */
 const CARD_PHOTOS = 8;
 
+/** Same matching as hotel-api lib/hiddenImages.js: one photo at any size. */
+function photoKey(url: string): string {
+  return url.trim().replace(/[?#].*$/, '').replace(/^https?:\/\//i, '').toLowerCase()
+    .replace(/\/t\/[^/]+\//, '/t/{size}/');
+}
+
 /**
  * Pick a hotel's card thumbnail from its own gallery instead of pasting URLs.
  * Clicking a photo makes it the thumbnail and the first slide of the carousel;
  * the rest of the carousel is kept (or seeded from the gallery if unset).
+ * Hide takes a photo off this hotel everywhere (hotel page, cards); hidden
+ * photos stay here, faded, with Show to bring them back (Tina, 11 Dec 2026:
+ * "allow me when browsing to delete photos I don't want").
  */
 function PhotoPicker({ hotelId, image, images, onChange }: {
   hotelId: number; image?: string; images?: string[];
@@ -1826,8 +1835,16 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
 }) {
   const [open, setOpen] = useState(false);
   const [gallery, setGallery] = useState<string[] | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  const loadHidden = async () => {
+    const r = await fetch(`${HOTEL_API}/api/editorial/hotels/${hotelId}/hidden-images`, { cache: 'no-store' });
+    const d = r.ok ? await r.json().catch(() => null) : null;
+    setHidden(new Set((d?.data || []).map((h: { image_key: string }) => h.image_key)));
+  };
 
   const load = async () => {
     setOpen((o) => !o);
@@ -1835,9 +1852,14 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`${HOTEL_API}/api/hotels/${hotelId}`);
+      // show_hidden=1 so hidden photos can be shown again from here.
+      const [res] = await Promise.all([
+        fetch(`${HOTEL_API}/api/hotels/${hotelId}?show_hidden=1`, { cache: 'no-store' }),
+        loadHidden().catch(() => {}),
+      ]);
       if (!res.ok) throw new Error(`hotel-api ${res.status}`);
-      const hotel = await res.json();
+      const d = await res.json();
+      const hotel = d?.hotel || d || {};
       const urls = (Array.isArray(hotel.images) ? hotel.images : [])
         // Suppliers disagree on the field name: RateHawk sends a bare URL
         // string, the newer content column sends {url}, and Hummingbird sends
@@ -1849,7 +1871,7 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
           return o?.url || o?.image_url || o?.file_name || '';
         })
         .filter(Boolean);
-      setGallery(urls);
+      setGallery([...new Set(urls as string[])]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load photos');
     } finally {
@@ -1857,10 +1879,37 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
     }
   };
 
-  const current = image || images?.[0] || gallery?.[0];
+  const isHidden = (url: string) => hidden.has(photoKey(url));
+  const visible = (gallery || []).filter((u) => !isHidden(u));
+  const current = image || images?.[0] || visible[0];
   const pick = (url: string) => {
-    const base = images && images.length ? images : (gallery || []).slice(0, CARD_PHOTOS);
+    const base = images && images.length ? images : visible.slice(0, CARD_PHOTOS);
     onChange({ image: url, images: [url, ...base.filter((u) => u !== url)] });
+  };
+
+  const toggleHidden = async (url: string) => {
+    const hide = !isHidden(url);
+    setWorking(url); setError('');
+    try {
+      const r = hide
+        ? await fetch(`/api/admin/editorial/photos?hotelId=${hotelId}&kind=hidden`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media_url: url }),
+          })
+        : await fetch(`/api/admin/editorial/photos?hotelId=${hotelId}&kind=hidden&media_url=${encodeURIComponent(url)}`, { method: 'DELETE' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.success === false) throw new Error(d.error || `HTTP ${r.status}`);
+      await loadHidden();
+      // Take it off this card too, so the card never leads with a hidden photo.
+      if (hide && (image || images?.length)) {
+        const rest = (images || []).filter((u) => photoKey(u) !== photoKey(url));
+        const lead = image && photoKey(image) === photoKey(url) ? (rest[0] || visible.find((u) => u !== url)) : image;
+        onChange({ image: lead, images: rest.length ? rest : undefined });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change the photo');
+    } finally {
+      setWorking(null);
+    }
   };
 
   return (
@@ -1873,17 +1922,37 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
           <button className="c-btn" onClick={() => onChange({ image: undefined, images: undefined })}>Reset to default</button>
         )}
       </div>
+      {open && gallery && gallery.length > 0 && (
+        <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
+          Click a photo to make it the main one on this card. Hide takes a photo off this hotel everywhere; Show brings it back.
+        </div>
+      )}
       {open && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading photos…</div>}
-      {open && error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>Could not load photos: {error}</div>}
+      {open && error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>{error}</div>}
       {open && !busy && gallery && gallery.length === 0 && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>No photos on this hotel record.</div>}
       {open && gallery && gallery.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 6 }}>
-          {gallery.map((url) => (
-            <button key={url} type="button" onClick={() => pick(url)} title="Use as thumbnail"
-              style={{ padding: 0, border: url === current ? '3px solid var(--c-accent, #7a6a45)' : '1px solid var(--c-line)', borderRadius: 4, cursor: 'pointer', background: 'none' }}>
-              <img src={url} alt="" loading="lazy" style={{ width: '100%', height: 76, objectFit: 'cover', display: 'block', borderRadius: 3 }} />
-            </button>
-          ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 6 }}>
+          {gallery.map((url) => {
+            const off = isHidden(url);
+            const isCurrent = !off && url === current;
+            return (
+              <div key={url} style={{ position: 'relative' }}>
+                <button type="button" onClick={() => !off && pick(url)} disabled={off}
+                  title={off ? 'Hidden. Show it to use it.' : isCurrent ? 'Main photo on this card' : 'Make this the main photo'}
+                  style={{ padding: 0, width: '100%', border: isCurrent ? '3px solid var(--c-accent, #7a6a45)' : '1px solid var(--c-line)', borderRadius: 4, cursor: off ? 'default' : 'pointer', background: 'none', opacity: off ? 0.35 : 1 }}>
+                  <img src={url} alt="" loading="lazy" style={{ width: '100%', height: 86, objectFit: 'cover', display: 'block', borderRadius: 3 }} />
+                </button>
+                {isCurrent && (
+                  <span className="c-pill" style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 10, background: 'var(--c-accent, #7a6a45)', color: '#fff' }}>Main</span>
+                )}
+                <button type="button" className="c-btn" disabled={working === url}
+                  onClick={() => toggleHidden(url)}
+                  style={{ position: 'absolute', right: 4, top: 4, padding: '1px 6px', fontSize: 11, background: 'var(--c-bg)' }}>
+                  {working === url ? '…' : off ? 'Show' : 'Hide'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
