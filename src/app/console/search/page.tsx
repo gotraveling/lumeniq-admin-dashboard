@@ -3451,32 +3451,29 @@ function rateHasPhrase(r: AdminRate, phrase: string): boolean {
   return [r.roomTypeName, r.roomGroupName, r.displayRoomName].some((n) => nameHasPhrase(n, phrase));
 }
 
-// Words two or more rooms share but not every room, e.g. "canal view" at
-// All'Angelo. Offered as one-click picks for the "Room name contains" field.
-function sharedRoomPhrases(names: string[]): string[] {
-  const STOP = new Set(['room', 'with', 'and', 'the', 'a', 'of', 'bed', 'beds', 'or', 'in']);
-  const distinct = Array.from(new Set(names.map(roomWords).filter(Boolean)));
-  if (distinct.length < 2) return [];
-  const counts = new Map<string, number>();
-  for (const n of distinct) {
-    const w = n.split(' ');
-    const seen = new Set<string>();
-    for (let len = 1; len <= 3; len++) {
-      for (let i = 0; i + len <= w.length; i++) {
-        const part = w.slice(i, i + len);
-        if (STOP.has(part[0]) || STOP.has(part[part.length - 1]) || /^\d+$/.test(part.join(''))) continue;
-        seen.add(part.join(' '));
-      }
-    }
-    seen.forEach((p) => counts.set(p, (counts.get(p) || 0) + 1));
+// The hotel's own room names, offered as one-click picks for the "Room name
+// contains" field. The supplier's bracketed extras ("(full double bed)",
+// "(bed type is subject to availability)") are dropped, so "Classic Double
+// room" is one pick that covers every bed variant. These replaced word
+// fragments ("type is subject", "view full double") Tina could not use
+// (Dec 2026).
+function cleanRoomName(name: string): string {
+  return String(name || '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\s+/g, ' ').replace(/[\s,\-–]+$/, '').trim();
+}
+function roomNamePicks(names: string[]): string[] {
+  const byWords = new Map<string, { label: string; n: number }>();
+  for (const raw of names) {
+    const label = cleanRoomName(raw);
+    const key = roomWords(label);
+    if (key.length < 3) continue;
+    const cur = byWords.get(key);
+    if (cur) cur.n += 1; else byWords.set(key, { label, n: 1 });
   }
-  return Array.from(counts.entries())
-    .filter(([p, c]) => c >= 2 && c < distinct.length && p.length >= 3)
-    // Longer phrases first ("canal view" before "canal"), then the more common.
-    .sort((a, b) => b[0].split(' ').length - a[0].split(' ').length || b[1] - a[1])
-    .filter(([p], i, arr) => !arr.slice(0, i).some(([q]) => q.includes(p) && counts.get(q) === counts.get(p)))
-    .slice(0, 8)
-    .map(([p]) => p);
+  return Array.from(byWords.values())
+    .sort((a, b) => a.label.localeCompare(b.label))
+    .slice(0, 16)
+    .map((x) => x.label);
 }
 
 /**
@@ -3502,7 +3499,7 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
   const [err, setErr] = useState<string | null>(null);
 
   const suggestions = useMemo(
-    () => sharedRoomPhrases(rates.map((r) => r.roomTypeName || '')),
+    () => roomNamePicks(rates.map((r) => r.roomTypeName || '')),
     [rates]
   );
 
@@ -3625,7 +3622,7 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
           <span style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>This hotel&apos;s rooms:</span>
           {suggestions.map((s) => {
-            const on = roomWords(phrase) === s;
+            const on = roomWords(phrase) === roomWords(s);
             return (
               <button key={s} type="button" className="c-btn"
                 style={{ fontSize: 11, padding: '2px 8px', background: on ? 'var(--c-accent)' : undefined, color: on ? '#fff' : undefined }}
@@ -3753,6 +3750,8 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
   const [livePct, setLivePct] = useState<string | null>(null);
   const [scopedPct, setScopedPct] = useState('');
   const [scopedPlans, setScopedPlans] = useState<string[]>([]);
+  // The board markup loaded by its Edit, so saving with other boards replaces it.
+  const [scopedEditingId, setScopedEditingId] = useState<number | null>(null);
   const [scopedSaving, setScopedSaving] = useState(false);
   const [scopedErr, setScopedErr] = useState<string | null>(null);
 
@@ -3802,13 +3801,22 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
           markup_percentage: pct,
           hotel_name: hotelName || undefined,
           rate_plans: scopedPlans,
+          // Editing a board markup and changing which boards it names lands in
+          // a different scope; retire the one being edited so the two never
+          // price the same board side by side.
+          ...(scopedEditingId != null ? { replaces_rule_id: scopedEditingId } : {}),
         }),
       });
       const j = await r.json().catch(() => null);
       if (!r.ok) throw new Error(j?.message || j?.error || `HTTP ${r.status}`);
       setScopedPct('');
       setScopedPlans([]);
+      setScopedEditingId(null);
       loadMarkupHistory();
+      // Reprice the rates on screen, as Remove and the room-type save do.
+      // Without it a second edit looked like it had not saved: the rule was
+      // updated but the prices shown were the old ones (Tina, Dec 2026).
+      onSaved(null, { pricingChanged: true });
     } catch (e: unknown) {
       setScopedErr(e instanceof Error ? e.message : 'Could not save');
     } finally {
@@ -4464,7 +4472,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                                 beside that price, so here it only shows. */}
                             {!sm.room_name && (
                               <button type="button" className="c-btn" style={{ padding: '1px 7px', fontSize: 10.5 }}
-                                onClick={() => { setScopedPct(String(sm.markup_percentage)); setScopedPlans(sm.rate_plans); }}>
+                                onClick={() => { setScopedPct(String(sm.markup_percentage)); setScopedPlans(sm.rate_plans); setScopedEditingId(sm.id); }}>
                                 Edit
                               </button>
                             )}
