@@ -782,10 +782,36 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
       ...(sectionId != null ? { sectionId } : {}),
     }))) });
   };
-  const inCollection = useMemo(
-    () => new Set(value.hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0)),
-    [value.hotels],
-  );
+  // Sections are matched by id, or by a negative placeholder until first save.
+  const groupOf = (h: CollectionHotel) => h.sectionId ?? null;
+  const groupName = (sid: number | null) => {
+    if (sid == null) return 'Main list';
+    const k = (value.sections || []).findIndex((sec, j) => (sec.id ?? -(j + 1)) === sid);
+    return k >= 0 ? (value.sections![k].title || `Section ${k + 1}`) : 'Main list';
+  };
+  // Browse greys out only hotels already in the list being added to. A hotel
+  // in another list can be added again: Tina wants the same hotel under two
+  // headings sometimes (Dec 2026). The database allows one row per hotel per list.
+  const inCollection = useMemo(() => {
+    const target = addSection === '' ? null : Number(addSection);
+    return new Set(value.hotels.filter((h) => groupOf(h) === target)
+      .map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0));
+  }, [value.hotels, addSection]);
+  const alsoIn = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const h of value.hotels) {
+      const id = Number(h.hotelId);
+      if (!Number.isFinite(id) || id <= 0 || inCollection.has(id)) continue;
+      const name = groupName(groupOf(h));
+      m.set(id, m.has(id) ? `${m.get(id)}, ${name}` : name);
+    }
+    return m;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.hotels, value.sections, inCollection]);
+  // Moving a card between lists. A list that already holds this hotel is
+  // not offered, since one hotel can sit in each list once.
+  const takenIn = (h: CollectionHotel, sid: number | null) =>
+    !!h.hotelId && value.hotels.some((o) => o !== h && String(o.hotelId) === String(h.hotelId) && groupOf(o) === sid);
   const visibleCount = value.hotels.filter((h) => !h.hidden).length;
   const hiddenCount = value.hotels.length - visibleCount;
   const applyRows = (rows: OfferReportRow[], sourceName: string) => {
@@ -1118,11 +1144,27 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                       : <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>enquiry-only</span>}
                     {h.hidden ? <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>hidden</span> : null}
                     <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>{h.tier === 'secondary' ? 'Secondary' : 'Main'}</span>
-                    {h.sectionId != null ? (() => {
-                      const si = (value.sections || []).findIndex((sec, k) => (sec.id ?? -(k + 1)) === h.sectionId);
-                      const sec = si >= 0 ? value.sections![si] : null;
-                      return sec ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>{sec.title || `Section ${si + 1}`}</span> : null;
-                    })() : null}
+                    {/* Which list the card shows under, changeable right here
+                        so moving a hotel into a section is one pick. */}
+                    {!!(value.sections || []).length && (
+                      <select className="c-select" aria-label={`List for ${h.name || 'hotel'}`}
+                        title="Move this hotel to another list"
+                        style={{ flex: 'none', width: 'auto', maxWidth: 240, padding: '1px 6px', fontSize: 12, height: 24 }}
+                        value={h.sectionId == null ? '' : String(h.sectionId)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        onChange={(e) => setHotel(i, { sectionId: e.target.value === '' ? null : Number(e.target.value) })}>
+                        <option value="" disabled={takenIn(h, null)}>Main list</option>
+                        {(value.sections || []).map((sec, si) => {
+                          const sid = sec.id ?? -(si + 1);
+                          return (
+                            <option key={sec.id ?? `new-${si}`} value={sid} disabled={takenIn(h, sid)}>
+                              {sec.title || `Section ${si + 1}`}{takenIn(h, sid) ? ' (already there)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
                     {rankOf(h) > 0 ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>Order {rankOf(h)}</span> : null}
                   </div>
                   <HotelFacts insight={h.hotelId ? insights[h.hotelId] : undefined} />
@@ -1381,6 +1423,17 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 next[i] = { ...next[i], intro: e.target.value };
                 set({ sections: next });
               }} />
+            {(() => {
+              const sid = sec.id ?? -(i + 1);
+              const names = value.hotels.filter((h) => h.sectionId === sid).map((h) => h.name || '(unnamed)');
+              return (
+                <div style={{ fontSize: 12, color: 'var(--c-fg-soft)', marginTop: 6 }}>
+                  {names.length
+                    ? <>{names.length} hotel{names.length === 1 ? '' : 's'}: {names.join(', ')}</>
+                    : 'No hotels yet. Move one here with the list menu on its card above, or use Add hotels.'}
+                </div>
+              );
+            })()}
           </div>
         ))}
       </div>
@@ -1501,7 +1554,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </div>
       )}
     </div>
-    <BrowseHotelsPanel inCollection={inCollection} onAdd={addHotels}
+    <BrowseHotelsPanel inCollection={inCollection} alsoIn={alsoIn} onAdd={addHotels}
       onClose={() => toggleBrowse(false)} hidden={!browseOpen} focusKey={browseFocus}
       placement={
         <div style={{ display: 'grid', gridTemplateColumns: (value.sections || []).length ? '1fr 1fr' : '1fr', gap: 6 }}>

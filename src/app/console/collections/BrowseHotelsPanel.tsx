@@ -70,9 +70,11 @@ function priceLabel(p: FromPrice): string {
   return `from ${sym}${Math.round(p.nightly).toLocaleString('en-AU')}/night`;
 }
 
-export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden, focusKey, placement }: {
-  /** hotelIds already in the collection (any section). */
+export function BrowseHotelsPanel({ inCollection, alsoIn, onAdd, onClose, hidden, focusKey, placement }: {
+  /** hotelIds already in the list being added to (main list or one section). */
   inCollection: Set<number>;
+  /** hotelId -> other lists on this page that hold it; still addable here. */
+  alsoIn?: Map<number, string>;
   /** Bumped by the editor's Add hotels buttons: focus the search box. */
   focusKey?: number;
   /** Where the added hotels go (card size, section), shown above Add selected. */
@@ -96,7 +98,9 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden, focusK
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusKey) inputRef.current?.focus(); }, [focusKey]);
 
-  const isIn = (h: Hit) => (h.linkedHotelIds?.length ? h.linkedHotelIds : [h.id]).some((id) => inCollection.has(Number(id)));
+  const idsOf = (h: Hit) => (h.linkedHotelIds?.length ? h.linkedHotelIds : [h.id]).map(Number);
+  const isIn = (h: Hit) => idsOf(h).some((id) => inCollection.has(id));
+  const elsewhere = (h: Hit) => { for (const id of idsOf(h)) { const n = alsoIn?.get(id); if (n) return n; } return null; };
 
   async function loadPrices(ids: number[]) {
     if (!ids.length) return;
@@ -231,7 +235,7 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden, focusK
           return (
             <label key={h.id} className={`c-browse-row${ticked ? ' is-ticked' : ''}${already ? ' is-in' : ''}`}>
               <input type="checkbox" checked={already || ticked} disabled={already} onChange={() => toggle(h)}
-                aria-label={already ? `${h.name} is already in this collection` : `Select ${h.name}`} />
+                aria-label={already ? `${h.name} is already in this list` : `Select ${h.name}`} />
               <span className="c-browse-thumb">
                 {thumb ? (
                   <img src={thumb} alt="" loading="lazy"
@@ -251,7 +255,8 @@ export function BrowseHotelsPanel({ inCollection, onAdd, onClose, hidden, focusK
                 <span className="c-browse-meta">
                   {price ? <span className="c-browse-price" title="Cheapest saved price for 2 adults over the next 12 months. Check live rates before quoting.">{priceLabel(price)}</span> : null}
                   {h.sources?.length ? <span>{h.sources.map((s) => SUPPLIER_LABEL[s] || s).join(' · ')}</span> : null}
-                  {already && <span className="c-pill c-pill-muted c-browse-in"><Check size={11} /> In collection</span>}
+                  {already && <span className="c-pill c-pill-muted c-browse-in"><Check size={11} /> In this list</span>}
+                  {!already && elsewhere(h) && <span className="c-pill c-pill-muted c-browse-in">Also in {elsewhere(h)}</span>}
                 </span>
               </span>
             </label>
