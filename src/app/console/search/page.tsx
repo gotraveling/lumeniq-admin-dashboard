@@ -4828,6 +4828,7 @@ const OUTSIDE_SOURCES: Array<{ key: string; label: string }> = [
   { key: 'booking_com',  label: 'Booking.com' },
   { key: 'expedia',      label: 'Expedia' },
   { key: 'hotel_direct', label: 'Hotel direct' },
+  { key: 'luxury_escapes', label: 'Luxury Escapes' },
   { key: 'other',        label: 'Other' },
 ];
 const outsidePlanLabel = (pl: string) => MEAL_PLAN_CHOICES.find((c) => c.value === pl)?.label || pl;
@@ -5121,7 +5122,13 @@ const RATE_SOURCES: Array<{ key: string; label: string }> = [
   // Signature is a benchmark, like Expedia: we can see their rate but cannot
   // book it here, so it is worth recording when theirs is the better one.
   { key: 'signature',    label: 'Signature' },
+  // Strong in the Maldives on their contracted properties (Tina, 11 Dec 2026).
+  { key: 'luxury_escapes', label: 'Luxury Escapes' },
 ];
+// The API's better_sources only takes the sellers we integrate with (a DB
+// check). The others go as named outside sellers; ticking Signature used to
+// fail with "unknown source(s)".
+const INTEGRATED_SOURCES = new Set(['ratehawk', 'expedia', 'hotel_direct', 'hummingbird']);
 
 type RateObservation = {
   id: number;
@@ -5190,8 +5197,11 @@ function RateComparisonLog({ hotelId, userEmail }: { hotelId: number; userEmail:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hotel_id: hotelId,
-          better_sources: sources,
-          other_sources: otherOn && otherName.trim() ? [otherName.trim()] : [],
+          better_sources: sources.filter((k) => INTEGRATED_SOURCES.has(k)),
+          other_sources: [
+            ...sources.filter((k) => !INTEGRATED_SOURCES.has(k)).map((k) => RATE_SOURCES.find((x) => x.key === k)?.label || k),
+            ...(otherOn && otherName.trim() ? [otherName.trim()] : []),
+          ],
           note: note.trim() || null,
           observed_by: userEmail || null,
         }),

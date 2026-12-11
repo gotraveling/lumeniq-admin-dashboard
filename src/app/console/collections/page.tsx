@@ -484,9 +484,10 @@ export default function CollectionsPage() {
       }
       setNotice(`Saved "${editing.title}" (${editing.hotels.length} hotels${rankChanges.length ? `, ${rankChanges.length} rank change${rankChanges.length === 1 ? '' : 's'}` : ''}).`
         + (renamed ? ` New address: /${slugify(editing.slug)} — the old one still works.` : ''));
-      setEditing(null);
-      syncUrl(null);
-      await loadList();
+      // Stay in the collection after Save: reload it so the ids and order are
+      // the saved ones. Closing it made Tina reopen it after every save (Dec 2026).
+      void loadList();
+      await openEditor(slugify(editing.slug));
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -1155,7 +1156,18 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                       ? <span className="c-mono" style={{ flex: 'none', fontSize: 11, color: 'var(--c-fg-muted)' }}>#{h.hotelId}</span>
                       : <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>enquiry-only</span>}
                     {h.hidden ? <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>hidden</span> : null}
-                    <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>{h.tier === 'secondary' ? 'Secondary' : 'Main'}</span>
+                    {/* Card size, changeable right here like the list menu next
+                        to it, so it is not one drawer per hotel (Tina, Dec 2026). */}
+                    <select className="c-select" aria-label={`Card size for ${h.name || 'hotel'}`}
+                      title="Main: large photo, full row. Secondary: smaller, two to a row."
+                      style={{ flex: 'none', width: 'auto', padding: '1px 6px', fontSize: 12, height: 24 }}
+                      value={h.tier === 'secondary' ? 'secondary' : ''}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onChange={(e) => setHotel(i, { tier: e.target.value === 'secondary' ? 'secondary' : undefined })}>
+                      <option value="">Main</option>
+                      <option value="secondary">Secondary</option>
+                    </select>
                     {/* Which list the card shows under, changeable right here
                         so moving a hotel into a section is one pick. */}
                     {!!(value.sections || []).length && (
