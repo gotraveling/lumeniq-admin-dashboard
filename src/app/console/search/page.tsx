@@ -2543,7 +2543,7 @@ export default function ConsoleSearchPage() {
                 display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
                 fontSize: 12.5, color: 'var(--c-fg-soft)'
               }}>
-                <span>Showing <strong>Member</strong> rates{b2cLoaded ? ' + Non-Member' : ''}.</span>
+                <span>Showing <strong>Member</strong> rates{b2cLoaded ? ' + Non-Member' : ''}.{!b2cLoaded && ' The website sells the Non-Member price, which can be higher or lower.'}</span>
                 {!b2cLoaded && (
                   <button
                     onClick={() => detailHotel && void addB2CRates(detailHotel)}
@@ -2555,7 +2555,7 @@ export default function ConsoleSearchPage() {
                       background: 'var(--c-bg)', color: 'var(--c-accent)', fontWeight: 600,
                       opacity: b2cBusy ? 0.6 : 1,
                     }}
-                  >{b2cBusy ? 'Loading non-member…' : 'Compare non-member price'}</button>
+                  >{b2cBusy ? 'Loading website prices…' : 'Show website prices'}</button>
                 )}
               </div>
             )}
@@ -7117,7 +7117,7 @@ function RoomGroupedRates({
                               // group price, which the website never shows, so
                               // without this line the two looked like a pricing
                               // bug. Hidden until the public prices have loaded.
-                              if (comparing || r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
+                              if (r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
                               const web = b2cAudBySig.get(channelCmpKey(r));
                               const mine = (r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0);
                               if (web != null && Math.round(web) === Math.round(mine)) return null;
