@@ -86,11 +86,19 @@ function keepSistersTogether<T extends { name?: string; sectionId?: number | nul
   }
   return out;
 }
-/** Main hotels, then Secondary, then hidden: the order the page shows them
- *  in (Tina, 7 Dec 2026: "in admin, move secondary below main too"). Stable,
- *  so her order within each group is kept. */
-function mainBeforeSecondary<T extends { tier?: string; hidden?: boolean }>(hotels: T[]): T[] {
-  const rank = (h: T) => (h.hidden ? 2 : h.tier === 'secondary' ? 1 : 0);
+/** The order the public page shows: main list first, then each section in
+ *  turn, Secondary below Main within each, hidden last. Stable, so Tina's
+ *  order inside each group is kept. Picking a section on a card moves the card
+ *  under that section's heading straight away (Tina, Dec 2026: "not moving"). */
+function inPageOrder<T extends { tier?: string; hidden?: boolean; sectionId?: number | null }>(
+  hotels: T[], sections: Array<{ id?: number }> | undefined,
+): T[] {
+  const group = (h: T) => {
+    if (h.sectionId == null) return 0;
+    const k = (sections || []).findIndex((sec, j) => (sec.id ?? -(j + 1)) === h.sectionId);
+    return k < 0 ? 0 : k + 1;
+  };
+  const rank = (h: T) => (h.hidden ? 1e6 : group(h) * 2 + (h.tier === 'secondary' ? 1 : 0));
   return hotels.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || a.i - b.i).map((x) => x.h);
 }
 /** One priced package on a hotel card. Every field is rendered by
@@ -372,7 +380,7 @@ export default function CollectionsPage() {
         ? await fetch(`/api/admin/collections/${d.id}/admin`, { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}))
         : {};
       const notes = adm && 'internalNotes' in adm ? { internalNotes: adm.internalNotes ?? '' } : {};
-      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(mainBeforeSecondary(d.hotels || [])), tags: d.tags || [] });
+      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(d.hotels || [], d.sections)), tags: d.tags || [] });
       setOriginalSlug(d.slug || slug);
       syncUrl(d.slug || slug);
     } catch (e) {
@@ -705,8 +713,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   const set = (patch: Partial<CollectionFull>) => onChange({ ...value, ...patch });
   const setHotel = (i: number, patch: Partial<CollectionHotel>) => {
     const hotels = value.hotels.map((h, j) => (j === i ? { ...h, ...patch } : h));
-    // Switching Main/Secondary moves the hotel to its group straight away.
-    set({ hotels: 'tier' in patch ? mainBeforeSecondary(hotels) : hotels });
+    // Switching Main/Secondary or the section moves the card to its group straight away.
+    set({ hotels: ('tier' in patch || 'sectionId' in patch) ? inPageOrder(hotels, value.sections) : hotels });
   };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir; if (j < 0 || j >= value.hotels.length) return;
@@ -746,7 +754,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // so they looked hidden when they were not (Tina, Dec 2026).
   const insertVisible = (list: CollectionHotel[], added: CollectionHotel[]) => {
     const firstHidden = list.findIndex((h) => h.hidden);
-    return mainBeforeSecondary(firstHidden < 0 ? [...list, ...added] : [...list.slice(0, firstHidden), ...added, ...list.slice(firstHidden)]);
+    return inPageOrder(firstHidden < 0 ? [...list, ...added] : [...list.slice(0, firstHidden), ...added, ...list.slice(firstHidden)], value.sections);
   };
   const addHotel = (h: CollectionHotel) => {
     // A hotel you just added has nothing filled in, so open it straight away
@@ -1089,6 +1097,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             {h.hidden && (i === 0 || !value.hotels[i - 1]?.hidden) && (
               <div className="c-label" style={{ marginTop: 6 }}>Hidden / check rates later</div>
             )}
+            {/* Section heading above the first card of each section. */}
+            {!h.hidden && h.sectionId != null && (i === 0 || value.hotels[i - 1]?.sectionId !== h.sectionId) && (
+              <div className="c-label" style={{ marginTop: 10 }}>{groupName(h.sectionId)}</div>
+            )}
             <div className="c-card" style={{
               padding: 0,
               display: 'grid',
@@ -1410,7 +1422,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     (removed?.id != null && h.sectionId === removed.id) || h.sectionId === -(i + 1)
                       ? { ...h, sectionId: null } : h
                   ));
-                  set({ sections: next, hotels });
+                  set({ sections: next, hotels: inPageOrder(hotels, next) });
                 }}>
                 <Trash2 size={13} />
               </button>
