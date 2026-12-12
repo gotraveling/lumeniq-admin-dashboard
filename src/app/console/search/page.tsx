@@ -1331,6 +1331,9 @@ export default function ConsoleSearchPage() {
     setB2cLoaded(false);
     setB2cSellBySig(new Map());
     setB2cAudBySig(new Map());
+    // Website (public) prices load alongside, so every member row always shows
+    // what the hotel page charges. Runs in parallel; never blocks the list.
+    if (channel === 'cug') void loadB2cTags(h, { checkIn: useCheckIn, checkOut: useCheckOut }, opts?.noCache);
     try {
       // ETG cert §4: send per-room guests so the backend doesn't have
       // to floor-distribute adults or shove all children into room 1.
@@ -1384,9 +1387,6 @@ export default function ConsoleSearchPage() {
   // and merge them (tagged) into the Member list so the consultant sees both
   // — without paying the 2x ETG cost on every search.
   async function addB2CRates(h: HotelHit) {
-    // Channel badges need the non-member prices. Open no longer fetches them,
-    // so the compare action does — this is the moment the consultant asked.
-    void loadB2cTags(h);
     if (b2cLoaded || b2cBusy) return;
     setB2cBusy(true);
     try {
@@ -1470,13 +1470,17 @@ export default function ConsoleSearchPage() {
     if (prefetchTimer.current) { clearTimeout(prefetchTimer.current); prefetchTimer.current = null; }
   }
 
-  async function loadB2cTags(h: HotelHit) {
+  const b2cTagsReq = useRef(0);
+  async function loadB2cTags(h: HotelHit, dates?: { checkIn: string; checkOut: string }, noCache?: boolean) {
+    const req = ++b2cTagsReq.current;
     try {
-      const qs = new URLSearchParams({ checkIn, checkOut, nationalityCode: citizenship, accountType: 'b2c' });
+      const qs = new URLSearchParams({ checkIn: dates?.checkIn ?? checkIn, checkOut: dates?.checkOut ?? checkOut, nationalityCode: citizenship, accountType: 'b2c' });
       qs.set('guests', JSON.stringify(rooms.map(r => ({ adults: r.adults, children: r.childrenAges || [] }))));
+      if (noCache) qs.set('noCache', '1');
       const res = await fetch(`/api/admin/search/rates/${h.id}?${qs.toString()}`);
       const json = await res.json();
-      if (!json.success) return;
+      // A newer hotel or date search started meanwhile: these prices are stale.
+      if (req !== b2cTagsReq.current || !json.success) return;
       const m = new Map<string, number>();
       const aud = new Map<string, number>();
       for (const r of (json.data.rates || []) as AdminRate[]) {
@@ -7119,8 +7123,6 @@ function RoomGroupedRates({
                               // bug. Hidden until the public prices have loaded.
                               if (r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
                               const web = b2cAudBySig.get(channelCmpKey(r));
-                              const mine = (r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0);
-                              if (web != null && Math.round(web) === Math.round(mine)) return null;
                               return (
                                 <div title="The price the public hotel page shows for this room and meal plan (non-member rate)"
                                   style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>
