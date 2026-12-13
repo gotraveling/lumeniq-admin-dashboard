@@ -152,6 +152,7 @@ interface CollectionHotel {
   /** Set when the rank was changed here; saved to the hotel on Save. */
   rankDirty?: boolean;
 }
+interface NearPlace { id: number; name: string; city?: string | null; kind?: string }
 interface CollectionFull {
   id: number; slug: string; title: string; subtitle?: string; heroImage?: string;
   /** Header video; heroImage is its poster (shown while it loads). */
@@ -160,6 +161,9 @@ interface CollectionFull {
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
   travelGuideLabel?: string; travelGuideUrl?: string;
+  /** Main place (the Parthenon): each hotel card shows its walk to it, up to
+   *  30 minutes. Absent when the hotel-api predates it, and then never sent. */
+  nearPlace?: NearPlace | null;
   /** Load More list under the curated hotels (null = off). Absent when the
    *  hotel-api predates it, and then never sent back on save. */
   moreRule?: MoreRule | null;
@@ -422,6 +426,7 @@ export default function CollectionsPage() {
         // its rule cleared by a save that never saw it.
         ...('moreRule' in editing ? { moreRule: editing.moreRule ?? null } : {}),
         ...('internalNotes' in editing ? { internalNotes: editing.internalNotes || null } : {}),
+        ...('nearPlace' in editing ? { nearPlaceId: editing.nearPlace?.id ?? null } : {}),
       };
       const renamed = !!editing.id && !!originalSlug && slugify(editing.slug) !== originalSlug;
       if (renamed && !confirm(
@@ -1512,6 +1517,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           <Field label="Destination name" help="Shown as “Discover Maldives like never before” and used by the search box at the top of the page.">
             <input className="c-input" value={value.searchDestination || ''} onChange={(e) => set({ searchDestination: e.target.value })} placeholder="Maldives" />
           </Field>
+          {'nearPlace' in value && <NearPlaceField value={value.nearPlace ?? null} city={value.searchDestination || ''}
+            onChange={(nearPlace) => set({ nearPlace })} />}
           {'moreRule' in value && <MoreRuleField value={value.moreRule ?? null} destination={value.searchDestination || ''}
             onChange={(moreRule) => set({ moreRule })} />}
         </SettingsGroup>
@@ -2270,6 +2277,64 @@ function CompetitorEditor({ value, onChange }: { value: CompetitorCheck | null; 
       ) : (list.length > 0 || v.ourOffer?.fromUsd) ? (
         <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>The saving is worked out when you Save — reopen the collection to see it (needs our offer and at least one competitor rate).</div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The collection's main place, picked from the Near a place list (airports,
+ * venues, sights). Hotel cards on the website show their walk to it when it
+ * is 30 minutes or less; walk and drive times are fetched on Save.
+ */
+function NearPlaceField({ value, city, onChange }: {
+  value: NearPlace | null; city: string; onChange: (v: NearPlace | null) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<NearPlace[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const term = q.trim() || (open ? city.split(',')[0].trim() : '');
+    if (!term) { setHits([]); return; }
+    const t = setTimeout(() => {
+      fetch(`/api/admin/places/search?q=${encodeURIComponent(term)}&limit=12`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => setHits((d.places || []).map((p: NearPlace & { city?: string }) => ({ id: p.id, name: p.name, city: p.city, kind: p.kind }))))
+        .catch(() => setHits([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, open, city]);
+  return (
+    <div style={{ display: 'grid', gap: 4 }}>
+      <span className="c-label">Main place</span>
+      {value ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span><strong>{value.name}</strong>{value.city ? ` · ${value.city}` : ''}</span>
+          <button type="button" className="c-btn c-btn-ghost" onClick={() => { onChange(null); setOpen(true); }}>Change</button>
+          <button type="button" className="c-btn c-btn-ghost c-btn-danger" onClick={() => onChange(null)}>Remove</button>
+        </div>
+      ) : (
+        <div style={{ position: 'relative' }}>
+          <input className="c-input" value={q} placeholder="Parthenon, Colosseum, an airport or venue…"
+            onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onChange={(e) => setQ(e.target.value)} />
+          {open && hits.length > 0 && (
+            <div className="c-card" style={{ position: 'absolute', zIndex: 20, left: 0, right: 0, top: '100%', marginTop: 4, padding: 4, maxHeight: 280, overflow: 'auto' }}>
+              {hits.map((h) => (
+                <button key={h.id} type="button" className="c-btn c-btn-ghost"
+                  style={{ display: 'flex', width: '100%', justifyContent: 'space-between', color: 'inherit' }}
+                  onMouseDown={(e) => { e.preventDefault(); onChange(h); setQ(''); setOpen(false); }}>
+                  <span>{h.name}</span>
+                  <span className="c-field-help">{[h.kind, h.city].filter(Boolean).join(' · ')}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <span className="c-field-help">
+        Each hotel card shows its walk to this place when it is 30 minutes or less. Not in the list? Add it on the{' '}
+        <a href="/console/near" target="_blank" rel="noreferrer">Near a place</a> page.
+      </span>
     </div>
   );
 }
