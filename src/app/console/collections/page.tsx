@@ -396,10 +396,16 @@ export default function CollectionsPage() {
 
   // Open straight into the editor when the page is loaded with ?slug=.
   const bootSlug = useRef(false);
+  const [focusHotel, setFocusHotel] = useState<number | null>(null);
   useEffect(() => {
     if (bootSlug.current || typeof window === 'undefined') return;
     bootSlug.current = true;
-    const slug = new URLSearchParams(window.location.search).get('slug');
+    const q = new URLSearchParams(window.location.search);
+    const slug = q.get('slug');
+    // &hotel= comes from the "Choose photos" link staff see on the website
+    // card (Tina, 15 Dec 2026): open straight onto that hotel.
+    const hotel = Number(q.get('hotel'));
+    if (Number.isFinite(hotel) && hotel > 0) setFocusHotel(hotel);
     if (slug) void openEditor(slug);
   }, [openEditor]);
 
@@ -673,7 +679,7 @@ export default function CollectionsPage() {
       )}
 
       {editing && (
-        <CollectionEditor
+        <CollectionEditor focusHotel={focusHotel}
           value={editing} onChange={setEditing} onSave={saveAll} onCancel={closeEditor} busy={busy}
           onDelete={editing.id ? () => remove({ id: editing.id!, title: editing.title } as CollectionListRow) : undefined}
           originalSlug={originalSlug}
@@ -683,8 +689,10 @@ export default function CollectionsPage() {
   );
 }
 
-function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, originalSlug }: {
+function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, originalSlug, focusHotel }: {
   value: CollectionFull;
+  /** Open this hotel's drawer on load (deep link from the website). */
+  focusHotel?: number | null;
   onChange: (v: CollectionFull) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -748,6 +756,15 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const toggleRow = (k: string) => setOpenKey((cur) => (cur === k ? null : k));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || !focusHotel) return;
+    const i = value.hotels.findIndex((h) => h.hotelId === focusHotel);
+    if (i < 0) return;
+    focused.current = true;
+    setOpenKey(rowKey(value.hotels[i], i));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusHotel, value.hotels]);
   useEffect(() => {
     if (!openKey) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenKey(null); };
@@ -1284,7 +1301,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 <Field label="Card on the page">
                   <select className="c-input" value={h.tier || ''} onChange={(e) => setHotel(i, { tier: e.target.value === 'secondary' ? 'secondary' : undefined })}>
                     <option value="">Main · large photo, full row</option>
-                    <option value="secondary">Secondary · smaller, two to a row</option>
+                    <option value="secondary">Secondary · listing row, small photo</option>
                   </select>
                 </Field>
                 <Field label="Collection visibility">
@@ -1296,7 +1313,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 <Field label="Why this hotel (optional — shown on the card only when filled)"><textarea className="c-input" rows={3} value={h.whyThisHotel || ''} onChange={(e) => setHotel(i, { whyThisHotel: e.target.value })} /></Field>
                 {h.hotelId && (
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <PhotoPicker hotelId={h.hotelId} image={h.image} images={h.images}
+                    <PhotoPicker hotelId={h.hotelId} image={h.image} images={h.images} startOpen={focusHotel === h.hotelId}
                       onChange={(patch) => setHotel(i, patch)} />
                   </div>
                 )}
@@ -1836,9 +1853,10 @@ function photoKey(url: string): string {
  * photos stay here, faded, with Show to bring them back (Tina, 11 Dec 2026:
  * "allow me when browsing to delete photos I don't want").
  */
-function PhotoPicker({ hotelId, image, images, onChange }: {
+function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
   hotelId: number; image?: string; images?: string[];
   onChange: (patch: Partial<CollectionHotel>) => void;
+  startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [gallery, setGallery] = useState<string[] | null>(null);
@@ -1889,10 +1907,25 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
   const isHidden = (url: string) => hidden.has(photoKey(url));
   const visible = (gallery || []).filter((u) => !isHidden(u));
   const current = image || images?.[0] || visible[0];
-  const pick = (url: string) => {
-    const base = images && images.length ? images : visible.slice(0, CARD_PHOTOS);
-    onChange({ image: url, images: [url, ...base.filter((u) => u !== url)] });
+  // The card's photos in order; the first is the thumbnail. Unset = the
+  // first CARD_PHOTOS of the gallery, which is what the website shows.
+  const chosen = images && images.length ? images : visible.slice(0, CARD_PHOTOS);
+  const pos = (url: string) => chosen.indexOf(url);
+  const save = (list: string[]) => onChange({ image: list[0], images: list.length ? list : undefined });
+  // Click adds a photo to the end of the card, or takes it off (Tina, 15 Dec
+  // 2026: "I prefer to choose them. First impression important").
+  const toggle = (url: string) => {
+    if (pos(url) >= 0) { if (chosen.length > 1) save(chosen.filter((u) => u !== url)); return; }
+    if (chosen.length >= CARD_PHOTOS) { setError(`A card holds ${CARD_PHOTOS} photos. Take one off first.`); return; }
+    setError('');
+    save([...chosen, url]);
   };
+  const makeMain = (url: string) => save([url, ...chosen.filter((u) => u !== url)]);
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (startOpen && !autoOpened.current) { autoOpened.current = true; void load(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startOpen]);
 
   const toggleHidden = async (url: string) => {
     const hide = !isHidden(url);
@@ -1924,33 +1957,39 @@ function PhotoPicker({ hotelId, image, images, onChange }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span className="c-label">Thumbnail</span>
         {current && <img src={current} alt="" style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 4 }} />}
-        <button className="c-btn" onClick={load}>{open ? 'Close' : 'Choose from hotel photos'}</button>
+        <button className="c-btn" onClick={load}>{open ? 'Close' : 'Choose card photos'}</button>
         {(image || (images && images.length > 0)) && (
           <button className="c-btn" onClick={() => onChange({ image: undefined, images: undefined })}>Reset to default</button>
         )}
       </div>
       {open && gallery && gallery.length > 0 && (
         <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
-          Click a photo to make it the main one on this card. Hide takes a photo off this hotel everywhere; Show brings it back.
+          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back.
         </div>
       )}
       {open && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading photos…</div>}
       {open && error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>{error}</div>}
       {open && !busy && gallery && gallery.length === 0 && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>No photos on this hotel record.</div>}
       {open && gallery && gallery.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 6 }}>
+        // Big enough to judge a photo (Tina, 15 Dec 2026: "the photos are so small").
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
           {gallery.map((url) => {
             const off = isHidden(url);
-            const isCurrent = !off && url === current;
+            const n = off ? -1 : pos(url);
+            const on = n >= 0;
             return (
               <div key={url} style={{ position: 'relative' }}>
-                <button type="button" onClick={() => !off && pick(url)} disabled={off}
-                  title={off ? 'Hidden. Show it to use it.' : isCurrent ? 'Main photo on this card' : 'Make this the main photo'}
-                  style={{ padding: 0, width: '100%', border: isCurrent ? '3px solid var(--c-accent, #7a6a45)' : '1px solid var(--c-line)', borderRadius: 4, cursor: off ? 'default' : 'pointer', background: 'none', opacity: off ? 0.35 : 1 }}>
-                  <img src={url} alt="" loading="lazy" style={{ width: '100%', height: 86, objectFit: 'cover', display: 'block', borderRadius: 3 }} />
+                <button type="button" onClick={() => !off && toggle(url)} disabled={off}
+                  title={off ? 'Hidden. Show it to use it.' : on ? 'On the card. Click to take it off.' : 'Click to add it to the card'}
+                  style={{ padding: 0, width: '100%', border: on ? '3px solid var(--c-accent, #7a6a45)' : '1px solid var(--c-line)', borderRadius: 4, cursor: off ? 'default' : 'pointer', background: 'none', opacity: off ? 0.35 : on ? 1 : 0.8 }}>
+                  <img src={url} alt="" loading="lazy" style={{ width: '100%', height: 160, objectFit: 'cover', display: 'block', borderRadius: 3 }} />
                 </button>
-                {isCurrent && (
-                  <span className="c-pill" style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 10, background: 'var(--c-accent, #7a6a45)', color: '#fff' }}>Main</span>
+                {on && (
+                  <span className="c-pill" style={{ position: 'absolute', left: 6, top: 6, fontSize: 12, fontWeight: 700, background: 'var(--c-accent, #7a6a45)', color: '#fff' }}>{n + 1}{n === 0 ? ' · thumbnail' : ''}</span>
+                )}
+                {on && n > 0 && (
+                  <button type="button" className="c-btn" onClick={() => makeMain(url)}
+                    style={{ position: 'absolute', left: 6, bottom: 6, padding: '1px 8px', fontSize: 11, background: 'var(--c-bg)' }}>Main</button>
                 )}
                 <button type="button" className="c-btn" disabled={working === url}
                   onClick={() => toggleHidden(url)}
