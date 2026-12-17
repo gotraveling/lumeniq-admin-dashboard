@@ -18,7 +18,7 @@ import {
   BarChart3,
   Hotel,
   EyeOff,
-  DollarSign,
+  DollarSign, Plane,
   Globe,
   FolderOpen,
   SlidersHorizontal,
@@ -91,6 +91,8 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
     section: 'Pricing',
     items: [
       { href: '/console/rules',            label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
+      // Not admin-only: Alex (airfares) is staff, not a console admin.
+      { href: '/console/flights',          label: 'Flight rules',      icon: Plane },
     ],
   },
   {
