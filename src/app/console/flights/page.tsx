@@ -136,17 +136,19 @@ function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Fie
   return <div className="c-chips">{parts}</div>;
 }
 
-function PhaseHead({ n, title, text }: { n: number; title: string; text: string }) {
-  return (
-    <div className="c-phase">
-      <span className="c-phase-n" aria-hidden>{n}</span>
-      <div>
-        <h2 className="c-phase-title">{title}</h2>
-        <div className="c-field-help">{text}</div>
-      </div>
-    </div>
-  );
-}
+/**
+ * The nine steps in four tabs, in the order a search runs. Each tab has its own
+ * URL (#search, #filter, #price, #show) so a link can open it directly.
+ */
+const GROUPS = [
+  { id: 'search', n: 1, label: 'Search', text: 'What we ask Amadeus and NDC for: which airlines, hubs and airports, and how long to wait for each.', types: ['query', 'expand', 'source'] },
+  { id: 'filter', n: 2, label: 'Filter', text: 'The results are merged first (below), then these steps drop the fares we will not sell.', types: ['window', 'filter', 'ndc'] },
+  { id: 'price', n: 3, label: 'Price', text: 'Our markup on each fare. The first matching rule sets it.', types: ['markup'] },
+  { id: 'show', n: 4, label: 'Show', text: 'The order fares appear in, and how they are presented.', types: ['rank', 'display'] },
+] as const;
+type View = (typeof GROUPS)[number]['id'] | 'changes';
+const VIEWS: string[] = [...GROUPS.map((g) => g.id), 'changes'];
+const groupOf = (type: string) => GROUPS.find((g) => (g.types as readonly string[]).includes(type))?.id || 'search';
 
 /** What the engine does between sending the searches and applying the rules. Fixed for now. */
 function MergeCard() {
@@ -177,7 +179,14 @@ function MergeCard() {
 }
 
 export default function FlightRulesPage() {
-  const [tab, setTab] = useState<'rules' | 'audit'>('rules');
+  const [view, setView] = useState<View>('search');
+  useEffect(() => {
+    const read = () => { const h = window.location.hash.slice(1); if (VIEWS.includes(h)) setView(h as View); };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  const go = (v: View) => { setView(v); if (window.location.hash !== `#${v}`) window.location.hash = v; };
   const [rules, setRules] = useState<Rule[]>([]);
   const [durable, setDurable] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -226,7 +235,6 @@ export default function FlightRulesPage() {
     act(list[j].id, () => api('/reorder', { method: 'POST', body: JSON.stringify({ type, ids: list.map((r) => r.id) }) }));
   };
 
-  const onCount = rules.filter((r) => r.active).length;
 
   return (
     <div>
@@ -234,44 +242,59 @@ export default function FlightRulesPage() {
         <div>
           <h1 className="c-page-title">Flight rules</h1>
           <p className="c-page-sub" style={{ maxWidth: '78ch' }}>
-            How the flight engine searches, filters, prices and ranks fares. Stages run in the order below, and rules run top to bottom within a stage.
+            How the flight engine searches, filters, prices and shows fares. The four tabs run in order, left to right; within a step, rules run top to bottom.
             The same rules will apply to Amadeus, HitchHiker or NDC once connected.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button className="c-btn c-btn-primary" onClick={() => startAdd()} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Plus size={14} /> Add rule</button>
         <button className="c-btn" onClick={() => setShowGroups(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Layers size={14} /> Regions and groups</button>
-        <div className="c-seg" role="tablist" aria-label="Flight rules views">
-          <button role="tab" aria-pressed={tab === 'rules'} aria-selected={tab === 'rules'} onClick={() => setTab('rules')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            <ListChecks size={14} /> Rules {!busy && <span>{onCount} on</span>}
-          </button>
-          <Link href="/console/flights/search" className="c-btn" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', border: 0, borderLeft: '1px solid var(--c-line)', borderRadius: 0, color: 'var(--c-fg-soft)' }}>
-            <Play size={14} /> Try in Flight search
-          </Link>
-          <button role="tab" aria-pressed={tab === 'audit'} aria-selected={tab === 'audit'} onClick={() => setTab('audit')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            <History size={14} /> Change log
-          </button>
-        </div>
+        <Link href="/console/flights/search" className="c-btn" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+          <Play size={14} /> Try in Flight search
+        </Link>
         </div>
       </div>
+
+      <nav className="c-tabs" role="tablist" aria-label="Flight rule steps">
+        {GROUPS.map((g) => {
+          const inGroup = rules.filter((r) => (g.types as readonly string[]).includes(r.type));
+          return (
+            <a key={g.id} href={`#${g.id}`} role="tab" aria-selected={view === g.id} className={`c-tab${view === g.id ? ' is-active' : ''}`}
+              onClick={(e) => { e.preventDefault(); go(g.id); }}>
+              <span className="c-tab-n" aria-hidden>{g.n}</span>
+              <span>
+                <span className="c-tab-label">{g.label}</span>
+                <span className="c-tab-sub">{g.types.map((t) => stageOf(t)?.label).join(' · ')}{!busy && ` · ${inGroup.filter((r) => r.active).length} on`}</span>
+              </span>
+            </a>
+          );
+        })}
+        <a href="#changes" role="tab" aria-selected={view === 'changes'} className={`c-tab c-tab-end${view === 'changes' ? ' is-active' : ''}`}
+          onClick={(e) => { e.preventDefault(); go('changes'); }}>
+          <History size={14} aria-hidden /> <span className="c-tab-label">Change log</span>
+        </a>
+      </nav>
 
       {error && <div className="c-error" role="alert" style={{ marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}><AlertTriangle size={16} /> {error}</div>}
       {!durable && <div className="c-error" style={{ marginBottom: 16 }}>The engine is storing rules in memory, so changes will be lost on restart.</div>}
 
-      {tab === 'rules' && (busy ? <div className="c-loading">Loading rules…</div> : STAGES.map((s, si) => {
+      {view !== 'changes' && (() => {
+        const g = GROUPS.find((x) => x.id === view)!;
+        return (
+          <div style={{ margin: '4px 0 14px' }}>
+            <div className="c-field-help" style={{ fontSize: 13 }}>{g.text}</div>
+            {g.id === 'filter' && <div style={{ marginTop: 14 }}><MergeCard /></div>}
+          </div>
+        );
+      })()}
+
+      {view !== 'changes' && (busy ? <div className="c-loading">Loading rules…</div> : STAGES.filter((s) => (GROUPS.find((g) => g.id === view)!.types as readonly string[]).includes(s.type)).map((s) => {
+        const si = STAGES.indexOf(s);
         const list = byType[s.type] || [];
         const Icon = s.icon;
         const active = list.filter((r) => r.active).length;
         return (
           <Fragment key={s.type}>
-          {s.type === 'query' && <PhaseHead n={1} title="Building the search" text="What goes out to Amadeus and NDC: which airlines, hubs and airports, and how long to wait for each." />}
-          {s.type === 'window' && (
-            <>
-              <PhaseHead n={2} title="Merging results" text="Done by the engine on every search, so fares from different suppliers compare fairly. Nothing to set here." />
-              <MergeCard />
-              <PhaseHead n={3} title="Choosing what to show" text="Works only on the fares that came back: removes some, picks NDC or GDS, adds markup and sets the order." />
-            </>
-          )}
           <section className="c-card" style={{ marginBottom: 16 }} aria-labelledby={`stage-${s.type}`}>
             <div className="c-card-head" style={{ gap: 12 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
@@ -356,11 +379,11 @@ export default function FlightRulesPage() {
         );
       }))}
 
-      {tab === 'audit' && <AuditLog />}
+      {view === 'changes' && <AuditLog />}
 
       {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
       {showGroups && <GroupsDrawer rules={rules} onClose={() => setShowGroups(false)} />}
-      {editing && <RuleEditor initial={editing} rules={rules} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && <RuleEditor initial={editing} rules={rules} onClose={() => setEditing(null)} onSaved={() => { go(groupOf(editing.type)); setEditing(null); load(); }} />}
     </div>
   );
 }
