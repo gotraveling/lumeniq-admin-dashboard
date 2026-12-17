@@ -214,7 +214,6 @@ export default function FlightSearchPage() {
                               {o.seniorNote && <li><UserRound size={13} aria-hidden /><span>{o.seniorNote}</span></li>}
                               {o.conditions && <li><Luggage size={13} aria-hidden /><span>{o.fareFamily?.name ? `${o.fareFamily.name}: ` : ''}{o.conditions.bagsLabel || 'bags unknown'}, {o.conditions.refundable ? 'refundable' : 'non-refundable'}</span></li>}
                               {o.offeredBy?.length > 1 && <li><Network size={13} aria-hidden /><span>Also offered by {o.offeredBy.filter((v: any) => !(v.source === o.sourceLabel && v.carrier === o.validatingCarrier?.code)).map((v: any) => `${v.source}${v.carrier !== o.validatingCarrier?.code ? ` as ${v.carrier}` : ''}`).join(', ')}</span></li>}
-                              {o.fareOptions?.length > 0 && <li><Layers size={13} aria-hidden /><span>{o.fareOptions.length} more fare option{o.fareOptions.length > 1 ? 's' : ''} on these flights</span></li>}
                               {(o.appliedRules || []).map((r: any, k: number) => {
                                 const I = WHY_ICON[r.type] || CircleCheck;
                                 return <li key={k}><I size={13} aria-hidden /><span>{r.effect}</span></li>;
