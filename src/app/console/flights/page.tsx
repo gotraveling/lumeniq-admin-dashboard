@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { type Rule, STAGES, stageOf, CABIN_LABEL, api } from './_shared';
+import { type Rule, STAGES, stageOf, CABIN_LABEL, api, Drawer } from './_shared';
 import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
@@ -321,12 +321,6 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   const stage = stageOf(type);
   const Icon = stage?.icon || ListChecks;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const save = async () => {
     setSaving(true);
     try {
@@ -338,47 +332,47 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(5,5,5,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }} onClick={onClose}>
-      <div className="c-card" role="dialog" aria-modal="true" aria-labelledby="rule-editor-title"
-        style={{ width: 640, maxWidth: '100%', maxHeight: '90vh', overflow: 'auto', padding: 22, boxShadow: '0 12px 40px rgba(0,0,0,.18)' }}
-        onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16 }}>
-          <span className="c-stage-icon" aria-hidden><Icon size={16} /></span>
-          <h2 id="rule-editor-title" style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>
-            {existing ? 'Edit rule' : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span>
-          </h2>
-        </div>
-        {err && <div className="c-error" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
-        <label className="c-label" htmlFor="rule-name">Name</label>
-        <input id="rule-name" className="c-input" value={name} autoFocus placeholder="e.g. QF/EK: NDC unless dearer" onChange={(e) => setName(e.target.value)} style={{ marginBottom: 18, width: '100%' }} />
+    <Drawer
+      icon={<Icon size={16} />}
+      title={<>{existing ? 'Edit rule' : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
+      subtitle={existing ? 'Changes apply when you click Save.' : stage?.blurb}
+      onClose={onClose}
+      actions={<>
+        <button className="c-btn" onClick={onClose}>Cancel</button>
+        <button className="c-btn c-btn-primary" disabled={!name.trim() || saving} onClick={save}>{saving ? 'Saving…' : existing ? 'Save' : 'Add rule'}</button>
+      </>}
+    >
+      {err && <div className="c-error" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
+      <label className="c-label" htmlFor="rule-name">Name</label>
+      <input id="rule-name" className="c-input" value={name} autoFocus placeholder="e.g. QF/EK: NDC unless dearer" onChange={(e) => setName(e.target.value)} style={{ marginBottom: 20, width: '100%' }} />
 
-        <h3 style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>When</h3>
-        <div className="c-field-help" style={{ marginBottom: 10 }}>Leave everything blank to apply to all fares.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
-          {CONDITION_FIELDS.filter((f) => !(type === 'expand' && (f.key === 'carriers' || f.key === 'channels'))).map((f) => (
-            <div key={f.key} style={f.kind === 'multi' ? { gridColumn: '1 / -1' } : undefined}>
-              <FieldInput f={f} value={conditions[f.key]} onChange={(v) => setConditions({ ...conditions, [f.key]: v })} />
-            </div>
-          ))}
-        </div>
-
-        <h3 style={{ fontSize: 13.5, margin: '0 0 10px', fontWeight: 650 }}>Does</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
-          {(ACTION_FIELDS[type] || []).map((f) => (
-            <div key={f.key} style={f.kind === 'multi' || f.kind === 'text' ? { gridColumn: '1 / -1' } : undefined}>
-              <FieldInput f={f} value={action[f.key]} onChange={(v) => setAction({ ...action, [f.key]: v })} />
-            </div>
-          ))}
-        </div>
-
-        <label className="c-label" htmlFor="rule-note">Why this rule exists</label>
-        <textarea id="rule-note" className="c-input" rows={2} value={note || ''} placeholder="Who asked, and when" onChange={(e) => setNote(e.target.value)} style={{ width: '100%' }} />
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button className="c-btn" onClick={onClose}>Cancel</button>
-          <button className="c-btn c-btn-primary" disabled={!name.trim() || saving} onClick={save}>{saving ? 'Saving…' : existing ? 'Save changes' : 'Add rule'}</button>
-        </div>
+      <h3 style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>When</h3>
+      <div className="c-field-help" style={{ marginBottom: 10 }}>Leave everything blank to apply to all fares.</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 22 }}>
+        {CONDITION_FIELDS.filter((f) => !(type === 'expand' && (f.key === 'carriers' || f.key === 'channels'))).map((f) => (
+          <div key={f.key} style={f.kind === 'multi' ? { gridColumn: '1 / -1' } : undefined}>
+            <FieldInput f={f} value={conditions[f.key]} onChange={(v) => setConditions({ ...conditions, [f.key]: v })} />
+          </div>
+        ))}
       </div>
-    </div>
+
+      <h3 style={{ fontSize: 13.5, margin: '0 0 10px', fontWeight: 650 }}>Does</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 22 }}>
+        {(ACTION_FIELDS[type] || []).map((f) => (
+          <div key={f.key} style={f.kind === 'multi' || f.kind === 'text' ? { gridColumn: '1 / -1' } : undefined}>
+            <FieldInput f={f} value={action[f.key]} onChange={(v) => setAction({ ...action, [f.key]: v })} />
+          </div>
+        ))}
+      </div>
+
+      <label className="c-label" htmlFor="rule-note">Why this rule exists</label>
+      <textarea id="rule-note" className="c-input" rows={3} value={note || ''} placeholder="Who asked, and when" onChange={(e) => setNote(e.target.value)} style={{ width: '100%' }} />
+      {existing?.updatedBy && (
+        <div className="c-field-help" style={{ marginTop: 14 }}>
+          Last changed by {existing.updatedBy}{existing.updatedAt ? ` on ${new Date(existing.updatedAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}.
+        </div>
+      )}
+    </Drawer>
   );
 }
 

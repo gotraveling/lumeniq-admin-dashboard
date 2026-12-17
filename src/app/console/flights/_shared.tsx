@@ -1,6 +1,7 @@
 // Shared by Flight rules and Flight search.
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
-  Route, Network, Clock, Filter, GitCompareArrows, BadgePercent, ListOrdered, Eye,
+  Route, Network, Clock, Filter, GitCompareArrows, BadgePercent, ListOrdered, Eye, X,
 } from 'lucide-react';
 
 export const API = '/api/flights/rules';
@@ -32,3 +33,47 @@ export async function api(path: string, init?: RequestInit) {
   return j;
 }
 
+
+/**
+ * Right-hand drawer, the console's editing pattern (Collections, B2B Search):
+ * dimmed page behind, sticky header with the actions, Escape or the backdrop
+ * closes it.
+ */
+export function Drawer({ title, subtitle, icon, actions, onClose, width = 640, children }: {
+  title: ReactNode; subtitle?: ReactNode; icon?: ReactNode; actions?: ReactNode;
+  onClose: () => void; width?: number; children: ReactNode;
+}) {
+  // Parents pass a fresh onClose each render; keep the latest in a ref so the
+  // effect runs once (re-running it would capture 'hidden' as the overflow to restore).
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, []);
+  return (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.32)', zIndex: 99 }} />
+      <div role="dialog" aria-modal="true" aria-labelledby="drawer-title" style={{
+        position: 'fixed', top: 0, right: 0, bottom: 0, width: `min(${width}px, 100vw)`,
+        background: 'var(--c-bg)', borderLeft: '1px solid var(--c-line)',
+        boxShadow: '-12px 0 32px rgba(0,0,0,0.18)', zIndex: 100, overflowY: 'auto',
+      }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--c-bg)', borderBottom: '1px solid var(--c-line)',
+          padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 10 }}>
+          {icon && <span className="c-stage-icon" aria-hidden>{icon}</span>}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div id="drawer-title" style={{ fontSize: 17, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
+            {subtitle && <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>{subtitle}</div>}
+          </div>
+          {actions}
+          <button className="c-btn" onClick={onClose} aria-label="Close" style={{ padding: '4px 6px' }}><X size={16} /></button>
+        </div>
+        <div style={{ padding: 18 }}>{children}</div>
+      </div>
+    </>
+  );
+}

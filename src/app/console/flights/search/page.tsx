@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Play, Plane, ListChecks, Filter, Network, Clock, GitCompareArrows, BadgePercent, ListOrdered, Eye,
-  CircleCheck, CircleX, Info, Users, Briefcase,
+  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical,
 } from 'lucide-react';
-import { stageOf, CABIN_LABEL, api } from '../_shared';
+import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 
 // Flight search for staff: same engine and rules the website will use, with
 // the net, markup and every rule that touched each fare. The customer view is
@@ -43,6 +43,7 @@ export default function FlightSearchPage() {
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<'staff' | 'customer'>('staff');
   const [coverage, setCoverage] = useState<any[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => { api('/coverage').then((j) => setCoverage(j.data.routes || [])).catch(() => {}); }, []);
   const run = async (query = q) => {
@@ -156,14 +157,16 @@ export default function FlightSearchPage() {
                     <th>Cabin</th>
                     {view === 'staff' && <><th>Channel</th><th>Fare</th><th className="num">Net</th><th className="num">Markup</th></>}
                     <th className="num">Price</th>
-                    {view === 'staff' && <th style={{ minWidth: 220 }}>Why it's here</th>}
+                    {view === 'staff' && <th style={{ minWidth: 220 }}>Why it’s here</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {offers.map((o: any, i: number) => {
                     const fb = o.slices?.[0]?.segments?.[0]?.fareBasis;
                     return (
-                      <tr key={o.id}>
+                      <tr key={o.id} onClick={() => setOpenId(o.id)} style={{ cursor: 'pointer' }}
+                        tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(o.id); }}
+                        aria-label={`Open fare ${i + 1}: ${o.validatingCarrier?.name || ''} ${money(o.price?.total?.amount)}`}>
                         <td className="num" style={{ color: 'var(--c-fg-soft)' }}>{i + 1}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -211,6 +214,11 @@ export default function FlightSearchPage() {
             )}
           </div>
 
+          {openId && (() => {
+            const o = offers.find((x: any) => x.id === openId);
+            return o ? <FareDetail o={o} staff={view === 'staff'} adults={q.adults} onClose={() => setOpenId(null)} /> : null;
+          })()}
+
           {view === 'staff' && res.removed.length > 0 && (
             <section className="c-card" aria-labelledby="removed-title">
               <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8 }}>
@@ -236,3 +244,125 @@ export default function FlightSearchPage() {
   );
 }
 
+
+const hm = (iso?: string) => (iso ? iso.slice(11, 16) : '');
+const dmy = (iso?: string) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+const dur = (m?: number) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '');
+
+function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adults: number; onClose: () => void }) {
+  const route = `${o.slices?.[0]?.origin?.code}–${o.slices?.[0]?.destination?.code}`;
+  return (
+    <Drawer
+      width={720}
+      icon={<Plane size={16} />}
+      title={<>{o.validatingCarrier?.name || o.validatingCarrier?.code} · {route}</>}
+      subtitle={staff ? 'Staff view: net, markup and every rule that touched this fare.' : 'What the customer sees for this fare.'}
+      onClose={onClose}
+      actions={<strong style={{ fontSize: 17, fontVariantNumeric: 'tabular-nums' }}>{money(o.price?.total?.amount)}</strong>}
+    >
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
+        <span className="c-pill c-pill-muted">{CABIN_LABEL[o.cabin] || o.cabin}</span>
+        {o.mixedCabin && <span className="c-pill c-pill-warn">Mixed cabin</span>}
+        <span className="c-pill c-pill-muted">{o.stops === 0 ? 'Non-stop' : `${o.stops} stop${o.stops > 1 ? 's' : ''} each way`}</span>
+        {o.fareFamily?.name && <span className="c-pill c-pill-muted">{o.fareFamily.name}</span>}
+        {staff && <span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span>}
+        {staff && o.fareType && <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>}
+      </div>
+
+      {staff && o.pricing && (
+        <section style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Price</h3>
+          <table className="c-table" style={{ border: '1px solid var(--c-line-soft)', borderRadius: 8 }}>
+            <tbody>
+              <tr><td>Fare</td><td className="num">{money(o.price?.base?.amount)}</td></tr>
+              <tr><td>Taxes</td><td className="num">{money(o.price?.taxes?.amount)}</td></tr>
+              <tr><td style={{ fontWeight: 600 }}>Net (what we pay)</td><td className="num" style={{ fontWeight: 600 }}>{money(o.pricing.net)}</td></tr>
+              <tr><td>Markup</td><td className="num">+{money(o.pricing.markup)}</td></tr>
+              <tr><td style={{ fontWeight: 700 }}>Customer pays{adults > 1 ? ` (${adults} adults)` : ''}</td><td className="num" style={{ fontWeight: 700 }}>{money(o.price?.total?.amount)}</td></tr>
+              {adults > 1 && <tr><td>Per adult</td><td className="num">{money(o.price?.perPassenger?.amount)}</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {!staff && (
+        <section style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Price</h3>
+          <div style={{ fontSize: 14 }}><strong>{money(o.price?.total?.amount)}</strong>{adults > 1 && <span className="c-field-help"> · {money(o.price?.perPassenger?.amount)} per adult</span>}</div>
+        </section>
+      )}
+
+      {(o.slices || []).map((s: any, si: number) => (
+        <section key={si} style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'baseline' }}>
+            {si === 0 ? 'Outbound' : 'Return'} <span className="c-field-help">{dmy(s.segments?.[0]?.departAt)}{s.durationMinutes ? ` · ${dur(s.durationMinutes)}` : ''}</span>
+          </h3>
+          <div style={{ border: '1px solid var(--c-line-soft)', borderRadius: 8 }}>
+            {s.segments.map((g: any, gi: number) => {
+              const lay = s.layovers?.[gi];
+              return (
+                <div key={gi}>
+                  <div style={{ padding: '10px 14px', display: 'grid', gridTemplateColumns: '92px 1fr auto', gap: 12, alignItems: 'start' }}>
+                    <div style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ fontWeight: 600 }}>{hm(g.departAt)} – {hm(g.arriveAt)}</div>
+                      <div className="c-field-help">{dur(g.durationMinutes)}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{g.origin?.code} → {g.destination?.code}</div>
+                      <div className="c-field-help">
+                        {g.marketingAirline?.name} {g.marketingAirline?.code}{g.flightNumber}
+                        {g.operatingAirline ? ` · operated by ${g.operatingAirline.name || g.operatingAirline.code}` : ''}
+                        {g.aircraftName ? ` · ${g.aircraftName}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gap: 4, justifyItems: 'end' }}>
+                      <span className={`c-pill ${g.cabin !== o.cabin ? 'c-pill-warn' : 'c-pill-muted'}`}>{CABIN_LABEL[g.cabin] || g.cabin}</span>
+                      {staff && (g.bookingClass || g.fareBasis) && (
+                        <span style={{ display: 'flex', gap: 4 }}>
+                          {g.bookingClass && <span className="c-code" title="Booking class">{g.bookingClass}</span>}
+                          {g.fareBasis && <span className="c-code" title="Fare basis">{g.fareBasis}</span>}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {lay && (
+                    <div style={{ padding: '7px 14px', background: 'var(--c-bg-soft)', borderTop: '1px solid var(--c-line-soft)', borderBottom: '1px solid var(--c-line-soft)',
+                      fontSize: 12.5, color: 'var(--c-fg-soft)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span>Connect in <strong style={{ color: 'var(--c-fg)' }}>{lay.airport}</strong> · {dur(lay.minutes)}</span>
+                      {lay.overnight && <span className="c-pill c-pill-warn"><Moon size={11} /> Overnight</span>}
+                      {lay.airportChange && <span className="c-pill c-pill-danger"><ArrowRightLeft size={11} /> Airport change</span>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+
+      {staff && (
+        <section style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Rules applied</h3>
+          {(o.appliedRules || []).length === 0 ? <div className="c-field-help">No rule changed this fare.</div> : (
+            <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
+              {o.appliedRules.map((r: any, k: number) => {
+                const st = stageOf(r.type); const I = st?.icon || CircleCheck;
+                return (
+                  <li key={k}><I size={14} aria-hidden />
+                    <span><strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{r.rule}</strong>{st ? <span> · {st.label}</span> : null}<br />{r.effect}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {staff && o.simulated && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: 'var(--c-fg-soft)' }}>
+          <FlaskConical size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>Simulation: flights, times and price come from Google Flights. Filled in by the simulator: {(o.synthesisedFields || []).join(', ')}.</span>
+        </div>
+      )}
+    </Drawer>
+  );
+}
