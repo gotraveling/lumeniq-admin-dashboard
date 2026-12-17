@@ -3,20 +3,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { type Rule, STAGES, stageOf, CABIN_LABEL, api, Drawer } from './_shared';
+import { CodePicker, RefLabel, type RefKind } from './_codes';
 import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
 // (real Google Flights results) until a live Amadeus / HH / NDC source is wired;
 // the rules don't change when the source does.
-type Field = { key: string; label: string; kind: 'codes' | 'number' | 'bool' | 'text' | 'select' | 'multi'; options?: string[]; hint?: string; hours?: boolean; unit?: string };
+type Field = { key: string; label: string; kind: 'codes' | 'number' | 'bool' | 'text' | 'select' | 'multi'; options?: string[]; hint?: string; hours?: boolean; unit?: string; ref?: RefKind };
 
 const AUDIENCE_LABEL: Record<string, string> = { b2c: 'Website', cug: 'Consultants' };
 
 const CONDITION_FIELDS: Field[] = [
-  { key: 'origins', label: 'From', kind: 'codes', hint: 'Airport, city or country codes: SYD, MEL, AU' },
-  { key: 'destinations', label: 'To', kind: 'codes', hint: 'LHR, LON, JP, BUE' },
-  { key: 'carriers', label: 'Airlines', kind: 'codes', hint: 'QF, EK, SQ' },
+  { key: 'origins', label: 'From', kind: 'codes', ref: 'place', hint: 'Region, country, city or airport' },
+  { key: 'destinations', label: 'To', kind: 'codes', ref: 'place', hint: 'Region, country, city or airport' },
+  { key: 'carriers', label: 'Airlines', kind: 'codes', ref: 'airline', hint: 'Airline, alliance or group' },
   { key: 'cabins', label: 'Cabins', kind: 'multi', options: ['economy', 'premium_economy', 'business', 'first'] },
   { key: 'channels', label: 'Channels', kind: 'multi', options: ['NDC', 'EDIFACT'] },
   { key: 'audience', label: 'Applies to', kind: 'select', options: ['', 'b2c', 'cug'], hint: 'Blank means website and consultants' },
@@ -24,22 +25,22 @@ const CONDITION_FIELDS: Field[] = [
 
 const ACTION_FIELDS: Record<string, Field[]> = {
   query: [
-    { key: 'onlyCarriers', label: 'Only these airlines', kind: 'codes', hint: 'e.g. EK, QR' },
-    { key: 'preferCarriers', label: 'Prefer these airlines', kind: 'codes', hint: 'Asked for first, so they fill the results' },
-    { key: 'excludeCarriers', label: 'Exclude airlines', kind: 'codes' },
-    { key: 'via', label: 'Connect via', kind: 'codes', hint: 'Any of these, e.g. DXB, DOH' },
-    { key: 'avoidVia', label: 'Never connect via', kind: 'codes' },
+    { key: 'onlyCarriers', label: 'Only these airlines', kind: 'codes', ref: 'airline', hint: 'Airline, alliance or group' },
+    { key: 'preferCarriers', label: 'Prefer these airlines', kind: 'codes', ref: 'airline', hint: 'Asked for first, so they fill the results' },
+    { key: 'excludeCarriers', label: 'Exclude airlines', kind: 'codes', ref: 'airline' },
+    { key: 'via', label: 'Connect via', kind: 'codes', ref: 'airport', hint: 'Any of these, e.g. Dubai, Doha' },
+    { key: 'avoidVia', label: 'Never connect via', kind: 'codes', ref: 'airport' },
     { key: 'maxStops', label: 'Max stops per direction', kind: 'number', hint: '0 = non-stop' },
     { key: 'fareTypes', label: 'Fare types', kind: 'multi', options: ['published', 'private', 'negotiated'] },
     { key: 'corporateCode', label: 'Corporate code', kind: 'text' },
     { key: 'maxRecommendations', label: 'Results to ask for', kind: 'number', hint: 'Up to 250' },
   ],
   expand: [
-    { key: 'altOrigins', label: 'Also search from', kind: 'codes' },
-    { key: 'altDestinations', label: 'Also search to', kind: 'codes', hint: 'e.g. LON, PAR' },
+    { key: 'altOrigins', label: 'Also search from', kind: 'codes', ref: 'airport' },
+    { key: 'altDestinations', label: 'Also search to', kind: 'codes', ref: 'airport', hint: 'e.g. London, Paris' },
     { key: 'altCabins', label: 'Also search cabins', kind: 'multi', options: ['premium_economy', 'business', 'first'] },
-    { key: 'viaPoints', label: 'One search per connection point', kind: 'codes', hint: 'e.g. DXB, DOH, SIN, HKG' },
-    { key: 'carrierQueries', label: 'One search per airline', kind: 'codes', hint: 'e.g. EK, QR, SQ' },
+    { key: 'viaPoints', label: 'One search per connection point', kind: 'codes', ref: 'airport', hint: 'e.g. Dubai, Doha, Singapore' },
+    { key: 'carrierQueries', label: 'One search per airline', kind: 'codes', ref: 'airline-single', hint: 'e.g. Emirates, Qatar Airways' },
     { key: 'splitDirections', label: 'Also search each direction one-way and pair them', kind: 'bool' },
     { key: 'maxPairs', label: 'Paired fares to keep', kind: 'number' },
   ],
@@ -52,8 +53,8 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'message', label: 'Message to customer', kind: 'text' },
   ],
   filter: [
-    { key: 'excludeCarriers', label: 'Exclude airlines (any leg)', kind: 'codes' },
-    { key: 'includeOnlyCarriers', label: 'Only these airlines', kind: 'codes' },
+    { key: 'excludeCarriers', label: 'Exclude airlines (any leg)', kind: 'codes', ref: 'airline' },
+    { key: 'includeOnlyCarriers', label: 'Only these airlines', kind: 'codes', ref: 'airline' },
     { key: 'maxStops', label: 'Max stops per direction', kind: 'number' },
     { key: 'minConnectionMinutes', label: 'Min connection', kind: 'number', unit: 'min' },
     { key: 'maxConnectionMinutes', label: 'Max connection', kind: 'number', unit: 'min' },
@@ -74,8 +75,8 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'onTaxes', label: 'Percent on fare + taxes', kind: 'bool' },
   ],
   rank: [
-    { key: 'preferCarriers', label: 'Preferred airlines', kind: 'codes' },
-    { key: 'demoteCarriers', label: 'Move to bottom', kind: 'codes' },
+    { key: 'preferCarriers', label: 'Preferred airlines', kind: 'codes', ref: 'airline' },
+    { key: 'demoteCarriers', label: 'Move to bottom', kind: 'codes', ref: 'airline' },
     { key: 'boost', label: 'Strength', kind: 'number', hint: 'Default 100' },
     { key: 'fullCabinAboveMixed', label: 'Full cabin above mixed cabin', kind: 'bool' },
   ],
@@ -97,7 +98,7 @@ function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Fie
       parts.push(
         <span key={f.key} className="c-chip-group">
           <span className="c-chip-label">{f.label}</span>
-          {(v as string[]).map((c) => <span key={c} className="c-code">{c}</span>)}
+          {(v as string[]).map((c) => <RefLabel key={c} code={c} kind={f.ref || 'place'} />)}
         </span>
       );
     } else if (Array.isArray(v)) {
@@ -306,6 +307,13 @@ function FieldInput({ f, value, onChange }: { f: Field; value: any; onChange: (v
       <select id={id} className="c-select" value={value || ''} onChange={(e) => onChange(e.target.value || undefined)}>
         {f.options!.map((o) => <option key={o} value={o}>{o ? optLabel(o) : 'Website and consultants'}</option>)}
       </select>
+      {f.hint && <div className="c-field-help">{f.hint}</div>}
+    </div>
+  );
+  if (f.kind === 'codes') return (
+    <div>
+      <label className="c-label" htmlFor={id}>{f.label}</label>
+      <CodePicker id={id} kind={f.ref || 'place'} value={value} onChange={onChange} placeholder="Type a name or code" />
       {f.hint && <div className="c-field-help">{f.hint}</div>}
     </div>
   );

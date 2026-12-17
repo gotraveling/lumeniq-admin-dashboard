@@ -384,3 +384,36 @@
 .c-why li { display: flex; gap: 6px; align-items: flex-start; line-height: 1.4; }
 .c-why svg { flex-shrink: 0; margin-top: 2px; }
 .c-table td.num, .c-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Name-with-code chips and the type-ahead picker (flight rules). */
+.c-ref {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 7px; border-radius: 4px;
+  font-size: 12.5px; font-weight: 500; color: var(--c-fg);
+  background: var(--c-bg-soft); border: 1px solid var(--c-line-soft); white-space: nowrap;
+}
+.c-ref-group { background: var(--c-accent-soft); border-color: color-mix(in srgb, var(--c-accent) 30%, transparent); }
+.c-ref-code { font-family: var(--c-mono); font-size: 11px; font-weight: 600; color: var(--c-fg-soft); margin-left: 5px; }
+.c-ref-code::before { content: '('; }
+.c-ref-code::after { content: ')'; }
+.c-ref .c-ref-code { margin-left: 0; }
+.c-picker {
+  position: relative; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 36px;
+  padding: 4px 6px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-bg); cursor: text;
+}
+.c-picker:focus-within { border-color: var(--c-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent) 18%, transparent); }
+.c-picker input { flex: 1; min-width: 120px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; padding: 4px 2px; color: var(--c-fg); }
+.c-picker-chip { display: inline-flex; align-items: center; gap: 2px; }
+.c-picker-chip button {
+  display: inline-flex; padding: 2px; border: 0; border-radius: 3px; background: transparent; color: var(--c-fg-soft); cursor: pointer;
+}
+.c-picker-chip button:hover { color: var(--c-danger, #b42318); background: var(--c-bg-soft); }
+.c-picker-list {
+  position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none;
+  background: var(--c-bg); border: 1px solid var(--c-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  max-height: 280px; overflow-y: auto;
+}
+.c-picker-list li {
+  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  padding: 7px 9px; border-radius: 5px; font-size: 13.5px; cursor: pointer;
+}
+.c-picker-list li[aria-selected="true"] { background: var(--c-accent-soft); }
