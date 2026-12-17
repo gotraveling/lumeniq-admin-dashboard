@@ -59,6 +59,7 @@ export default function FlightSearchPage() {
     { label: 'Buenos Aires: LATAM +$495', q: { origin: 'SYD', destination: 'BUE', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
     { label: 'Rome: long connections removed', q: { origin: 'MEL', destination: 'FCO', cabin: 'business', departDate: '2027-05-12', returnDate: '2027-05-26' } },
     { label: 'Europe drill-down: standard vs hubs', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01' } },
+    { label: 'Athens: query options (QR/EK/SQ, 1 stop)', q: { origin: 'SYD', destination: 'ATH', cabin: 'business', departDate: '2027-05-20', returnDate: '2027-06-08' } },
     { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: day(1), returnDate: day(8) } },
   ];
   const routes = [...new Set(coverage.map((r) => `${r.origin}–${r.destination}`))].sort();
@@ -410,7 +411,10 @@ function SearchesCard({ res }: { res: any }) {
         <tbody>
           {res.searches.map((s: any, i: number) => (
             <tr key={i}>
-              <td style={{ fontWeight: 500 }}>{s.reason}</td>
+              <td>
+                <div style={{ fontWeight: 500 }}>{s.reason}</div>
+                {s.options && <div className="c-field-help">{s.options}</div>}
+              </td>
               <td><span className={`c-pill ${s.kind === 'standard' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
               {['Amadeus (GDS)', 'NDC'].map((src) => {
                 const x = (s.sources || []).find((y: any) => y.source === src);

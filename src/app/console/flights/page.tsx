@@ -23,6 +23,17 @@ const CONDITION_FIELDS: Field[] = [
 ];
 
 const ACTION_FIELDS: Record<string, Field[]> = {
+  query: [
+    { key: 'onlyCarriers', label: 'Only these airlines', kind: 'codes', hint: 'e.g. EK, QR' },
+    { key: 'preferCarriers', label: 'Prefer these airlines', kind: 'codes', hint: 'Asked for first, so they fill the results' },
+    { key: 'excludeCarriers', label: 'Exclude airlines', kind: 'codes' },
+    { key: 'via', label: 'Connect via', kind: 'codes', hint: 'Any of these, e.g. DXB, DOH' },
+    { key: 'avoidVia', label: 'Never connect via', kind: 'codes' },
+    { key: 'maxStops', label: 'Max stops per direction', kind: 'number', hint: '0 = non-stop' },
+    { key: 'fareTypes', label: 'Fare types', kind: 'multi', options: ['published', 'private', 'negotiated'] },
+    { key: 'corporateCode', label: 'Corporate code', kind: 'text' },
+    { key: 'maxRecommendations', label: 'Results to ask for', kind: 'number', hint: 'Up to 250' },
+  ],
   expand: [
     { key: 'altOrigins', label: 'Also search from', kind: 'codes' },
     { key: 'altDestinations', label: 'Also search to', kind: 'codes', hint: 'e.g. LON, PAR' },
