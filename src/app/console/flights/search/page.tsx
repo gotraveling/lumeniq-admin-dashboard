@@ -179,7 +179,7 @@ export default function FlightSearchPage() {
                           </div>
                         </td>
                         {view === 'staff' && <>
-                          <td><span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS (EDIFACT)' : o.channel}</span></td>
+                          <td><span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span></td>
                           <td>
                             <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
                               <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>
@@ -222,7 +222,7 @@ export default function FlightSearchPage() {
                 <tbody>{res.removed.map((r: any, i: number) => (
                   <tr key={i}>
                     <td><span className="c-code">{r.carrier}</span></td>
-                    <td><span className={`c-pill ${r.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{r.channel === 'EDIFACT' ? 'GDS (EDIFACT)' : r.channel}</span></td>
+                    <td><span className={`c-pill ${r.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{r.channel === 'EDIFACT' ? 'GDS' : r.channel}</span></td>
                     <td style={{ fontWeight: 500 }}>{r.rule}</td>
                     <td className="c-field-help" style={{ fontSize: 12.5 }}>{r.why}</td>
                   </tr>
