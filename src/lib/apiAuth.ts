@@ -5,6 +5,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { isCertifierEmail, certifierMayCall } from './certifierPolicy';
 import { isRoomMapperEmail } from './roomMapperPolicy';
 import { isStaff } from './staffPolicy';
+import { isAirfareRole, airfareMayCall } from './airfarePolicy';
 
 /**
  * Server-side proof of who is calling.
@@ -110,6 +111,15 @@ export async function requireConsoleUser(
   if (user.certifier) {
     if (!certifierMayCall(request.nextUrl.pathname)) return { response: certifierForbidden() };
     return { user };
+  }
+  // An airfare-only login reaches the flight routes and nothing else.
+  if (isAirfareRole(user.role) && !airfareMayCall(request.nextUrl.pathname)) {
+    return {
+      response: NextResponse.json(
+        { error: 'forbidden', message: 'This login can use the Flight rules screen only.' },
+        { status: 403 }
+      ),
+    };
   }
   // A valid token is not enough: it must belong to staff (staffPolicy).
   if (!user.staff) {

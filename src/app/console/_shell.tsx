@@ -26,6 +26,7 @@ import {
   Tag,
   LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck} from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
+import { airfareMayOpen } from '@/lib/airfarePolicy';
 import { BellDot } from 'lucide-react';
 import { TaskCountBadge } from './_needsAttention';
 
@@ -119,7 +120,10 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, loading] = useAuthState(auth);
-  const { isAdmin, isCertifier, isRoomMapper, loading: roleLoading } = useConsoleRole();
+  const { isAdmin, isCertifier, isRoomMapper, isAirfare, loading: roleLoading } = useConsoleRole();
+  // Logins that see one area only, and where that area is.
+  const scopedOpen = isCertifier ? certifierMayOpen : isAirfare ? airfareMayOpen : null;
+  const scopedHome = isCertifier ? '/console/hotelbeds' : '/console/flights';
 
   // Prove who is calling, on every console request to our own API.
   //
@@ -147,15 +151,15 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading || !user || roleLoading) return;
     // A Hotelbeds certifier may open the Hotelbeds screens and nothing else.
-    if (isCertifier) {
-      if (!certifierMayOpen(pathname)) router.replace('/console/hotelbeds');
+    if (scopedOpen) {
+      if (!scopedOpen(pathname)) router.replace(scopedHome);
       return;
     }
     const mapperPage = isRoomMapper && pathname.startsWith('/console/room-mappings');
     if (!isAdmin && !mapperPage && !consultantMayAccess(pathname)) {
       router.replace('/console/search');
     }
-  }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, pathname, router]);
+  }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, isAirfare, pathname, router]);
 
   // The nav is its own scroll area (see .c-nav in _console.css). Bring the
   // current page's link into view inside it, without moving the page itself.
@@ -178,7 +182,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   // Also wait for the role: until we know whether this is a certifier, the
   // full nav must not render. A certifier off their page renders nothing
   // while the redirect above runs.
-  if (loading || !user || roleLoading || (isCertifier && !certifierMayOpen(pathname))) {
+  if (loading || !user || roleLoading || (scopedOpen && !scopedOpen(pathname))) {
     return (
       <div className="console-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="c-loading">Checking sign-in…</div>
@@ -195,7 +199,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
           First<span className="accent">Class</span> · Console
         </div>
         <nav className="c-nav" ref={navRef}>
-          {!isCertifier && (
+          {!scopedOpen && (
             <Link
               href="/console"
               className={`c-nav-link ${pathname === '/console' ? 'active' : ''}`}
@@ -203,7 +207,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               <Calendar size={15} /> Overview
             </Link>
           )}
-          {!isCertifier && (isAdmin || isRoomMapper) && (
+          {!scopedOpen && (isAdmin || isRoomMapper) && (
             <Link href="/console#needs-attention" className="c-nav-link">
               <BellDot size={15} /> Needs attention <TaskCountBadge />
             </Link>
@@ -212,7 +216,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             // Hide admin-only items (and any section left empty) from
             // consultants. A certifier sees the Hotelbeds item only.
             const items = section.items.filter((it) =>
-              isCertifier ? certifierMayOpen(it.href)
+              scopedOpen ? scopedOpen(it.href)
                 : (isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/room-mappings')));
             if (items.length === 0) return null;
             return (

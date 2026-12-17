@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { certifierMayCall, isCertifierEmail } from '@/lib/certifierPolicy';
+import { airfareMayCall, isAirfareRole } from '@/lib/airfarePolicy';
 
 /**
  * Keep a Hotelbeds certifier's login to the Hotelbeds API routes.
@@ -15,8 +16,16 @@ import { certifierMayCall, isCertifierEmail } from '@/lib/certifierPolicy';
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const claims = claimsFromBearer(request.headers.get('authorization'));
+  // An airfare-only login (Alex) reaches the flight routes and nothing else.
+  if (claims && isAirfareRole(claims.role) && !airfareMayCall(pathname)) {
+    return NextResponse.json(
+      { error: 'forbidden', message: 'This login can use the Flight rules screen only.' },
+      { status: 403 }
+    );
+  }
   if (certifierMayCall(pathname)) return NextResponse.next();
-  const email = emailFromBearer(request.headers.get('authorization'));
+  const email = typeof claims?.email === 'string' ? claims.email : null;
   if (email && isCertifierEmail(email)) {
     return NextResponse.json(
       { error: 'forbidden', message: 'This login can use the Hotelbeds screens only.' },
@@ -26,14 +35,14 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-function emailFromBearer(header: string | null): string | null {
+function claimsFromBearer(header: string | null): Record<string, unknown> | null {
   if (!header || !header.toLowerCase().startsWith('bearer ')) return null;
   const parts = header.slice(7).trim().split('.');
   if (parts.length !== 3) return null;
   try {
     const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
-    return typeof payload.email === 'string' ? payload.email : null;
+    return payload && typeof payload === 'object' ? payload : null;
   } catch {
     return null;
   }

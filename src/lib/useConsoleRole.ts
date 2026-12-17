@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { isAirfareRole } from '@/lib/airfarePolicy';
 
 // Roles that get full admin access (manage hotels, rates, pricing, collections,
 // settings). Everything else — 'user', 'consultant', or no role at all — is a
@@ -18,6 +19,8 @@ export type ConsoleRole = {
   isCertifier: boolean;
   /** May open Room Mappings without being an admin. */
   isRoomMapper: boolean;
+  /** Airfare-only login (role 'airfare'): sees /console/flights only. */
+  isAirfare: boolean;
   loading: boolean;
 };
 
@@ -54,5 +57,5 @@ export function useConsoleRole(): ConsoleRole {
     return () => unsub();
   }, []);
 
-  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, isRoomMapper, loading };
+  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, isRoomMapper, isAirfare: isAirfareRole(role), loading };
 }
