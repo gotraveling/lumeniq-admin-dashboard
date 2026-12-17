@@ -18,7 +18,7 @@ import {
   BarChart3,
   Hotel,
   EyeOff,
-  DollarSign, Plane,
+  DollarSign, Plane, PlaneTakeoff,
   Globe,
   FolderOpen,
   SlidersHorizontal,
@@ -92,7 +92,13 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
     section: 'Pricing',
     items: [
       { href: '/console/rules',            label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
-      // Not admin-only: Alex (airfares) is staff, not a console admin.
+    ],
+  },
+  {
+    // Not admin-only: Alex (airfares) is staff, not a console admin.
+    section: 'Flights',
+    items: [
+      { href: '/console/flights/search',   label: 'Flight search',     icon: PlaneTakeoff },
       { href: '/console/flights',          label: 'Flight rules',      icon: Plane },
     ],
   },
@@ -191,6 +197,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   }
 
   const crumbs = buildCrumbs(pathname);
+  // Most specific nav match wins, so /console/flights/search lights Flight
+  // search and not Flight rules too.
+  const activeHref = NAV.flatMap((sec) => sec.items.map((it) => it.href))
+    .filter((h) => pathname === h || pathname.startsWith(h + '/'))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <div className="console-shell">
@@ -224,7 +235,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               <div className="c-nav-section">{section.section}</div>
               {items.map((it) => {
                 const Icon = it.icon;
-                const active = pathname === it.href || pathname.startsWith(it.href + '/');
+                const active = it.href === activeHref;
                 return (
                   <Link
                     key={it.href}
