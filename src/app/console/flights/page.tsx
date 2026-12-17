@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { type Rule, STAGES, stageOf, CABIN_LABEL, api, Drawer } from './_shared';
 import { CodePicker, RefLabel, type RefKind } from './_codes';
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
+import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
@@ -43,6 +43,8 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'carrierQueries', label: 'One search per airline', kind: 'codes', ref: 'airline-single', hint: 'e.g. Emirates, Qatar Airways' },
     { key: 'splitDirections', label: 'Also search each direction one-way and pair them', kind: 'bool' },
     { key: 'maxPairs', label: 'Paired fares to keep', kind: 'number' },
+    { key: 'seniorCarriers', label: 'Senior fares on these airlines', kind: 'codes', ref: 'airline', hint: 'Priced on GDS when a traveller is old enough' },
+    { key: 'seniorMinAge', label: 'Senior from age', kind: 'number', hint: 'Default 55' },
   ],
   source: [
     { key: 'allowChannels', label: 'Allowed channels', kind: 'multi', options: ['NDC', 'EDIFACT'] },
@@ -129,7 +131,7 @@ export default function FlightRulesPage() {
   const [durable, setDurable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
-  const [editing, setEditing] = useState<Rule | { type: string } | null>(null);
+  const [editing, setEditing] = useState<Rule | { type: string; copyOf?: Rule } | null>(null);
   const [pending, setPending] = useState<number | null>(null);
 
   const load = async () => {
@@ -259,6 +261,7 @@ export default function FlightRulesPage() {
                       <td>
                         <div style={{ display: 'flex', gap: 4 }}>
                           <button className="c-icon-btn" aria-label={`Edit ${r.name}`} title="Edit" onClick={() => setEditing(r)}><Pencil size={13} /></button>
+                          <button className="c-icon-btn" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => setEditing({ type: r.type, copyOf: r })}><Copy size={13} /></button>
                           <button className="c-icon-btn c-btn-danger" aria-label={`Delete ${r.name}`} title="Delete" disabled={pending !== null} onClick={() => remove(r)}><Trash2 size={13} /></button>
                         </div>
                       </td>
@@ -335,12 +338,15 @@ function FieldInput({ f, value, onChange }: { f: Field; value: any; onChange: (v
   );
 }
 
-function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: string }; onClose: () => void; onSaved: () => void }) {
+function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: string; copyOf?: Rule }; onClose: () => void; onSaved: () => void }) {
   const existing = 'id' in initial ? initial : null;
-  const [name, setName] = useState(existing?.name || '');
-  const [note, setNote] = useState(existing?.note || '');
-  const [conditions, setConditions] = useState<Record<string, any>>(existing?.conditions || {});
-  const [action, setAction] = useState<Record<string, any>>(existing?.action || {});
+  // Duplicate: same fields as the original, saved as a new rule.
+  const copyOf = !existing && 'copyOf' in initial ? initial.copyOf || null : null;
+  const from = existing || copyOf;
+  const [name, setName] = useState(copyOf ? `${copyOf.name} (copy)` : existing?.name || '');
+  const [note, setNote] = useState(from?.note || '');
+  const [conditions, setConditions] = useState<Record<string, any>>(structuredClone(from?.conditions || {}));
+  const [action, setAction] = useState<Record<string, any>>(structuredClone(from?.action || {}));
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const type = initial.type;
@@ -350,7 +356,9 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   const save = async () => {
     setSaving(true);
     try {
-      const body = JSON.stringify({ type, name, note, conditions, action, ...(existing ? {} : { order: 1000 }) });
+      // A copy sits right under its original and starts switched off, so it
+      // never doubles up the original's searches or markups until it is edited.
+      const body = JSON.stringify({ type, name, note, conditions, action, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
       if (existing) await api(`/${existing.id}`, { method: 'PUT', body });
       else await api('', { method: 'POST', body });
       onSaved();
@@ -360,8 +368,8 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   return (
     <Drawer
       icon={<Icon size={16} />}
-      title={<>{existing ? 'Edit rule' : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
-      subtitle={existing ? 'Changes apply when you click Save.' : stage?.blurb}
+      title={<>{existing ? 'Edit rule' : copyOf ? 'Duplicate rule' : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
+      subtitle={existing ? 'Changes apply when you click Save.' : copyOf ? 'Change what differs, then save. The copy starts switched off; turn it on in the list.' : stage?.blurb}
       onClose={onClose}
       actions={<>
         <button className="c-btn" onClick={onClose}>Cancel</button>

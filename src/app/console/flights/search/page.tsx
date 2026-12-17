@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Play, Plane, ListChecks, Filter, Network, Clock, GitCompareArrows, BadgePercent, ListOrdered, Eye,
-  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown,
+  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 
@@ -46,20 +46,23 @@ export default function FlightSearchPage() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => { api('/coverage').then((j) => setCoverage(j.data.routes || [])).catch(() => {}); }, []);
-  const run = async (query = q) => {
-    try { setBusy(true); setErr(null); const j = await api('/search', { method: 'POST', body: JSON.stringify(query) }); setRes(j.data); }
+  const [ages, setAges] = useState('');
+  const run = async (query = q, agesText = ages) => {
+    const adultAges = agesText.split(/[\s,]+/).map(Number).filter((n) => n >= 12 && n <= 120);
+    try { setBusy(true); setErr(null); const j = await api('/search', { method: 'POST', body: JSON.stringify({ ...query, adultAges }) }); setRes(j.data); }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const set = (k: string, v: any) => setQ({ ...q, [k]: v });
   const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   // One click per thing worth trying: each one shows a rule at work.
-  const EXAMPLES: { label: string; q: Partial<typeof q> }[] = [
+  const EXAMPLES: { label: string; q: Partial<typeof q>; ages?: string }[] = [
     { label: 'Japan: JL / QF / NH first', q: { origin: 'SYD', destination: 'HND', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
     { label: 'London first: NDC vs GDS', q: { origin: 'SYD', destination: 'LHR', cabin: 'first', departDate: '2027-07-07', returnDate: '2027-07-21' } },
     { label: 'Buenos Aires: LATAM +$495', q: { origin: 'SYD', destination: 'BUE', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
     { label: 'Rome: long connections removed', q: { origin: 'MEL', destination: 'FCO', cabin: 'business', departDate: '2027-05-12', returnDate: '2027-05-26' } },
     { label: 'Europe drill-down: standard vs hubs', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01' } },
     { label: 'Athens: query options (QR/EK/SQ, 1 stop)', q: { origin: 'SYD', destination: 'ATH', cabin: 'business', departDate: '2027-05-20', returnDate: '2027-06-08' } },
+    { label: 'Paris, two seniors: Qatar senior fare', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01', adults: 2 }, ages: '62, 58' },
     { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: day(1), returnDate: day(8) } },
   ];
   const routes = [...new Set(coverage.map((r) => `${r.origin}–${r.destination}`))].sort();
@@ -83,7 +86,7 @@ export default function FlightSearchPage() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
         <span className="c-chip-label">Try an example:</span>
         {EXAMPLES.map((e) => (
-          <button key={e.label} className="c-btn" disabled={busy} onClick={() => { const next = { ...q, tripType: 'RT', adults: 1, ...e.q }; setQ(next); run(next); }}>{e.label}</button>
+          <button key={e.label} className="c-btn" disabled={busy} onClick={() => { const next = { ...q, tripType: 'RT', adults: 1, ...e.q }; const a = e.ages || ''; setQ(next); setAges(a); run(next, a); }}>{e.label}</button>
         ))}
       </div>
 
@@ -101,6 +104,7 @@ export default function FlightSearchPage() {
             <div><label className="c-label" htmlFor="t-trip">Trip</label>
               <select id="t-trip" className="c-select" value={q.tripType} onChange={(e) => set('tripType', e.target.value)}><option value="RT">Return</option><option value="OW">One way</option></select></div>
             <div><label className="c-label" htmlFor="t-ad">Adults</label><input id="t-ad" className="c-input" type="number" min={1} max={9} value={q.adults} onChange={(e) => set('adults', Number(e.target.value))} /></div>
+            <div><label className="c-label" htmlFor="t-ages">Adult ages</label><input id="t-ages" className="c-input" placeholder="Optional, e.g. 62, 58" value={ages} onChange={(e) => setAges(e.target.value)} /></div>
             <div><label className="c-label" htmlFor="t-as">Search as</label>
               <select id="t-as" className="c-select" value={q.audience} onChange={(e) => set('audience', e.target.value)}><option value="b2c">Website</option><option value="cug">Consultant</option></select></div>
             <button type="submit" className="c-btn c-btn-primary" disabled={busy} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', justifyContent: 'center' }}>
@@ -207,6 +211,7 @@ export default function FlightSearchPage() {
                                 <li><Search size={13} aria-hidden /><span>Found by {o.foundBy.join(', ')}{o.drillDownOnly && <> <span className="c-pill c-pill-accent">Drill-down only</span></>}</span></li>
                               )}
                               {o.pairNote && <li><Shuffle size={13} aria-hidden /><span>{o.pairNote}</span></li>}
+                              {o.seniorNote && <li><UserRound size={13} aria-hidden /><span>{o.seniorNote}</span></li>}
                               {(o.appliedRules || []).map((r: any, k: number) => {
                                 const I = WHY_ICON[r.type] || CircleCheck;
                                 return <li key={k}><I size={13} aria-hidden /><span>{r.effect}</span></li>;
@@ -284,6 +289,7 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
             {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong></span></li>}
             {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the standard search alone did not return it)' : ''}</span></li>}
             {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
+            {o.seniorNote && <li><UserRound size={14} aria-hidden /><span>Senior pricing: {o.seniorNote}</span></li>}
           </ul>
         </section>
       )}
@@ -386,7 +392,7 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
   );
 }
 
-const KIND_LABEL: Record<string, string> = { standard: 'Standard', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
+const KIND_LABEL: Record<string, string> = { senior: 'Senior fare', standard: 'Standard', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
 
 /** Every search sent, per source, and what the drill-down found beyond the standard one. */
 function SearchesCard({ res }: { res: any }) {
