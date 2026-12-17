@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Play, Plane, ListChecks, Filter, Network, Clock, GitCompareArrows, BadgePercent, ListOrdered, Eye,
-  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound,
+  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound, Luggage, Layers, Coins,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 
@@ -131,9 +131,9 @@ export default function FlightSearchPage() {
             {res.warnings?.length > 0 && <div className="c-error" style={{ margin: '12px 16px 0' }}>{res.warnings.join(' ')}</div>}
             <div style={{ padding: '12px 16px 14px' }}>
               <h3 style={{ fontSize: 13, margin: '0 0 8px', fontWeight: 650 }}>Rules that fired</h3>
-              {res.trace.length === 0 ? <div className="c-field-help">None.</div> : (
+              {res.trace.filter((t: any) => t.stage !== 'merge').length === 0 ? <div className="c-field-help">None.</div> : (
                 <ul className="c-why" style={{ fontSize: 13 }}>
-                  {res.trace.map((t: any, i: number) => {
+                  {res.trace.filter((t: any) => t.stage !== 'merge').map((t: any, i: number) => {
                     const st = stageOf(t.stage); const I = st?.icon || ListChecks;
                     return <li key={i}><I size={14} aria-hidden /><span><strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{st?.label}</strong> · {t.rule}: {t.effect}</span></li>;
                   })}
@@ -212,6 +212,9 @@ export default function FlightSearchPage() {
                               )}
                               {o.pairNote && <li><Shuffle size={13} aria-hidden /><span>{o.pairNote}</span></li>}
                               {o.seniorNote && <li><UserRound size={13} aria-hidden /><span>{o.seniorNote}</span></li>}
+                              {o.conditions && <li><Luggage size={13} aria-hidden /><span>{o.fareFamily?.name ? `${o.fareFamily.name}: ` : ''}{o.conditions.bagsLabel || 'bags unknown'}, {o.conditions.refundable ? 'refundable' : 'non-refundable'}</span></li>}
+                              {o.offeredBy?.length > 1 && <li><Network size={13} aria-hidden /><span>Also offered by {o.offeredBy.filter((v: any) => !(v.source === o.sourceLabel && v.carrier === o.validatingCarrier?.code)).map((v: any) => `${v.source}${v.carrier !== o.validatingCarrier?.code ? ` as ${v.carrier}` : ''}`).join(', ')}</span></li>}
+                              {o.fareOptions?.length > 0 && <li><Layers size={13} aria-hidden /><span>{o.fareOptions.length} more fare option{o.fareOptions.length > 1 ? 's' : ''} on these flights</span></li>}
                               {(o.appliedRules || []).map((r: any, k: number) => {
                                 const I = WHY_ICON[r.type] || CircleCheck;
                                 return <li key={k}><I size={13} aria-hidden /><span>{r.effect}</span></li>;
@@ -290,7 +293,40 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
             {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the standard search alone did not return it)' : ''}</span></li>}
             {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
             {o.seniorNote && <li><UserRound size={14} aria-hidden /><span>Senior pricing: {o.seniorNote}</span></li>}
+            {o.codeshare && <li><Plane size={14} aria-hidden /><span>Codeshare: {o.slices.flatMap((sl: any) => sl.segments).filter((g: any) => g.operatingAirline).slice(0, 2).map((g: any) => `${g.marketingAirline.code}${g.flightNumber} is ${g.operatingAirline.code}${g.operatingFlightNumber || ''}`).join(', ')}</span></li>}
+            {o.originalPrice && <li><Coins size={14} aria-hidden /><span>Priced in {o.originalPrice.currency} {o.originalPrice.amount.toLocaleString('en-AU')}, converted at {o.originalPrice.rate}</span></li>}
+            {o.offeredBy?.length > 1 && o.offeredBy.map((v: any, k: number) => (
+              <li key={k}><Network size={14} aria-hidden /><span>{v.source}{v.carrier ? ` as ${v.carrier}` : ''}: {money(v.price)}{v.cost && v.cost !== v.price ? ` (cost to us ${money(v.cost)})` : ''}</span></li>
+            ))}
           </ul>
+        </section>
+      )}
+
+      {o.conditions && (
+        <section style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Fare conditions{o.fareFamily?.name ? ` · ${o.fareFamily.name}` : ''}</h3>
+          <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
+            <li><Luggage size={14} aria-hidden /><span>{o.conditions.bagsLabel || 'Bags not stated'}</span></li>
+            <li><CircleCheck size={14} aria-hidden /><span>{o.conditions.refundable ? 'Refundable' : 'Non-refundable'} · {o.conditions.changeable ? (o.conditions.changeFee ? `changes ${money(o.conditions.changeFee.amount)}` : 'free changes') : 'no changes'}</span></li>
+            {o.conditions.includes?.length > 0 && <li><Info size={14} aria-hidden /><span>Includes {o.conditions.includes.join(' and ')}</span></li>}
+            {staff && o.ticketingDeadline && <li><Clock size={14} aria-hidden /><span>Ticket by {dmy(o.ticketingDeadline)} (GDS fare, not held)</span></li>}
+            {staff && !o.ticketingDeadline && o.expiresAt && o.channel === 'NDC' && <li><Clock size={14} aria-hidden /><span>NDC offer, held until it expires</span></li>}
+          </ul>
+          {o.fareOptions?.length > 0 && (
+            <table className="c-table" style={{ marginTop: 10, border: '1px solid var(--c-line-soft)', borderRadius: 8 }}>
+              <thead><tr><th>Other fares on these flights</th><th>Bags</th><th>Refund</th><th className="num">Price</th></tr></thead>
+              <tbody>
+                {o.fareOptions.map((f: any) => (
+                  <tr key={f.id}>
+                    <td>{f.brand || 'Fare'}{staff && f.channel ? <span className="c-field-help"> · {f.channel === 'EDIFACT' ? 'GDS' : f.channel}</span> : null}</td>
+                    <td>{f.conditions?.bagsLabel || '–'}</td>
+                    <td>{f.conditions ? (f.conditions.refundable ? 'Yes' : 'No') : '–'}</td>
+                    <td className="num">{money(f.sell)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       )}
 
@@ -302,6 +338,8 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
               <tr><td>Fare</td><td className="num">{money(o.price?.base?.amount)}</td></tr>
               <tr><td>Taxes</td><td className="num">{money(o.price?.taxes?.amount)}</td></tr>
               <tr><td style={{ fontWeight: 600 }}>Net (what we pay)</td><td className="num" style={{ fontWeight: 600 }}>{money(o.pricing.net)}</td></tr>
+              {o.commission && <tr><td>Commission back ({o.commission.pct}% of fare)</td><td className="num">−{money(o.commission.amount)}</td></tr>}
+              {o.commission && <tr><td>Cost to us</td><td className="num">{money(o.agencyCost)}</td></tr>}
               <tr><td>Markup</td><td className="num">+{money(o.pricing.markup)}</td></tr>
               <tr><td style={{ fontWeight: 700 }}>Customer pays{adults > 1 ? ` (${adults} adults)` : ''}</td><td className="num" style={{ fontWeight: 700 }}>{money(o.price?.total?.amount)}</td></tr>
               {adults > 1 && <tr><td>Per adult</td><td className="num">{money(o.price?.perPassenger?.amount)}</td></tr>}
@@ -402,8 +440,16 @@ function SearchesCard({ res }: { res: any }) {
       <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <Search size={15} aria-hidden />
         <h3 id="searches-title" style={{ fontSize: 13.5, fontWeight: 650, margin: 0 }}>Searches sent</h3>
-        <span className="c-field-help">{res.searches.length} × 2 sources, each waits up to {res.timeoutSeconds}s · {(res.ms / 1000).toFixed(1)}s total</span>
+        <span className="c-field-help">{res.searches.length} searches × 3 sources, each waits up to {res.timeoutSeconds}s · {(res.ms / 1000).toFixed(1)}s total</span>
       </div>
+      {res.merging?.lines?.length > 0 && (
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
+          <div className="c-label" style={{ marginBottom: 4 }}>Merging: {res.merging.faresIn} fares in, {res.merging.faresOut} distinct</div>
+          <ul className="c-why" style={{ fontSize: 12.5 }}>
+            {res.merging.lines.map((l: string) => <li key={l}><Layers size={13} aria-hidden /><span>{l}</span></li>)}
+          </ul>
+        </div>
+      )}
       {c && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
           <Stat label="Standard search alone" value={`${c.standard.fares} fares`} sub={`${c.standard.airlines.join(', ') || 'none'}${c.standard.cheapest ? ` · from ${money(c.standard.cheapest)}` : ''}`} />
@@ -413,7 +459,7 @@ function SearchesCard({ res }: { res: any }) {
         </div>
       )}
       <table className="c-table">
-        <thead><tr><th>Search</th><th>Type</th><th>Amadeus (GDS)</th><th>NDC</th><th className="num">Fares</th></tr></thead>
+        <thead><tr><th>Search</th><th>Type</th><th>Amadeus (GDS)</th><th>HitchHiker (NDC)</th><th>TPConnects (NDC)</th><th className="num">Fares</th></tr></thead>
         <tbody>
           {res.searches.map((s: any, i: number) => (
             <tr key={i}>
@@ -422,7 +468,7 @@ function SearchesCard({ res }: { res: any }) {
                 {s.options && <div className="c-field-help">{s.options}</div>}
               </td>
               <td><span className={`c-pill ${s.kind === 'standard' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
-              {['Amadeus (GDS)', 'NDC'].map((src) => {
+              {['Amadeus (GDS)', 'HitchHiker (NDC)', 'TPConnects (NDC)'].map((src) => {
                 const x = (s.sources || []).find((y: any) => y.source === src);
                 if (!x) return <td key={src}>–</td>;
                 return (

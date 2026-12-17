@@ -69,10 +69,13 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'noAirportChange', label: 'No airport changes', kind: 'bool' },
     { key: 'premiumCabinOnly', label: 'Remove mixed-cabin fares', kind: 'bool' },
     { key: 'directMeansNonStop', label: '"Direct" means truly non-stop', kind: 'bool' },
+    { key: 'refundableOnly', label: 'Refundable fares only', kind: 'bool' },
+    { key: 'minCheckedBags', label: 'At least this many checked bags', kind: 'number', hint: 'A weight allowance counts one bag per 23 kg' },
   ],
   ndc: [
     { key: 'prefer', label: 'Prefer', kind: 'select', options: ['NDC', 'EDIFACT', 'cheapest'] },
     { key: 'thresholdPct', label: 'Unless dearer by more than', kind: 'number', unit: '%' },
+    { key: 'compareOn', label: 'Compare on', kind: 'select', options: ['', 'price'], hint: 'Blank: cost to us (price less commission). Price: the headline price.' },
   ],
   markup: [
     { key: 'percent', label: 'Percent of base fare', kind: 'number', unit: '%' },
@@ -86,11 +89,15 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'boost', label: 'Strength', kind: 'number', hint: 'Default 100' },
     { key: 'fullCabinAboveMixed', label: 'Full cabin above mixed cabin', kind: 'bool' },
   ],
-  display: [{ key: 'roundTo', label: 'Round sell price up to', kind: 'number', unit: 'AUD', hint: '1 = whole dollars' }],
+  display: [
+    { key: 'onePerFlight', label: 'One card per flight, other fares as options', kind: 'bool', hint: 'Saver, Classic and Flex on the same flights show as one result' },
+    { key: 'roundTo', label: 'Round sell price up to', kind: 'number', unit: 'AUD', hint: '1 = whole dollars' },
+  ],
 };
 
 const isEmpty = (v: any) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length);
-const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || o;
+const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest: 'Cheaper one', EDIFACT: 'GDS' };
+const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || OTHER_LABEL[o] || o;
 
 /** A rule's conditions or action, as labelled chips. */
 function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Field[]; empty?: string }) {
@@ -144,10 +151,14 @@ function PhaseHead({ n, title, text }: { n: number; title: string; text: string 
 /** What the engine does between sending the searches and applying the rules. Fixed for now. */
 function MergeCard() {
   const items = [
-    ['Same fare found twice', 'When two searches return the same flights on the same channel, one is kept: the cheapest. The fare shows every search that found it.'],
-    ['One-way fares paired', 'When a rule searches each direction one-way, the best outbound and return fares are paired into round trips and set against the return fares.'],
+    ['Prices in AUD', 'Some sources price in the airline\'s currency (Singapore Airlines in SGD, Lufthansa in EUR). Every fare is converted to AUD; the original stays on the fare.'],
+    ['Codeshares counted once', 'SQ212 sold as NZ3212 is the same seat on the same plane. Flights are matched on the airline that operates them, and airline rules see both airlines.'],
+    ['Same fare from two suppliers', 'HitchHiker and TPConnects can return the same NDC fare, and two searches can find the same fare. One is kept: the one that costs us least. The others are listed on the fare.'],
+    ['Saver and Flex kept apart', 'Fares on the same flights with different bags, refunds or change fees are different things to sell, so they are never merged. Weight allowances (50 kg) count one bag per 23 kg.'],
+    ['Cost to us', 'Published GDS fares pay commission; net and NDC fares usually do not. Each fare carries its cost to us (price less commission), and "cheapest" means cheapest to us.'],
+    ['One-way fares paired', 'When a rule searches each direction one-way, the best outbound and return fares are paired and set against the return fares.'],
     ['Slow sources', 'A source that has not answered within its time limit is skipped. The search shows what came back and says what was missed.'],
-    ['Same flights on NDC and GDS', 'Both are kept here. The NDC vs GDS step below decides which one stays.'],
+    ['Same flights on NDC and GDS', 'Both are kept here, with matching fare conditions. The NDC vs GDS step below decides which one stays.'],
   ];
   return (
     <section className="c-card" style={{ marginBottom: 16 }} aria-label="Merging results">
@@ -155,7 +166,7 @@ function MergeCard() {
         <span className="c-stage-icon" aria-hidden><Merge size={16} /></span>
         <div>
           <div style={{ fontSize: 14.5, fontWeight: 650 }}>What the engine does with the results</div>
-          <div className="c-field-help" style={{ marginTop: 2 }}>Every source returns fares in one common format first, so the steps below treat Amadeus and NDC fares the same way.</div>
+          <div className="c-field-help" style={{ marginTop: 2 }}>Fares from every supplier, and several fares from one supplier, are made comparable before any rule below sees them. Live suppliers each need their own converter into this shape; today the simulation supplies it.</div>
         </div>
       </div>
       <dl className="c-merge-list">
@@ -256,7 +267,7 @@ export default function FlightRulesPage() {
           {s.type === 'query' && <PhaseHead n={1} title="Building the search" text="What goes out to Amadeus and NDC: which airlines, hubs and airports, and how long to wait for each." />}
           {s.type === 'window' && (
             <>
-              <PhaseHead n={2} title="Merging results" text="Done by the engine on every search. Nothing to set here yet." />
+              <PhaseHead n={2} title="Merging results" text="Done by the engine on every search, so fares from different suppliers compare fairly. Nothing to set here." />
               <MergeCard />
               <PhaseHead n={3} title="Choosing what to show" text="Works only on the fares that came back: removes some, picks NDC or GDS, adds markup and sets the order." />
             </>

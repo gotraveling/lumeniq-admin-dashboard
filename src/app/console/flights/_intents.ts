@@ -19,10 +19,12 @@ export const INTENTS: Intent[] = [
   { id: 'window', label: 'Block late bookings', type: 'window', fields: ['minHoursBeforeDeparture', 'message'], name: 'No departures within' },
   { id: 'hide', label: 'Never show an airline', type: 'filter', fields: ['excludeCarriers'], name: 'Never show' },
   { id: 'comfort', label: 'Limit stops, connections or journey time', type: 'filter', fields: ['maxStops', 'minConnectionMinutes', 'maxConnectionMinutes', 'maxJourneyMinutes', 'noOvernightLayover', 'noAirportChange', 'premiumCabinOnly'], name: 'Comfort limits' },
-  { id: 'ndc', label: 'Choose NDC or GDS when both have the fare', type: 'ndc', fields: ['prefer', 'thresholdPct'], name: 'NDC or GDS' },
+  { id: 'ndc', label: 'Choose NDC or GDS when both have the fare', type: 'ndc', fields: ['prefer', 'thresholdPct', 'compareOn'], name: 'NDC or GDS' },
+  { id: 'conditions', label: 'Only fares with bags or refunds', type: 'filter', fields: ['minCheckedBags', 'refundableOnly'], name: 'Fare conditions' },
   { id: 'markup', label: 'Add a markup', type: 'markup', fields: ['percent', 'perPerson', 'perBooking', 'onTaxes'], name: 'Markup' },
   { id: 'prefer', label: 'Move airlines up or down the results', type: 'rank', fields: ['preferCarriers', 'demoteCarriers'], name: 'Prefer' },
   { id: 'round', label: 'Round prices', type: 'display', fields: ['roundTo'], name: 'Round prices' },
+  { id: 'options', label: 'Show Saver and Flex as options under one result', type: 'display', fields: ['onePerFlight'], name: 'One card per flight' },
 ];
 
 /** How rules in a step combine, shown on each step. */

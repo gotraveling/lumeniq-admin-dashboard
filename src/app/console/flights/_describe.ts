@@ -67,12 +67,15 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
       if (a.noAirportChange) out.push('with an airport change');
       if (a.premiumCabinOnly) out.push('with a mixed cabin');
       if (a.directMeansNonStop) out.push('called direct that stop en route');
+      if (a.refundableOnly) out.push('that are not refundable');
+      if (has(a.minCheckedBags)) out.push(`with fewer than ${a.minCheckedBags} checked bag${Number(a.minCheckedBags) === 1 ? '' : 's'}`);
       return out.length ? `remove fares ${list(out)}` : '';
     case 'ndc': {
       const t = Number(a.thresholdPct) || 0;
-      if (a.prefer === 'NDC') return `when the same flights are on NDC and GDS, keep NDC${t ? ` unless it is more than ${t}% dearer` : ''}`;
-      if (a.prefer === 'EDIFACT') return `when the same flights are on NDC and GDS, keep GDS${t ? ` unless NDC is more than ${t}% cheaper` : ''}`;
-      return a.prefer ? 'when the same flights are on NDC and GDS, keep the cheaper' : '';
+      const on = a.compareOn === 'price' ? ' (on headline price)' : ' (on cost to us)';
+      if (a.prefer === 'NDC') return `when the same fare is on NDC and GDS, keep NDC${t ? ` unless it is more than ${t}% dearer${on}` : ''}`;
+      if (a.prefer === 'EDIFACT') return `when the same fare is on NDC and GDS, keep GDS${t ? ` unless NDC is more than ${t}% cheaper${on}` : ''}`;
+      return a.prefer ? `when the same fare is on NDC and GDS, keep the cheaper${on}` : '';
     }
     case 'markup':
       if (has(a.percent)) out.push(`${a.percent}% of the ${a.onTaxes ? 'fare and taxes' : 'fare'}`);
@@ -84,7 +87,9 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
       if (has(a.demoteCarriers)) out.push(`move ${air(a.demoteCarriers)} to the bottom`);
       return out.join('; ');
     case 'display':
-      return has(a.roundTo) ? (Number(a.roundTo) === 1 ? 'round prices up to whole dollars' : `round prices up to the next ${money(a.roundTo)}`) : '';
+      if (a.onePerFlight) out.push('show one card per flight, with the other fares on it as options');
+      if (has(a.roundTo)) out.push(Number(a.roundTo) === 1 ? 'round prices up to whole dollars' : `round prices up to the next ${money(a.roundTo)}`);
+      return out.join('; ');
     default:
       return '';
   }
