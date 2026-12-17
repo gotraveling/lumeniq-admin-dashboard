@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react';
 import { api } from './_shared';
 
-export type RefKind = 'airline' | 'airline-single' | 'place' | 'airport';
+export type RefKind = 'airline' | 'airline-single' | 'place' | 'airport' | 'country';
 
 type Ref = {
   airlines: [string, string, string | null][];
@@ -25,12 +25,21 @@ type Index = { byCode: Map<string, Option>; list: Option[] };
 
 let cache: Promise<Ref> | null = null;
 const loadRef = () => (cache ??= api('/reference').then((j) => j.data as Ref).catch((e) => { cache = null; throw e; }));
+const listeners = new Set<(r: Ref) => void>();
+/** Reload names after a group is edited, so every picker shows the new list. */
+export async function refreshRef() {
+  cache = null;
+  const r = await loadRef();
+  listeners.forEach((fn) => fn(r));
+}
 
 function build(ref: Ref, kind: RefKind): Index {
   const list: Option[] = [];
   if (kind.startsWith('airline')) {
     if (kind === 'airline') for (const [c, n, codes] of ref.airlineGroups) list.push({ code: c, name: n, sub: `group · ${codes.length} airlines`, group: true, rank: 0 });
     for (const [c, n, al] of ref.airlines) list.push({ code: c, name: n, sub: al ? `airline · ${al}` : 'airline', rank: 1 });
+  } else if (kind === 'country') {
+    for (const [c, n] of ref.countries) list.push({ code: c, name: n, sub: 'country', rank: 1 });
   } else {
     const country = new Map(ref.countries);
     if (kind === 'place') {
@@ -47,7 +56,11 @@ function build(ref: Ref, kind: RefKind): Index {
 
 export function useRefIndex(kind: RefKind) {
   const [ref, setRef] = useState<Ref | null>(null);
-  useEffect(() => { loadRef().then(setRef).catch(() => {}); }, []);
+  useEffect(() => {
+    loadRef().then(setRef).catch(() => {});
+    listeners.add(setRef);
+    return () => { listeners.delete(setRef); };
+  }, []);
   return useMemo(() => (ref ? build(ref, kind) : null), [ref, kind]);
 }
 

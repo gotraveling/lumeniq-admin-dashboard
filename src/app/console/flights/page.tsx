@@ -7,7 +7,8 @@ import { CodePicker, RefLabel, useNamer, type RefKind } from './_codes';
 import { INTENTS, STAGE_MODE, type Intent } from './_intents';
 import { describeRule } from './_describe';
 import { TryIt } from './_tryit';
-import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
+import { GroupsDrawer } from './_groups';
+import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
@@ -143,6 +144,7 @@ export default function FlightRulesPage() {
     else setChoosing(type || 'all');
   };
   const [pending, setPending] = useState<number | null>(null);
+  const [showGroups, setShowGroups] = useState(false);
 
   const load = async () => {
     try {
@@ -191,6 +193,7 @@ export default function FlightRulesPage() {
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button className="c-btn c-btn-primary" onClick={() => startAdd()} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Plus size={14} /> Add rule</button>
+        <button className="c-btn" onClick={() => setShowGroups(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Layers size={14} /> Regions and groups</button>
         <div className="c-seg" role="tablist" aria-label="Flight rules views">
           <button role="tab" aria-pressed={tab === 'rules'} aria-selected={tab === 'rules'} onClick={() => setTab('rules')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             <ListChecks size={14} /> Rules {!busy && <span>{onCount} on</span>}
@@ -264,7 +267,10 @@ export default function FlightRulesPage() {
                         </div>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600, color: r.active ? 'var(--c-fg)' : 'var(--c-fg-soft)' }}>{r.name}</div>
+                        <div style={{ fontWeight: 600, color: r.active ? 'var(--c-fg)' : 'var(--c-fg-soft)' }}>
+                          {r.name}
+                          {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, verticalAlign: 'middle' }}>Example</span>}
+                        </div>
                         {r.note && <div className="c-field-help" style={{ marginTop: 2 }}>{r.note}</div>}
                       </td>
                       <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.conditions} fields={CONDITION_FIELDS} empty="All fares" /></td>
@@ -296,6 +302,7 @@ export default function FlightRulesPage() {
       {tab === 'audit' && <AuditLog />}
 
       {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
+      {showGroups && <GroupsDrawer rules={rules} onClose={() => setShowGroups(false)} />}
       {editing && <RuleEditor initial={editing} rules={rules} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
@@ -411,7 +418,7 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
     try {
       // A copy sits right under its original and starts switched off, so it
       // never doubles up the original's searches or markups until it is edited.
-      const body = JSON.stringify({ type, name: finalName, note, conditions, action, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
+      const body = JSON.stringify({ type, name: finalName, note, conditions, action, example: false, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
       if (existing) await api(`/${existing.id}`, { method: 'PUT', body });
       else await api('', { method: 'POST', body });
       onSaved();

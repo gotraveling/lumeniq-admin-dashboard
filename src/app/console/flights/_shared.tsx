@@ -9,6 +9,8 @@ export const API = '/api/flights/rules';
 export type Rule = {
   id: number; type: string; name: string; active: boolean; order: number;
   conditions: Record<string, any>; action: Record<string, any>; note?: string | null;
+  /** Written by us as a starting point; cleared the first time someone saves it. */
+  example?: boolean;
   updatedBy?: string | null; updatedAt?: string | null;
 };
 
