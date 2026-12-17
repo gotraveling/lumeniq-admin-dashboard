@@ -27,8 +27,15 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'altOrigins', label: 'Also search from', kind: 'codes' },
     { key: 'altDestinations', label: 'Also search to', kind: 'codes', hint: 'e.g. LON, PAR' },
     { key: 'altCabins', label: 'Also search cabins', kind: 'multi', options: ['premium_economy', 'business', 'first'] },
+    { key: 'viaPoints', label: 'One search per connection point', kind: 'codes', hint: 'e.g. DXB, DOH, SIN, HKG' },
+    { key: 'carrierQueries', label: 'One search per airline', kind: 'codes', hint: 'e.g. EK, QR, SQ' },
+    { key: 'splitDirections', label: 'Also search each direction one-way and pair them', kind: 'bool' },
+    { key: 'maxPairs', label: 'Paired fares to keep', kind: 'number' },
   ],
-  source: [{ key: 'allowChannels', label: 'Allowed channels', kind: 'multi', options: ['NDC', 'EDIFACT'] }],
+  source: [
+    { key: 'allowChannels', label: 'Allowed channels', kind: 'multi', options: ['NDC', 'EDIFACT'] },
+    { key: 'timeoutSeconds', label: 'Wait for each source up to', kind: 'number', unit: 's' },
+  ],
   window: [
     { key: 'minHoursBeforeDeparture', label: 'Minimum before departure', kind: 'number', unit: 'h' },
     { key: 'message', label: 'Message to customer', kind: 'text' },

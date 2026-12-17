@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Play, Plane, ListChecks, Filter, Network, Clock, GitCompareArrows, BadgePercent, ListOrdered, Eye,
-  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical,
+  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 
@@ -58,6 +58,7 @@ export default function FlightSearchPage() {
     { label: 'London first: NDC vs GDS', q: { origin: 'SYD', destination: 'LHR', cabin: 'first', departDate: '2027-07-07', returnDate: '2027-07-21' } },
     { label: 'Buenos Aires: LATAM +$495', q: { origin: 'SYD', destination: 'BUE', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
     { label: 'Rome: long connections removed', q: { origin: 'MEL', destination: 'FCO', cabin: 'business', departDate: '2027-05-12', returnDate: '2027-05-26' } },
+    { label: 'Europe drill-down: standard vs hubs', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01' } },
     { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: day(1), returnDate: day(8) } },
   ];
   const routes = [...new Set(coverage.map((r) => `${r.origin}–${r.destination}`))].sort();
@@ -136,6 +137,8 @@ export default function FlightSearchPage() {
             </div>
           </div>
 
+          {view === 'staff' && <SearchesCard res={res} />}
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
             <div className="c-seg" role="tablist" aria-label="Result view">
               <button role="tab" aria-pressed={view === 'staff'} aria-selected={view === 'staff'} onClick={() => setView('staff')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Briefcase size={14} /> Staff view</button>
@@ -185,7 +188,7 @@ export default function FlightSearchPage() {
                           <td><span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span></td>
                           <td>
                             <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-                              <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>
+                              <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : o.fareType === 'two one-ways' ? 'c-pill-warn' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>
                               {fb && <span className="c-code" title="Fare basis">{fb}</span>}
                             </div>
                           </td>
@@ -199,6 +202,10 @@ export default function FlightSearchPage() {
                         {view === 'staff' && (
                           <td>
                             <ul className="c-why">
+                              {o.foundBy?.length > 0 && (
+                                <li><Search size={13} aria-hidden /><span>Found by {o.foundBy.join(', ')}{o.drillDownOnly && <> <span className="c-pill c-pill-accent">Drill-down only</span></>}</span></li>
+                              )}
+                              {o.pairNote && <li><Shuffle size={13} aria-hidden /><span>{o.pairNote}</span></li>}
                               {(o.appliedRules || []).map((r: any, k: number) => {
                                 const I = WHY_ICON[r.type] || CircleCheck;
                                 return <li key={k}><I size={13} aria-hidden /><span>{r.effect}</span></li>;
@@ -268,6 +275,17 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
         {staff && <span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span>}
         {staff && o.fareType && <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>}
       </div>
+
+      {staff && (o.foundBy?.length > 0 || o.sourceLabel) && (
+        <section style={{ marginBottom: 22 }}>
+          <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Where it came from</h3>
+          <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
+            {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong></span></li>}
+            {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the standard search alone did not return it)' : ''}</span></li>}
+            {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
+          </ul>
+        </section>
+      )}
 
       {staff && o.pricing && (
         <section style={{ marginBottom: 22 }}>
@@ -364,5 +382,62 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
         </div>
       )}
     </Drawer>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = { standard: 'Standard', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
+
+/** Every search sent, per source, and what the drill-down found beyond the standard one. */
+function SearchesCard({ res }: { res: any }) {
+  const c = res.comparison;
+  return (
+    <section className="c-card" style={{ marginBottom: 16 }} aria-labelledby="searches-title">
+      <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+        <Search size={15} aria-hidden />
+        <h3 id="searches-title" style={{ fontSize: 13.5, fontWeight: 650, margin: 0 }}>Searches sent</h3>
+        <span className="c-field-help">{res.searches.length} × 2 sources, each waits up to {res.timeoutSeconds}s · {(res.ms / 1000).toFixed(1)}s total</span>
+      </div>
+      {c && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
+          <Stat label="Standard search alone" value={`${c.standard.fares} fares`} sub={`${c.standard.airlines.join(', ') || 'none'}${c.standard.cheapest ? ` · from ${money(c.standard.cheapest)}` : ''}`} />
+          <Stat label="With drill-down" value={`${c.drillDown.fares} fares`} sub={`${c.drillDown.airlines.join(', ') || 'none'}${c.drillDown.cheapest ? ` · from ${money(c.drillDown.cheapest)}` : ''}`} />
+          <Stat label="Found only by drill-down" value={String(c.onlyFoundByDrillDown)} sub={`${c.cheaperThanStandard} cheaper than the standard best`} accent />
+          <Stat label="Saving on the best fare" value={c.saving ? money(c.saving) : '$0'} sub={c.saving ? 'drill-down beat the standard best' : 'standard already had the cheapest'} icon={<TrendingDown size={13} aria-hidden />} />
+        </div>
+      )}
+      <table className="c-table">
+        <thead><tr><th>Search</th><th>Type</th><th>Amadeus (GDS)</th><th>NDC</th><th className="num">Fares</th></tr></thead>
+        <tbody>
+          {res.searches.map((s: any, i: number) => (
+            <tr key={i}>
+              <td style={{ fontWeight: 500 }}>{s.reason}</td>
+              <td><span className={`c-pill ${s.kind === 'standard' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
+              {['Amadeus (GDS)', 'NDC'].map((src) => {
+                const x = (s.sources || []).find((y: any) => y.source === src);
+                if (!x) return <td key={src}>–</td>;
+                return (
+                  <td key={src} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {x.status === 'ok'
+                      ? <span>{x.offers} <span className="c-field-help">· {(x.ms / 1000).toFixed(1)}s</span></span>
+                      : <span className="c-pill c-pill-danger"><Timer size={11} /> {x.status === 'timeout' ? `Timed out ${(x.ms / 1000).toFixed(1)}s` : 'Failed'}</span>}
+                  </td>
+                );
+              })}
+              <td className="num">{s.offers}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Stat({ label, value, sub, accent, icon }: { label: string; value: string; sub?: string; accent?: boolean; icon?: ReactNode }) {
+  return (
+    <div>
+      <div className="c-chip-label" style={{ display: 'flex', gap: 5, alignItems: 'center' }}>{icon}{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: accent ? 'var(--c-accent, inherit)' : undefined }}>{value}</div>
+      {sub && <div className="c-field-help">{sub}</div>}
+    </div>
   );
 }

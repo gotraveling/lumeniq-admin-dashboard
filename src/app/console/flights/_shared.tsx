@@ -14,8 +14,8 @@ export type Rule = {
 
 export type Stage = { type: string; label: string; blurb: string; icon: any };
 export const STAGES: Stage[] = [
-  { type: 'expand', label: 'Extra searches', icon: Route, blurb: 'Also search other airports, cities or cabins. Each extra search counts toward look-to-book.' },
-  { type: 'source', label: 'Channels', icon: Network, blurb: 'Which channel an airline may be sold through: NDC or classic GDS (EDIFACT).' },
+  { type: 'expand', label: 'Extra searches', icon: Route, blurb: 'Send more searches than the standard one: other airports or cabins, one search per connection point or airline, and each direction one-way then paired. Results are merged and duplicates removed. Each search counts toward look-to-book.' },
+  { type: 'source', label: 'Sources', icon: Network, blurb: 'Every search goes to Amadeus (GDS) and NDC at once. Set which channel an airline may be sold through, and how long to wait for a source before showing what came back.' },
   { type: 'window', label: 'Booking window', icon: Clock, blurb: 'Minimum time before departure.' },
   { type: 'filter', label: 'Filters', icon: Filter, blurb: 'Remove fares: airlines, stops, connection and journey times, overnight layovers.' },
   { type: 'ndc', label: 'NDC vs GDS', icon: GitCompareArrows, blurb: 'Same flights on both channels: which one to keep.' },
