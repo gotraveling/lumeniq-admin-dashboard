@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { type Rule, STAGES, stageOf, CABIN_LABEL, api, Drawer } from './_shared';
-import { CodePicker, RefLabel, type RefKind } from './_codes';
+import { CodePicker, RefLabel, useNamer, type RefKind } from './_codes';
+import { INTENTS, STAGE_MODE, type Intent } from './_intents';
+import { describeRule } from './_describe';
+import { TryIt } from './_tryit';
 import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
@@ -131,7 +134,14 @@ export default function FlightRulesPage() {
   const [durable, setDurable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
-  const [editing, setEditing] = useState<Rule | { type: string; copyOf?: Rule } | null>(null);
+  const [editing, setEditing] = useState<Rule | { type: string; copyOf?: Rule; intent?: Intent } | null>(null);
+  // "What do you want to do?" chooser: 'all', or one step's type.
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const startAdd = (type?: string) => {
+    const options = INTENTS.filter((i) => !type || i.type === type);
+    if (type && options.length === 1) setEditing({ type, intent: options[0] });
+    else setChoosing(type || 'all');
+  };
   const [pending, setPending] = useState<number | null>(null);
 
   const load = async () => {
@@ -179,6 +189,8 @@ export default function FlightRulesPage() {
             The same rules will apply to Amadeus, HitchHiker or NDC once connected.
           </p>
         </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button className="c-btn c-btn-primary" onClick={() => startAdd()} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Plus size={14} /> Add rule</button>
         <div className="c-seg" role="tablist" aria-label="Flight rules views">
           <button role="tab" aria-pressed={tab === 'rules'} aria-selected={tab === 'rules'} onClick={() => setTab('rules')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             <ListChecks size={14} /> Rules {!busy && <span>{onCount} on</span>}
@@ -189,6 +201,7 @@ export default function FlightRulesPage() {
           <button role="tab" aria-pressed={tab === 'audit'} aria-selected={tab === 'audit'} onClick={() => setTab('audit')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             <History size={14} /> Change log
           </button>
+        </div>
         </div>
       </div>
 
@@ -215,9 +228,15 @@ export default function FlightRulesPage() {
                     )}
                   </h2>
                   <div className="c-field-help" style={{ marginTop: 2 }}>{s.blurb}</div>
+                  {STAGE_MODE[s.type] && (
+                    <div style={{ marginTop: 6, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className={`c-pill ${STAGE_MODE[s.type].first ? 'c-pill-accent' : 'c-pill-muted'}`}>{STAGE_MODE[s.type].first ? 'First match wins' : 'All matching rules apply'}</span>
+                      <span className="c-field-help">{STAGE_MODE[s.type].text}</span>
+                    </div>
+                  )}
                 </div>
               </div>
-              <button className="c-btn" onClick={() => setEditing({ type: s.type })} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+              <button className="c-btn" onClick={() => startAdd(s.type)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
                 <Plus size={14} /> Add rule
               </button>
             </div>
@@ -276,7 +295,8 @@ export default function FlightRulesPage() {
 
       {tab === 'audit' && <AuditLog />}
 
-      {editing && <RuleEditor initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
+      {editing && <RuleEditor initial={editing} rules={rules} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
 }
@@ -338,8 +358,37 @@ function FieldInput({ f, value, onChange }: { f: Field; value: any; onChange: (v
   );
 }
 
-function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: string; copyOf?: Rule }; onClose: () => void; onSaved: () => void }) {
+function IntentChooser({ only, onPick, onClose }: { only: string | null; onPick: (i: Intent) => void; onClose: () => void }) {
+  const stages = STAGES.filter((s) => !only || s.type === only);
+  return (
+    <Drawer icon={<Plus size={16} />} title="What should the rule do?" subtitle="Pick one. The rule goes in the right step, with only the fields it needs." onClose={onClose}
+      actions={<button className="c-btn" onClick={onClose}>Cancel</button>}>
+      <div style={{ display: 'grid', gap: 18 }}>
+        {stages.map((s) => {
+          const items = INTENTS.filter((i) => i.type === s.type);
+          if (!items.length) return null;
+          const I = s.icon;
+          return (
+            <div key={s.type}>
+              <div className="c-chip-label" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}><I size={13} aria-hidden /> {s.label}</div>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {items.map((i) => (
+                  <button key={i.id} className="c-intent" onClick={() => onPick(i)}>{i.label}</button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Drawer>
+  );
+}
+
+function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { type: string; copyOf?: Rule; intent?: Intent }; rules: Rule[]; onClose: () => void; onSaved: () => void }) {
   const existing = 'id' in initial ? initial : null;
+  const intent = !existing && 'intent' in initial ? initial.intent || null : null;
+  const [showAll, setShowAll] = useState(!intent);
+  const namer = useNamer();
   // Duplicate: same fields as the original, saved as a new rule.
   const copyOf = !existing && 'copyOf' in initial ? initial.copyOf || null : null;
   const from = existing || copyOf;
@@ -353,12 +402,16 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   const stage = stageOf(type);
   const Icon = stage?.icon || ListChecks;
 
+  const sentence = describeRule(type, conditions, action, namer);
+  // A blank name takes the sentence, so a rule is never saved unnamed.
+  const finalName = (name.trim() || sentence.replace(/\.$/, '')).slice(0, 120);
+  const draft = { id: existing?.id ?? -1, type, name: finalName || 'Draft rule', active: true, order: existing?.order ?? copyOf?.order ?? 1000, conditions, action } as Rule;
   const save = async () => {
     setSaving(true);
     try {
       // A copy sits right under its original and starts switched off, so it
       // never doubles up the original's searches or markups until it is edited.
-      const body = JSON.stringify({ type, name, note, conditions, action, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
+      const body = JSON.stringify({ type, name: finalName, note, conditions, action, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
       if (existing) await api(`/${existing.id}`, { method: 'PUT', body });
       else await api('', { method: 'POST', body });
       onSaved();
@@ -368,17 +421,21 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
   return (
     <Drawer
       icon={<Icon size={16} />}
-      title={<>{existing ? 'Edit rule' : copyOf ? 'Duplicate rule' : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
+      title={<>{existing ? 'Edit rule' : copyOf ? 'Duplicate rule' : intent ? intent.label : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
       subtitle={existing ? 'Changes apply when you click Save.' : copyOf ? 'Change what differs, then save. The copy starts switched off; turn it on in the list.' : stage?.blurb}
       onClose={onClose}
       actions={<>
         <button className="c-btn" onClick={onClose}>Cancel</button>
-        <button className="c-btn c-btn-primary" disabled={!name.trim() || saving} onClick={save}>{saving ? 'Saving…' : existing ? 'Save' : 'Add rule'}</button>
+        <button className="c-btn c-btn-primary" disabled={!finalName || saving} onClick={save}>{saving ? 'Saving…' : existing ? 'Save' : 'Add rule'}</button>
       </>}
     >
       {err && <div className="c-error" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
+      <div className="c-sentence" aria-live="polite">
+        <span className="c-chip-label">This rule</span>
+        <div>{sentence || 'Fill in what it does below, and this reads back the rule in plain words.'}</div>
+      </div>
       <label className="c-label" htmlFor="rule-name">Name</label>
-      <input id="rule-name" className="c-input" value={name} autoFocus placeholder="e.g. QF/EK: NDC unless dearer" onChange={(e) => setName(e.target.value)} style={{ marginBottom: 20, width: '100%' }} />
+      <input id="rule-name" className="c-input" value={name} placeholder={sentence ? 'Optional: the sentence above is used if blank' : intent?.name || 'e.g. QF/EK: NDC unless dearer'} onChange={(e) => setName(e.target.value)} style={{ marginBottom: 20, width: '100%' }} />
 
       <h3 style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>When</h3>
       <div className="c-field-help" style={{ marginBottom: 10 }}>Leave everything blank to apply to all fares.</div>
@@ -392,14 +449,20 @@ function RuleEditor({ initial, onClose, onSaved }: { initial: Rule | { type: str
 
       <h3 style={{ fontSize: 13.5, margin: '0 0 10px', fontWeight: 650 }}>Does</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 22 }}>
-        {(ACTION_FIELDS[type] || []).map((f) => (
+        {(ACTION_FIELDS[type] || []).filter((f) => showAll || intent!.fields.includes(f.key)).map((f) => (
           <div key={f.key} style={f.kind === 'multi' || f.kind === 'text' ? { gridColumn: '1 / -1' } : undefined}>
             <FieldInput f={f} value={action[f.key]} onChange={(v) => setAction({ ...action, [f.key]: v })} />
           </div>
         ))}
       </div>
 
-      <label className="c-label" htmlFor="rule-note">Why this rule exists</label>
+      {!showAll && (
+        <button className="c-link-btn" onClick={() => setShowAll(true)} style={{ marginTop: -12, marginBottom: 18 }}>Show all options for {stage?.label}</button>
+      )}
+
+      <TryIt draft={draft} rules={rules} />
+
+      <label className="c-label" htmlFor="rule-note" style={{ marginTop: 22 }}>Why this rule exists</label>
       <textarea id="rule-note" className="c-input" rows={3} value={note || ''} placeholder="Who asked, and when" onChange={(e) => setNote(e.target.value)} style={{ width: '100%' }} />
       {existing?.updatedBy && (
         <div className="c-field-help" style={{ marginTop: 14 }}>

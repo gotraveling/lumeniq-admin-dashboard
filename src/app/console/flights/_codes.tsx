@@ -90,7 +90,7 @@ export function CodePicker({ id, value, onChange, kind, placeholder }: {
   const [hi, setHi] = useState(0);
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const vals = value || [];
+  const vals = useMemo(() => value || [], [value]);
   const matches = useMemo(() => (idx ? search(idx, q, new Set(vals)) : []), [idx, q, vals]);
 
   const add = (code: string) => {
@@ -142,4 +142,15 @@ export function CodePicker({ id, value, onChange, kind, placeholder }: {
       )}
     </div>
   );
+}
+
+/** "Emirates (EK)" as plain text, for sentences. Falls back to the bare code. */
+export function useNamer() {
+  const air = useRefIndex('airline');
+  const place = useRefIndex('place');
+  return (code: string, kind: 'airline' | 'place' = 'place') => {
+    const o = (kind === 'airline' ? air : place)?.byCode.get(code);
+    if (!o) return code;
+    return o.group ? o.name : `${o.name} (${code})`;
+  };
 }
