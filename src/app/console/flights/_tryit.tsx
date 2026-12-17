@@ -82,8 +82,8 @@ export function TryIt({ draft, rules }: { draft: Rule; rules: Rule[] }) {
 
   return (
     <section className="c-tryit" aria-labelledby="tryit-title">
-      <h3 id="tryit-title" style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>Try it</h3>
-      <div className="c-field-help" style={{ marginBottom: 10 }}>Runs a sample search with and without this rule. Nothing is saved.</div>
+      <h3 id="tryit-title" style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>Test this rule on a sample search</h3>
+      <div className="c-field-help" style={{ marginBottom: 10 }}>Runs the same search twice: once with your current rules, once with this rule added. Then lists the fares it adds, removes, reprices or moves. Nothing is saved.</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))', gap: 8, alignItems: 'end' }}>
         <div><label className="c-label" htmlFor="ti-o">From</label><input id="ti-o" className="c-input" value={q.origin} maxLength={3} onChange={(e) => set('origin', e.target.value.toUpperCase())} /></div>
         <div><label className="c-label" htmlFor="ti-d">To</label><input id="ti-d" className="c-input" value={q.destination} maxLength={3} onChange={(e) => set('destination', e.target.value.toUpperCase())} /></div>
@@ -95,16 +95,16 @@ export function TryIt({ draft, rules }: { draft: Rule; rules: Rule[] }) {
           </select></div>
         {senior && <div><label className="c-label" htmlFor="ti-ages">Adult ages</label><input id="ti-ages" className="c-input" value={q.ages} onChange={(e) => { const a = e.target.value; setQ({ ...q, ages: a, adults: Math.max(1, a.split(/[\s,]+/).filter(Boolean).length) }); }} /></div>}
         <button className="c-btn c-btn-primary" onClick={run} disabled={busy} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', justifyContent: 'center' }}>
-          <Play size={13} /> {busy ? 'Running…' : 'Try it'}
+          <Play size={13} /> {busy ? 'Comparing…' : 'Compare'}
         </button>
       </div>
       {err && <div className="c-error" role="alert" style={{ marginTop: 10 }}>{err}</div>}
       {diff && (
         <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
-            <span className="c-pill c-pill-muted">Without: {res!.without.offers.length} fares, from {money(diff.cheapest[0])}</span>
+            <span className="c-pill c-pill-muted">Current rules: {res!.without.offers.length} fares, from {money(diff.cheapest[0])}</span>
             <ArrowRight size={13} aria-hidden />
-            <span className="c-pill c-pill-accent">With: {res!.with.offers.length} fares, from {money(diff.cheapest[1])}</span>
+            <span className="c-pill c-pill-accent">With this rule: {res!.with.offers.length} fares, from {money(diff.cheapest[1])}</span>
             {diff.searches[1] !== diff.searches[0] && <span className="c-field-help">{diff.searches[1] - diff.searches[0] > 0 ? '+' : ''}{diff.searches[1] - diff.searches[0]} searches (look-to-book)</span>}
           </div>
           {diff.mine.length > 0 && <div className="c-field-help">This rule: {diff.mine.join('; ')}</div>}
