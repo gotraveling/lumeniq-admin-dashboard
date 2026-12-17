@@ -1,5 +1,5 @@
 /**
- * One plain-English sentence per rule, built from its fields, so Alex can
+ * One plain-English sentence per rule, built from its fields, so staff can
  * read back what a rule will do before saving it.
  */
 type Namer = (code: string, kind?: 'airline' | 'place') => string;

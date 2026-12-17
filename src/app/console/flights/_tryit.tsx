@@ -15,7 +15,7 @@ const SAMPLE: Record<string, string> = {
   EUROPE: 'LHR', GB: 'LHR', FR: 'CDG', IT: 'FCO', DE: 'MUC', ES: 'BCN', GR: 'ATH', CH: 'ZRH', NL: 'AMS', PT: 'LIS', TR: 'IST',
   MIDDLE_EAST: 'DXB', AE: 'DXB', QA: 'DOH', NORTH_ASIA: 'HND', JP: 'HND', HK: 'HKG', SOUTH_EAST_ASIA: 'SIN', SG: 'SIN',
   NORTH_AMERICA: 'LAX', US: 'LAX', CA: 'YVR', SOUTH_AMERICA: 'SCL', CL: 'SCL', AR: 'EZE', BR: 'GRU',
-  INDIAN_SUBCONTINENT: 'DPS', ID: 'DPS', NZ: 'AKL', AU: 'SYD',
+  INDIAN_SUBCONTINENT: 'DEL', ID: 'DPS', NZ: 'AKL', AU: 'SYD',
 };
 const pick = (codes: string[] | undefined, fallback: string) => {
   for (const c of codes || []) {
