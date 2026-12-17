@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { type Rule, STAGES, stageOf, CABIN_LABEL, api, Drawer } from './_shared';
 import { CodePicker, RefLabel, useNamer, type RefKind } from './_codes';
@@ -8,7 +8,7 @@ import { INTENTS, STAGE_MODE, type Intent } from './_intents';
 import { describeRule } from './_describe';
 import { TryIt } from './_tryit';
 import { GroupsDrawer } from './_groups';
-import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers } from 'lucide-react';
+import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
@@ -129,6 +129,42 @@ function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Fie
   return <div className="c-chips">{parts}</div>;
 }
 
+function PhaseHead({ n, title, text }: { n: number; title: string; text: string }) {
+  return (
+    <div className="c-phase">
+      <span className="c-phase-n" aria-hidden>{n}</span>
+      <div>
+        <h2 className="c-phase-title">{title}</h2>
+        <div className="c-field-help">{text}</div>
+      </div>
+    </div>
+  );
+}
+
+/** What the engine does between sending the searches and applying the rules. Fixed for now. */
+function MergeCard() {
+  const items = [
+    ['Same fare found twice', 'When two searches return the same flights on the same channel, one is kept: the cheapest. The fare shows every search that found it.'],
+    ['One-way fares paired', 'When a rule searches each direction one-way, the best outbound and return fares are paired into round trips and set against the return fares.'],
+    ['Slow sources', 'A source that has not answered within its time limit is skipped. The search shows what came back and says what was missed.'],
+    ['Same flights on NDC and GDS', 'Both are kept here. The NDC vs GDS step below decides which one stays.'],
+  ];
+  return (
+    <section className="c-card" style={{ marginBottom: 16 }} aria-label="Merging results">
+      <div className="c-card-head" style={{ gap: 12, justifyContent: 'flex-start' }}>
+        <span className="c-stage-icon" aria-hidden><Merge size={16} /></span>
+        <div>
+          <div style={{ fontSize: 14.5, fontWeight: 650 }}>What the engine does with the results</div>
+          <div className="c-field-help" style={{ marginTop: 2 }}>Every source returns fares in one common format first, so the steps below treat Amadeus and NDC fares the same way.</div>
+        </div>
+      </div>
+      <dl className="c-merge-list">
+        {items.map(([t, d]) => (<div key={t}><dt>{t}</dt><dd>{d}</dd></div>))}
+      </dl>
+    </section>
+  );
+}
+
 export default function FlightRulesPage() {
   const [tab, setTab] = useState<'rules' | 'audit'>('rules');
   const [rules, setRules] = useState<Rule[]>([]);
@@ -216,7 +252,16 @@ export default function FlightRulesPage() {
         const Icon = s.icon;
         const active = list.filter((r) => r.active).length;
         return (
-          <section key={s.type} className="c-card" style={{ marginBottom: 16 }} aria-labelledby={`stage-${s.type}`}>
+          <Fragment key={s.type}>
+          {s.type === 'query' && <PhaseHead n={1} title="Building the search" text="What goes out to Amadeus and NDC: which airlines, hubs and airports, and how long to wait for each." />}
+          {s.type === 'window' && (
+            <>
+              <PhaseHead n={2} title="Merging results" text="Done by the engine on every search. Nothing to set here yet." />
+              <MergeCard />
+              <PhaseHead n={3} title="Choosing what to show" text="Works only on the fares that came back: removes some, picks NDC or GDS, adds markup and sets the order." />
+            </>
+          )}
+          <section className="c-card" style={{ marginBottom: 16 }} aria-labelledby={`stage-${s.type}`}>
             <div className="c-card-head" style={{ gap: 12 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
                 <span className="c-stage-icon" aria-hidden><Icon size={16} /></span>
@@ -296,6 +341,7 @@ export default function FlightRulesPage() {
               </table>
             )}
           </section>
+          </Fragment>
         );
       }))}
 
