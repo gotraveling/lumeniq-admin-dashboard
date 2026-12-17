@@ -42,8 +42,8 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
       if (has(a.maxRecommendations)) out.push(`ask for ${a.maxRecommendations} results`);
       return out.length ? `search Amadeus with ${out.join('; ')}` : '';
     case 'expand':
-      if (has(a.viaPoints)) out.push(`once via each of ${pl(a.viaPoints)}`);
-      if (has(a.carrierQueries)) out.push(`once on each of ${air(a.carrierQueries)} alone`);
+      if (has(a.viaPoints)) out.push(a.viaPoints.length === 1 ? `via ${pl(a.viaPoints)}` : `once via each of ${pl(a.viaPoints)}`);
+      if (has(a.carrierQueries)) out.push(a.carrierQueries.length === 1 ? `on ${air(a.carrierQueries)} alone` : `once on each of ${air(a.carrierQueries)} alone`);
       if (has(a.altOrigins)) out.push(`from ${pl(a.altOrigins)}`);
       if (has(a.altDestinations)) out.push(`to ${pl(a.altDestinations)}`);
       if (has(a.altCabins)) out.push(`in ${list(a.altCabins.map((x: string) => CABIN[x] || x), 'and')}`);
