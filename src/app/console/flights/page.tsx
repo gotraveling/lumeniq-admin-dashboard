@@ -308,15 +308,32 @@ function TestSearch() {
   const [coverage, setCoverage] = useState<any[]>([]);
 
   useEffect(() => { api('/coverage').then((j) => setCoverage(j.data.routes || [])).catch(() => {}); }, []);
-  const run = async () => {
-    try { setBusy(true); setErr(null); const j = await api('/search', { method: 'POST', body: JSON.stringify(q) }); setRes(j.data); }
+  const run = async (query = q) => {
+    try { setBusy(true); setErr(null); const j = await api('/search', { method: 'POST', body: JSON.stringify(query) }); setRes(j.data); }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const set = (k: string, v: any) => setQ({ ...q, [k]: v });
+  // One click per thing worth trying: each one shows a rule at work.
+  const EXAMPLES: { label: string; q: Partial<typeof q> }[] = [
+    { label: 'Japan: JL/QF/NH first', q: { origin: 'SYD', destination: 'HND', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
+    { label: 'London first: NDC vs GDS', q: { origin: 'SYD', destination: 'LHR', cabin: 'first', departDate: '2027-07-07', returnDate: '2027-07-21' } },
+    { label: 'Buenos Aires: LATAM +$495', q: { origin: 'SYD', destination: 'BUE', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
+    { label: 'Rome: long connections removed', q: { origin: 'MEL', destination: 'FCO', cabin: 'business', departDate: '2027-05-12', returnDate: '2027-05-26' } },
+    { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10), returnDate: new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10) } },
+  ];
   const routes = [...new Set(coverage.map((r) => `${r.origin}-${r.destination}`))].sort();
 
   return (
     <div>
+      <div style={{ fontSize: 13, marginBottom: 10 }}>
+        Prices are Google Flights samples, not our Amadeus or consolidator fares. They're there so you can see what each rule does.
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <span style={{ fontSize: 13, alignSelf: 'center', opacity: 0.7 }}>Try:</span>
+        {EXAMPLES.map((e) => (
+          <button key={e.label} className="c-btn" onClick={() => { const next = { ...q, tripType: 'RT', adults: 1, ...e.q }; setQ(next); run(next); }}>{e.label}</button>
+        ))}
+      </div>
       <div className="c-card" style={{ padding: 16, marginBottom: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0,1fr))', gap: 10, alignItems: 'end' }}>
           <div><label className="c-label">From</label><input className="c-input" value={q.origin} onChange={(e) => set('origin', e.target.value.toUpperCase())} /></div>
@@ -335,7 +352,7 @@ function TestSearch() {
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
           <div style={{ fontSize: 12, opacity: 0.65 }}>Simulation routes: {routes.length ? routes.join(', ') : 'loading…'}</div>
-          <button className="c-btn c-btn-primary" onClick={run} disabled={busy}><Play size={14} /> {busy ? 'Searching…' : 'Search'}</button>
+          <button className="c-btn c-btn-primary" onClick={() => run()} disabled={busy}><Play size={14} /> {busy ? 'Searching…' : 'Search'}</button>
         </div>
       </div>
       {err && <div className="c-error" style={{ marginBottom: 12 }}>{err}</div>}
