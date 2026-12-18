@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 import { parseShortcut, describeShortcut } from './_shortcut';
+import { FareRow, AirlineLogo } from './_fare';
+import { SourceTag } from '../_searches';
+import { useProfiles } from '../_profiles';
 
 // Flight search for staff: same engine and rules the website will use, with
 // the net, markup and every rule that touched each fare. The customer view is
@@ -45,12 +48,14 @@ export default function FlightSearchPage() {
   const [view, setView] = useState<'staff' | 'customer'>('staff');
   const [coverage, setCoverage] = useState<any[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [ran, setRan] = useState<any>(null);
+  const [tab, setTab] = useState<'fares' | 'searches' | 'rules' | 'removed' | 'guide'>('fares');
 
   useEffect(() => { api('/coverage').then((j) => setCoverage(j.data.routes || [])).catch(() => {}); }, []);
   const [ages, setAges] = useState('');
   const run = async (query = q, agesText = ages) => {
     const adultAges = agesText.split(/[\s,]+/).map(Number).filter((n) => n >= 12 && n <= 120);
-    try { setBusy(true); setErr(null); const j = await api('/search', { method: 'POST', body: JSON.stringify({ ...query, adultAges }) }); setRes(j.data); }
+    try { setBusy(true); setErr(null); setTab('fares'); setRes(null); const j = await api('/search', { method: 'POST', body: JSON.stringify({ ...query, adultAges }) }); setRan(query); setRes(j.data); }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const set = (k: string, v: any) => setQ({ ...q, [k]: v });
@@ -143,146 +148,118 @@ export default function FlightSearchPage() {
       </div>
 
       {err && <div className="c-error" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
-      {res && (
-        <>
-          <div className="c-card" style={{ marginBottom: 16 }}>
-            <div className="c-card-head" style={{ flexWrap: 'wrap', gap: 12, justifyContent: 'flex-start' }}>
-              <span className="c-pill c-pill-muted"><Plane size={12} /> {res.simulated ? 'Simulation (Google Flights data)' : res.supplier}</span>
-              <span className={`c-pill ${res.queryRule ? 'c-pill-accent' : 'c-pill-muted'}`} title="The query rule that chose the searches">
-                <ListChecks size={12} /> {res.queryRule ? <>Rule: {res.queryRule.name}</> : 'No query rule matched: standard search'}
-              </span>
-              <span className="c-pill c-pill-muted">{res.searches.length} {res.searches.length === 1 ? 'search' : 'searches'} run</span>
-              <span className="c-pill c-pill-success"><CircleCheck size={12} /> {res.offers.length} fares shown</span>
-              <span className={`c-pill ${res.removed.length ? 'c-pill-danger' : 'c-pill-muted'}`}><CircleX size={12} /> {res.removed.length} removed</span>
-              <span className="c-chip-label">Searches today: {res.lookToBook.searches} · limits Amadeus {res.lookToBook.limits.amadeus}, HitchHiker {res.lookToBook.limits.hitchhiker}</span>
-            </div>
-            {res.warnings?.length > 0 && <div className="c-error" style={{ margin: '12px 16px 0' }}>{res.warnings.join(' ')}</div>}
-            <div style={{ padding: '12px 16px 14px' }}>
-              <h3 style={{ fontSize: 13, margin: '0 0 8px', fontWeight: 650 }}>Rules that fired</h3>
-              {res.trace.filter((t: any) => t.stage !== 'merge').length === 0 ? <div className="c-field-help">None.</div> : (
-                <ul className="c-why" style={{ fontSize: 13 }}>
-                  {res.trace.filter((t: any) => t.stage !== 'merge').map((t: any, i: number) => {
-                    const st = stageOf(t.stage); const I = st?.icon || ListChecks;
-                    return <li key={i}><I size={14} aria-hidden /><span><strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{st?.label}</strong> · {t.rule}: {t.effect}</span></li>;
-                  })}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          {view === 'staff' && <SearchesCard res={res} />}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
-            <div className="c-seg" role="tablist" aria-label="Result view">
-              <button role="tab" aria-pressed={view === 'staff'} aria-selected={view === 'staff'} onClick={() => setView('staff')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Briefcase size={14} /> Staff view</button>
-              <button role="tab" aria-pressed={view === 'customer'} aria-selected={view === 'customer'} onClick={() => setView('customer')} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Users size={14} /> What the customer sees</button>
-            </div>
-            {view === 'customer' && <span className="c-field-help">No net, markup, channel or fare type is sent to customers.</span>}
-          </div>
-
-          <div className="c-card" style={{ marginBottom: 16, overflowX: 'auto' }}>
-            {offers.length === 0 ? (
-              <div style={{ padding: '16px', fontSize: 13, color: 'var(--c-fg-soft)' }}>No fares left after the rules. See what was removed below.</div>
-            ) : (
-              <table className="c-table">
-                <thead>
-                  <tr>
-                    <th className="num" style={{ width: 36 }}>#</th>
-                    <th>Airline</th>
-                    <th>Flights</th>
-                    <th>Cabin</th>
-                    {view === 'staff' && <><th>Channel</th><th>Fare</th><th className="num">Net</th><th className="num">Markup</th></>}
-                    <th className="num">Price</th>
-                    {view === 'staff' && <th style={{ minWidth: 220 }}>Why it’s here</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {offers.map((o: any, i: number) => {
-                    const fb = o.slices?.[0]?.segments?.[0]?.fareBasis;
-                    return (
-                      <tr key={o.id} onClick={() => setOpenId(o.id)} style={{ cursor: 'pointer' }}
-                        tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(o.id); }}
-                        aria-label={`Open fare ${i + 1}: ${o.validatingCarrier?.name || ''} ${money(o.price?.total?.amount)}`}>
-                        <td className="num" style={{ color: 'var(--c-fg-soft)' }}>{i + 1}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <span className="c-code">{o.validatingCarrier?.code}</span>
-                            <span style={{ fontSize: 13 }}>{o.validatingCarrier?.name}</span>
-                          </div>
-                        </td>
-                        <td><Itinerary o={o} /></td>
-                        <td>
-                          <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-                            <span className="c-pill c-pill-muted">{CABIN_LABEL[o.cabin] || o.cabin}</span>
-                            {o.mixedCabin && <span className="c-pill c-pill-warn">Mixed cabin</span>}
-                          </div>
-                        </td>
-                        {view === 'staff' && <>
-                          <td><span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span></td>
-                          <td>
-                            <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-                              <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : o.fareType === 'two one-ways' ? 'c-pill-warn' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>
-                              {fb && <span className="c-code" title="Fare basis">{fb}</span>}
-                            </div>
-                          </td>
-                          <td className="num">{money(o.pricing?.net)}</td>
-                          <td className="num">+{money(o.pricing?.markup)}</td>
-                        </>}
-                        <td className="num">
-                          <strong style={{ fontSize: 14 }}>{money(o.price?.total?.amount)}</strong>
-                          {q.adults > 1 && <div className="c-field-help">{money(o.price?.perPassenger?.amount)} per adult</div>}
-                        </td>
-                        {view === 'staff' && (
-                          <td>
-                            <ul className="c-why">
-                              {o.foundBy?.length > 0 && (
-                                <li><Search size={13} aria-hidden /><span>Found by {o.foundBy.join(', ')}{o.drillDownOnly && <> <span className="c-pill c-pill-accent">Drill-down only</span></>}</span></li>
-                              )}
-                              {o.pairNote && <li><Shuffle size={13} aria-hidden /><span>{o.pairNote}</span></li>}
-                              {o.seniorNote && <li><UserRound size={13} aria-hidden /><span>{o.seniorNote}</span></li>}
-                              {o.conditions && <li><Luggage size={13} aria-hidden /><span>{o.fareFamily?.name ? `${o.fareFamily.name}: ` : ''}{o.conditions.bagsLabel || 'bags unknown'}, {o.conditions.refundable ? 'refundable' : 'non-refundable'}</span></li>}
-                              {o.offeredBy?.length > 1 && <li><Network size={13} aria-hidden /><span>Also offered by {o.offeredBy.filter((v: any) => !(v.source === o.sourceLabel && v.carrier === o.validatingCarrier?.code)).map((v: any) => `${v.source}${v.carrier !== o.validatingCarrier?.code ? ` as ${v.carrier}` : ''}`).join(', ')}</span></li>}
-                              {(o.appliedRules || []).map((r: any, k: number) => {
-                                const I = WHY_ICON[r.type] || CircleCheck;
-                                return <li key={k}><I size={13} aria-hidden /><span>{r.effect}</span></li>;
-                              })}
-                            </ul>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {openId && (() => {
-            const o = offers.find((x: any) => x.id === openId);
-            return o ? <FareDetail rule={res?.queryRule?.name} o={o} staff={view === 'staff'} adults={q.adults} onClose={() => setOpenId(null)} /> : null;
-          })()}
-
-          {view === 'staff' && res.removed.length > 0 && (
-            <section className="c-card" aria-labelledby="removed-title">
-              <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8 }}>
-                <CircleX size={15} style={{ color: 'var(--c-danger)' }} aria-hidden />
-                <h3 id="removed-title" className="c-card-title" style={{ fontSize: 13.5 }}>Removed by rules ({res.removed.length})</h3>
+      {busy && !res && (
+        <section className="c-card c-results" aria-busy="true" aria-label="Searching">
+          <div className="c-results-bar"><div><div className="c-skel" style={{ width: 260, height: 18 }} /><div className="c-skel" style={{ width: 380, height: 12, marginTop: 8 }} /></div></div>
+          <div className="c-results-stats">{[0, 1, 2, 3].map((k) => <div key={k}><div className="c-skel" style={{ width: 80, height: 10 }} /><div className="c-skel" style={{ width: 60, height: 22, marginTop: 8 }} /></div>)}</div>
+          <div className="c-fares">
+            {[0, 1, 2, 3, 4].map((k) => (
+              <div key={k} className="c-fare" style={{ cursor: 'default' }}>
+                <div className="c-skel" style={{ width: 28, height: 28 }} />
+                <div className="main"><div className="c-skel" style={{ width: 180, height: 14 }} /><div className="c-skel" style={{ width: '70%', height: 12, marginTop: 10 }} /><div className="c-skel" style={{ width: '62%', height: 12, marginTop: 8 }} /></div>
+                <div className="price"><div className="c-skel" style={{ width: 70, height: 18 }} /></div>
               </div>
-              <table className="c-table">
-                <thead><tr><th>Airline</th><th>Channel</th><th>Rule</th><th>Why</th></tr></thead>
-                <tbody>{res.removed.map((r: any, i: number) => (
-                  <tr key={i}>
-                    <td><span className="c-code">{r.carrier}</span></td>
-                    <td><span className={`c-pill ${r.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{r.channel === 'EDIFACT' ? 'GDS' : r.channel}</span></td>
-                    <td style={{ fontWeight: 500 }}>{r.rule}</td>
-                    <td className="c-field-help" style={{ fontSize: 12.5 }}>{r.why}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </section>
-          )}
-        </>
+            ))}
+          </div>
+          <div className="c-field-help" role="status" style={{ padding: '10px 16px 14px' }}>Searching every profile the rules choose. This can take a few seconds.</div>
+        </section>
       )}
+      {res && (() => {
+        const staff = view === 'staff';
+        const fired = res.trace.filter((t: any) => t.stage !== 'merge');
+        const cheapest = offers[0];
+        const TABS: [typeof tab, string, number | null][] = staff
+          ? [['fares', 'Fares', offers.length], ['searches', 'How it searched', res.searches.length], ['rules', 'Rules applied', fired.length], ['removed', 'Removed', res.removed.length], ...(res.priceGuide ? [['guide', 'Google price guide', null] as [typeof tab, string, null]] : [])]
+          : [['fares', 'Fares', offers.length]];
+        const shownTab = staff ? tab : 'fares';
+        return (
+          <section className="c-card c-results" aria-label="Results">
+            <div className="c-results-bar">
+              <div style={{ minWidth: 0 }}>
+                <div className="title">
+                  {(ran || q).origin} → {(ran || q).destination}
+                  <span className="c-field-help" style={{ fontWeight: 400, marginLeft: 8 }}>
+                    {(() => { const r = ran || q; return `${r.departDate}${r.tripType === 'RT' ? ` → ${r.returnDate}` : ' one way'} · ${CABIN_LABEL[r.cabin]} · ${r.adults} adult${r.adults > 1 ? 's' : ''} · ${r.audience === 'b2c' ? 'as the website' : 'as a consultant'}`; })()}
+                  </span>
+                </div>
+                {staff && (
+                  <div className="pills">
+                    <span className={`c-pill ${res.queryRule ? 'c-pill-accent' : 'c-pill-muted'}`} title="The query rule that chose the searches"><ListChecks size={12} /> {res.queryRule ? res.queryRule.name : 'No query rule: standard search'}</span>
+                    <span className="c-pill c-pill-muted"><Plane size={12} /> {res.simulated ? 'Simulated fares' : res.supplier}</span>
+                    <span className="c-chip-label">Searches today {res.lookToBook.searches} · limits Amadeus {res.lookToBook.limits.amadeus}, HitchHiker {res.lookToBook.limits.hitchhiker}</span>
+                  </div>
+                )}
+              </div>
+              <div className="c-seg" role="radiogroup" aria-label="Who is looking">
+                <button type="button" role="radio" aria-checked={staff} className={staff ? 'on' : ''} onClick={() => setView('staff')}><Briefcase size={13} /> Staff</button>
+                <button type="button" role="radio" aria-checked={!staff} className={!staff ? 'on' : ''} onClick={() => setView('customer')}><Users size={13} /> Customer</button>
+              </div>
+            </div>
+
+            <div className="c-results-stats">
+              <Stat label="Fares shown" value={String(offers.length)} sub={staff ? `${res.removed.length} removed by rules` : undefined} />
+              <Stat label="Cheapest" value={cheapest ? money(cheapest.price?.total?.amount) : '—'} sub={cheapest ? cheapest.validatingCarrier?.name : undefined} accent />
+              {staff && <Stat label="Searches" value={String(res.searches.length)} sub={`${(res.ms / 1000).toFixed(1)}s total`} />}
+              {staff && res.comparison && <Stat label="Extra searches found" value={String(res.comparison.onlyFoundByDrillDown)} sub={res.comparison.saving ? `saved ${money(res.comparison.saving)} on the best fare` : 'no cheaper fare'} />}
+            </div>
+            {!staff && <div className="c-field-help" style={{ padding: '0 16px 10px' }}>Exactly what the website gets from the API: no net, markup, channel, supplier or fare type.</div>}
+
+            {TABS.length > 1 && (
+              <div className="c-results-tabs" role="tablist" aria-label="Result details">
+                {TABS.map(([k, l, n]) => (
+                  <button key={k} type="button" role="tab" aria-selected={shownTab === k} className={shownTab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                    {l}{n !== null && <span className="n">{n}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div role="tabpanel">
+              {res.warnings?.length > 0 && staff && <div className="c-error" style={{ margin: '12px 16px 0' }}>{res.warnings.join(' ')}</div>}
+
+              {shownTab === 'fares' && (offers.length === 0
+                ? <div style={{ padding: 16, fontSize: 13, color: 'var(--c-fg-soft)' }}>No fares left after the rules.{staff && ' See the Removed tab.'}</div>
+                : <div className="c-fares">{offers.map((o: any, i: number) => <FareRow key={o.id} o={o} i={i} staff={staff} adults={q.adults} onOpen={() => setOpenId(o.id)} />)}</div>)}
+
+              {shownTab === 'searches' && <SearchesCard res={res} />}
+
+              {shownTab === 'rules' && (
+                <div style={{ padding: '14px 16px' }}>
+                  {fired.length === 0 ? <div className="c-field-help">No rules changed these results.</div> : (
+                    <ul className="c-why" style={{ fontSize: 13, gap: 8 }}>
+                      {fired.map((t: any, i: number) => {
+                        const st = stageOf(t.stage); const I = st?.icon || ListChecks;
+                        return <li key={i}><I size={14} aria-hidden /><span><strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{st?.label}</strong> · {t.rule}: {t.effect}</span></li>;
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {shownTab === 'removed' && (res.removed.length === 0 ? <div className="c-field-help" style={{ padding: 16 }}>Nothing was removed.</div> : (
+                <table className="c-table">
+                  <thead><tr><th>Airline</th><th>Channel</th><th>Rule</th><th>Why</th></tr></thead>
+                  <tbody>{res.removed.map((r: any, i: number) => (
+                    <tr key={i}>
+                      <td><span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><AirlineLogo code={r.carrier} size={20} /><span className="c-code">{r.carrier}</span></span></td>
+                      <td><span className={`c-pill ${r.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{r.channel === 'EDIFACT' ? 'GDS' : r.channel}</span></td>
+                      <td style={{ fontWeight: 500 }}>{r.rule}</td>
+                      <td className="c-field-help" style={{ fontSize: 12.5 }}>{r.why}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ))}
+
+              {shownTab === 'guide' && res.priceGuide && <PriceGuide g={res.priceGuide} />}
+            </div>
+
+            {openId && (() => {
+              const o = offers.find((x: any) => x.id === openId);
+              return o ? <FareDetail rule={res?.queryRule?.name} o={o} staff={staff} adults={q.adults} onClose={() => setOpenId(null)} /> : null;
+            })()}
+          </section>
+        );
+      })()}
     </div>
   );
 }
@@ -458,13 +435,14 @@ function FareDetail({ o, staff, adults, onClose, rule }: { o: any; staff: boolea
   );
 }
 
-const KIND_LABEL: Record<string, string> = { senior: 'Senior fare', standard: 'Standard', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
+const KIND_LABEL: Record<string, string> = { senior: 'Senior fare', standard: 'Rule search', action: 'Rule search', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
 
 /** Every search sent, per source, and what the drill-down found beyond the standard one. */
 function SearchesCard({ res }: { res: any }) {
   const c = res.comparison;
+  const profs = useProfiles();
   return (
-    <section className="c-card" style={{ marginBottom: 16 }} aria-labelledby="searches-title">
+    <section aria-labelledby="searches-title">
       <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <Search size={15} aria-hidden />
         <h3 id="searches-title" style={{ fontSize: 13.5, fontWeight: 650, margin: 0 }}>Searches sent</h3>
@@ -480,10 +458,10 @@ function SearchesCard({ res }: { res: any }) {
       )}
       {c && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
-          <Stat label="Standard search alone" value={`${c.standard.fares} fares`} sub={`${c.standard.airlines.join(', ') || 'none'}${c.standard.cheapest ? ` · from ${money(c.standard.cheapest)}` : ''}`} />
-          <Stat label="With drill-down" value={`${c.drillDown.fares} fares`} sub={`${c.drillDown.airlines.join(', ') || 'none'}${c.drillDown.cheapest ? ` · from ${money(c.drillDown.cheapest)}` : ''}`} />
-          <Stat label="Found only by drill-down" value={String(c.onlyFoundByDrillDown)} sub={`${c.cheaperThanStandard} cheaper than the standard best`} accent />
-          <Stat label="Saving on the best fare" value={c.saving ? money(c.saving) : '$0'} sub={c.saving ? 'drill-down beat the standard best' : 'standard already had the cheapest'} icon={<TrendingDown size={13} aria-hidden />} />
+          <Stat label="The rule's searches alone" value={`${c.standard.fares} fares`} sub={`${c.standard.airlines.join(', ') || 'none'}${c.standard.cheapest ? ` · from ${money(c.standard.cheapest)}` : ''}`} />
+          <Stat label="With extra searches" value={`${c.drillDown.fares} fares`} sub={`${c.drillDown.airlines.join(', ') || 'none'}${c.drillDown.cheapest ? ` · from ${money(c.drillDown.cheapest)}` : ''}`} />
+          <Stat label="Found only by extra searches" value={String(c.onlyFoundByDrillDown)} sub={`${c.cheaperThanStandard} cheaper than the standard best`} accent />
+          <Stat label="Saving on the best fare" value={c.saving ? money(c.saving) : '$0'} sub={c.saving ? 'extra searches beat the rule\'s best' : 'the rule\'s searches already had the cheapest'} icon={<TrendingDown size={13} aria-hidden />} />
         </div>
       )}
       <table className="c-table">
@@ -496,11 +474,11 @@ function SearchesCard({ res }: { res: any }) {
                 {s.options && <div className="c-field-help">{s.options}</div>}
                 {s.kept?.maxElapsedMinutes && <div className="c-field-help">MCRE max elapsed {s.kept.maxElapsedMinutes}: kept, not used yet</div>}
               </td>
-              <td><span className={`c-pill ${s.kind === 'standard' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
+              <td><span className={`c-pill ${s.kind === 'standard' || s.kind === 'action' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
               <td style={{ fontVariantNumeric: 'tabular-nums' }}>
                 {(s.sources || []).map((x: any) => (
                   <div key={x.profile || x.source} style={{ marginBottom: 2 }}>
-                    <span className="c-code" title={x.source}>{x.profile || x.source}</span>{' '}
+                    <SourceTag profile={x.profile || x.source} system={profs.find((p) => p.key === x.profile)?.system} />{' '}
                     {x.status === 'ok' && <span>{x.offers}{x.priceGuide ? ' (price guide)' : ''} <span className="c-field-help">· {(x.ms / 1000).toFixed(1)}s</span></span>}
                     {x.status === 'skipped' && <span className="c-field-help">skipped: {x.note}</span>}
                     {x.status === 'not connected' && <span className="c-pill c-pill-muted">Not connected</span>}
@@ -524,7 +502,6 @@ function SearchesCard({ res }: { res: any }) {
           ))}
         </tbody>
       </table>
-      {res.priceGuide && <PriceGuide g={res.priceGuide} />}
     </section>
   );
 }
