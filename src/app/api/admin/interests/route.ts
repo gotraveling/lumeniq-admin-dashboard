@@ -6,7 +6,8 @@ import { requireConsoleUser } from '@/lib/apiAuth';
  * food ...). They live on the hotel-api (hotel_data, table hotel_interests).
  * Writes need the x-admin-key, attached here so it never reaches the browser.
  *
- * GET  ?hotelId=123                    → { saved: [keys], suggested: { key: words } }
+ * GET  ?hotelId=123                    → { saved: [keys], unconfirmed: [keys], suggested: { key: words } }
+ * GET  ?ids=1,2,3                      → { hotels: { id: [keys] }, unconfirmed: { id: [keys] } }
  * GET  ?collection=<slug>&list=page    → the collection's hotels { hotels: [{ hotelId, name }] }
  * GET  ?collection=<slug>&list=more    → its Load More hotels
  * PUT  ?hotelId=123  { interests, updatedBy }
@@ -38,8 +39,13 @@ export async function GET(request: NextRequest) {
         .map((h: H) => ({ hotelId: Number(h.hotelId), name: h.name || `Hotel #${h.hotelId}`, hidden: !!h.hidden }));
       return NextResponse.json({ hotels });
     }
+    const ids = sp.get('ids');
+    if (ids) {
+      const res = await fetch(`${HOTEL_API_URL}/api/interests/hotels?ids=${encodeURIComponent(ids)}`, { cache: 'no-store' });
+      return NextResponse.json(await res.json(), { status: res.status });
+    }
     const hotelId = sp.get('hotelId');
-    if (!hotelId) return NextResponse.json({ error: 'hotelId or collection required' }, { status: 400 });
+    if (!hotelId) return NextResponse.json({ error: 'hotelId, ids or collection required' }, { status: 400 });
     const res = await fetch(`${HOTEL_API_URL}/api/interests/hotels/${encodeURIComponent(hotelId)}`, { cache: 'no-store' });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {

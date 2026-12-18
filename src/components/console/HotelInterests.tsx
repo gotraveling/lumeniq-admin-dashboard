@@ -12,6 +12,11 @@
  *
  * BulkInterestSuggest does the same for every hotel in a collection that has
  * no interests yet, with one "Save all".
+ *
+ * Interests set by our AI first pass (updatedBy "AI …") are live on the site
+ * but show here as amber "AI" chips until a person confirms them: the Confirm
+ * button, or any edit, re-saves the list under their email. InterestsReview
+ * lists a collection's hotels still waiting for that review.
  */
 
 import { useEffect, useState } from 'react';
@@ -50,16 +55,17 @@ async function suggestInterests(hotelIds: number[], onlyEmpty: boolean): Promise
   return d.hotels || [];
 }
 
-function Chips({ value, highlight, disabled, onToggle }: {
-  value: string[]; highlight?: string[]; disabled?: boolean; onToggle: (key: string) => void;
+function Chips({ value, highlight, aiTag, disabled, onToggle }: {
+  value: string[]; highlight?: string[]; aiTag?: string[]; disabled?: boolean; onToggle: (key: string) => void;
 }) {
   return (
     <>
       {INTERESTS.map((i) => {
         const on = value.includes(i.key);
-        const amber = on && !!highlight?.includes(i.key);
+        const ai = on && !!aiTag?.includes(i.key);
+        const amber = ai || (on && !!highlight?.includes(i.key));
         return (
-          <label key={i.key} title={amber ? `${i.label} — suggested, not saved yet` : i.label} style={{
+          <label key={i.key} title={ai ? `${i.label} — set by AI, not confirmed yet` : amber ? `${i.label} — suggested, not saved yet` : i.label} style={{
             display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5,
             padding: '4px 10px', borderRadius: 999, cursor: disabled ? 'default' : 'pointer',
             border: amber ? '1px dashed #d97706' : `1px solid ${on ? 'var(--c-accent, #111)' : 'var(--c-border, #d4d4d8)'}`,
@@ -68,6 +74,7 @@ function Chips({ value, highlight, disabled, onToggle }: {
           }}>
             <input type="checkbox" checked={on} disabled={disabled} onChange={() => onToggle(i.key)} />
             {i.short}
+            {ai && <span style={{ fontSize: 9.5, fontWeight: 700, color: '#92400e', border: '1px solid #d97706', borderRadius: 3, padding: '0 3px' }}>AI</span>}
           </label>
         );
       })}
@@ -75,9 +82,12 @@ function Chips({ value, highlight, disabled, onToggle }: {
   );
 }
 
-export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: number; reloadKey?: number }) {
+export default function HotelInterests({ hotelId, reloadKey = 0, onSaved }: {
+  hotelId: number; reloadKey?: number; onSaved?: () => void;
+}) {
   const [user] = useAuthState(auth);
   const [saved, setSaved] = useState<string[] | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([]);
   const [pending, setPending] = useState<{ list: string[]; suggested: string[] } | null>(null);
   const [busy, setBusy] = useState<'' | 'saving' | 'suggesting'>('');
   const [err, setErr] = useState<string | null>(null);
@@ -90,7 +100,10 @@ export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: nu
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || 'Could not load interests');
-        if (!off) setSaved(Array.isArray(d.saved) ? d.saved : []);
+        if (!off) {
+          setSaved(Array.isArray(d.saved) ? d.saved : []);
+          setUnconfirmed(Array.isArray(d.unconfirmed) ? d.unconfirmed : []);
+        }
       })
       .catch((e) => { if (!off) { setSaved([]); setErr((e as Error).message); } });
     return () => { off = true; };
@@ -103,8 +116,10 @@ export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: nu
     setSaved(next); setBusy('saving'); setErr(null); setNote(null);
     try {
       setSaved(await saveInterests(hotelId, next, by));
+      setUnconfirmed([]);
       setPending(null);
       setNote('Saved');
+      onSaved?.();
     } catch (e) {
       setSaved(before);
       setErr((e as Error).message);
@@ -143,7 +158,7 @@ export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: nu
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-        <Chips value={shown} highlight={pending?.suggested} disabled={!saved || !!busy} onToggle={toggle} />
+        <Chips value={shown} highlight={pending?.suggested} aiTag={unconfirmed} disabled={!saved || !!busy} onToggle={toggle} />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 }}>
         {pending ? (
@@ -155,10 +170,19 @@ export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: nu
             <span style={{ fontSize: 11.5, color: '#92400e' }}>Amber = AI suggestion, not saved yet. Untick any that are wrong, then Save.</span>
           </>
         ) : (
+          <>
+          {saved && unconfirmed.length > 0 && (
+            <>
+              <button type="button" className="c-btn c-btn-primary" disabled={!!busy} onClick={() => void save(saved)}
+                title="Keeps these interests and marks them checked by you">Confirm</button>
+              <span style={{ fontSize: 11.5, color: '#92400e' }}>AI, not confirmed. Live on the site; untick any that are wrong or Confirm.</span>
+            </>
+          )}
           <button type="button" className="c-btn" disabled={!saved || !!busy} onClick={() => void suggest()}
             title="Reads the hotel's own description and amenities. Never suggests Honeymoon.">
             {busy === 'suggesting' ? 'Asking AI…' : 'Suggest with AI'}
           </button>
+          </>
         )}
         {!saved && <span style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>Loading…</span>}
         {busy === 'saving' && !pending && <span style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>Saving…</span>}
@@ -252,6 +276,81 @@ export function BulkInterestSuggest({ hotels, onSaved }: {
               {r.status && <span style={{ fontSize: 11.5, color: r.status === 'Saved' ? 'var(--c-success, #047857)' : 'var(--c-fg-muted)' }}>{r.status}</span>}
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Collection editor: hotels whose interests the AI set and nobody confirmed. */
+export function InterestsReview({ hotels, reloadKey = 0, onChanged }: {
+  hotels: Array<{ hotelId?: number | null; name?: string }>;
+  reloadKey?: number;
+  onChanged?: () => void;
+}) {
+  const [user] = useAuthState(auth);
+  const [data, setData] = useState<{ saved: Record<string, string[]>; ai: Record<string, string[]> } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<Record<number, string>>({});
+  const ids = [...new Set(hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0))];
+  const idsKey = ids.join(',');
+
+  useEffect(() => {
+    if (!idsKey) { setData({ saved: {}, ai: {} }); return; }
+    let off = false;
+    fetch(`/api/admin/interests?ids=${idsKey}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (!off) setData({ saved: d.hotels || {}, ai: d.unconfirmed || {} }); })
+      .catch(() => { if (!off) setData({ saved: {}, ai: {} }); });
+    return () => { off = true; };
+  }, [idsKey, reloadKey]);
+
+  if (!data) return null;
+  const waiting = ids.filter((id) => (data.ai[String(id)] || []).length && status[id] !== 'Confirmed');
+  const nameOf = (id: number) => hotels.find((h) => Number(h.hotelId) === id)?.name || `#${id}`;
+
+  const confirm = async (id: number) => {
+    setStatus((s) => ({ ...s, [id]: 'Confirming…' }));
+    try {
+      await saveInterests(id, data.saved[String(id)] || [], user?.email || 'console');
+      setStatus((s) => ({ ...s, [id]: 'Confirmed' }));
+    } catch (e) {
+      setStatus((s) => ({ ...s, [id]: (e as Error).message }));
+    }
+  };
+  const confirmAll = async () => {
+    for (const id of waiting) await confirm(id);
+    onChanged?.();
+  };
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" className="c-btn" onClick={() => setOpen((o) => !o)} disabled={!waiting.length}
+          style={waiting.length ? { borderColor: '#d97706', color: '#92400e' } : undefined}>
+          Needs review ({waiting.length})
+        </button>
+        {open && waiting.length > 0 && (
+          <button type="button" className="c-btn c-btn-primary" onClick={() => void confirmAll()}>Confirm all ({waiting.length})</button>
+        )}
+        <span style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>
+          Interests set by AI are live on the site and marked AI until you confirm them or change them.
+        </span>
+      </div>
+      {open && (
+        <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+          {ids.filter((id) => (data.ai[String(id)] || []).length).map((id) => (
+            <div key={id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 13, minWidth: 220 }}>{nameOf(id)}</strong>
+              <Chips value={data.saved[String(id)] || []} aiTag={status[id] === 'Confirmed' ? [] : data.ai[String(id)]} disabled onToggle={() => {}} />
+              {status[id] === 'Confirmed'
+                ? <span style={{ fontSize: 11.5, color: 'var(--c-success, #047857)' }}>Confirmed</span>
+                : <button type="button" className="c-btn" onClick={() => void confirm(id).then(() => onChanged?.())}
+                    disabled={status[id] === 'Confirming…'}>{status[id] === 'Confirming…' ? 'Confirming…' : 'Confirm'}</button>}
+              {status[id] && !['Confirmed', 'Confirming…'].includes(status[id]) && <span style={{ fontSize: 11.5, color: 'var(--c-danger, #b91c1c)' }}>{status[id]}</span>}
+            </div>
+          ))}
+          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>To change one, open the hotel below and tick or untick; that confirms it too.</div>
         </div>
       )}
     </div>

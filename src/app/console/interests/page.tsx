@@ -11,6 +11,9 @@
  *
  * Interests belong to the property: ticking a hotel's RateHawk record also
  * covers its Hummingbird record.
+ *
+ * Interests set by the AI first pass show an "AI" tag until someone confirms
+ * the row (Confirm, or any save). "Needs review" lists only those hotels.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -25,6 +28,7 @@ type Hotel = { hotelId: number; name: string; hidden?: boolean };
 type RowState = {
   loaded: boolean;
   saved: string[];                    // what is stored
+  unconfirmed: string[];              // stored by the AI pass, not yet confirmed by a person
   ticked: string[];                   // what the boxes show now
   suggestedBy: Record<string, string>; // interest -> words found in the hotel text
   fromSuggestion: string[];           // ticks that came from Suggest and are not saved yet
@@ -46,6 +50,8 @@ export default function InterestsPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [addId, setAddId] = useState('');
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const [needsReview, setNeedsReview] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     fetch('/api/admin/collections?status=all', { cache: 'no-store' })
@@ -79,18 +85,36 @@ export default function InterestsPage() {
     if (!r.ok) throw new Error(d.error || 'Could not load');
     setRows((prev) => ({
       ...prev,
-      [id]: { loaded: true, saved: d.saved || [], ticked: d.saved || [], suggestedBy: d.suggested || {}, fromSuggestion: [] },
+      [id]: { loaded: true, saved: d.saved || [], unconfirmed: d.unconfirmed || [], ticked: d.saved || [], suggestedBy: d.suggested || {}, fromSuggestion: [] },
     }));
   }, []);
 
-  const visible = useMemo(() => hotels.slice(0, shown), [hotels, shown]);
+  // Which hotels in the list still have AI-set interests nobody confirmed.
+  useEffect(() => {
+    const ids = hotels.map((h) => h.hotelId);
+    if (!ids.length) { setNeedsReview(new Set()); return; }
+    let off = false;
+    (async () => {
+      const found = new Set<number>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const r = await fetch(`/api/admin/interests?ids=${ids.slice(i, i + 200).join(',')}`, { cache: 'no-store' });
+        const d = await r.json().catch(() => ({}));
+        for (const k of Object.keys(d.unconfirmed || {})) found.add(Number(k));
+      }
+      if (!off) setNeedsReview(found);
+    })().catch(() => {});
+    return () => { off = true; };
+  }, [hotels]);
+
+  const listed = useMemo(() => (reviewOnly ? hotels.filter((h) => needsReview.has(h.hotelId)) : hotels), [hotels, reviewOnly, needsReview]);
+  const visible = useMemo(() => listed.slice(0, shown), [listed, shown]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const todo = visible.map((h) => h.hotelId).filter((id) => !rows[id]);
       for (let i = 0; i < todo.length && !cancelled; i += 6) {
         await Promise.all(todo.slice(i, i + 6).map((id) => loadRow(id).catch(() => {
-          setRows((prev) => ({ ...prev, [id]: { loaded: true, saved: [], ticked: [], suggestedBy: {}, fromSuggestion: [], error: 'Could not load' } }));
+          setRows((prev) => ({ ...prev, [id]: { loaded: true, saved: [], unconfirmed: [], ticked: [], suggestedBy: {}, fromSuggestion: [], error: 'Could not load' } }));
         })));
       }
     })();
@@ -120,7 +144,8 @@ export default function InterestsPage() {
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Save failed');
-      setRows((prev) => ({ ...prev, [id]: { ...prev[id], saving: false, saved: d.interests, ticked: d.interests, fromSuggestion: [], savedAt: Date.now() } }));
+      setRows((prev) => ({ ...prev, [id]: { ...prev[id], saving: false, saved: d.interests, unconfirmed: [], ticked: d.interests, fromSuggestion: [], savedAt: Date.now() } }));
+      setNeedsReview((prev) => { const n = new Set(prev); n.delete(id); return n; });
     } catch (e) {
       setRows((prev) => ({ ...prev, [id]: { ...prev[id], saving: false, error: (e as Error).message } }));
     }
@@ -144,7 +169,8 @@ export default function InterestsPage() {
       <div style={{ fontSize: 13, color: 'var(--c-fg-muted)', marginTop: 2, maxWidth: 860 }}>
         Tick what each hotel is good for. The collection page shows an Interests filter with every interest
         at least one of its hotels has. <b>Suggest</b> ticks what the hotel’s own description mentions; those ticks
-        are marked <span style={SUGGESTED_CHIP}>suggested</span> until you save the row.
+        are marked <span style={SUGGESTED_CHIP}>suggested</span> until you save the row. Ticks marked <b>AI</b> were set by our AI pass: they are live on the site until you
+        untick them; <b>Confirm</b> keeps them as checked.
       </div>
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 16 }}>
@@ -165,6 +191,11 @@ export default function InterestsPage() {
           Add hotel ID <input className="c-input" style={{ width: 120 }} value={addId} onChange={(e) => setAddId(e.target.value)} placeholder="e.g. 999188934" />
           <button className="c-btn" type="submit">Add</button>
         </form>
+        <label style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          title="Hotels whose interests were set by AI and nobody has confirmed yet">
+          <input type="checkbox" checked={reviewOnly} onChange={(e) => { setReviewOnly(e.target.checked); setShown(PAGE); }} />
+          Needs review ({needsReview.size})
+        </label>
         <div style={{ flex: 1 }} />
         <button className="c-btn" type="button" onClick={suggestAll} disabled={!visible.length}>Suggest for all shown</button>
         <button className="c-btn c-btn-primary" type="button" onClick={saveAll} disabled={!changed.length}>
@@ -198,12 +229,14 @@ export default function InterestsPage() {
                     const ticked = !!r?.ticked.includes(i.key);
                     const sug = !!r?.fromSuggestion.includes(i.key);
                     const words = r?.suggestedBy[i.key];
+                    const ai = ticked && !!r?.unconfirmed.includes(i.key) && !sug;
                     return (
                       <td key={i.key} style={{ textAlign: 'center' }}>
                         <label title={words ? `Found in the hotel text: “${words}”` : i.label}
-                          style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2, cursor: r ? 'pointer' : 'default', ...(sug ? SUGGESTED_BOX : {}) }}>
+                          style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2, cursor: r ? 'pointer' : 'default', ...(sug || ai ? SUGGESTED_BOX : {}) }}>
                           <input type="checkbox" disabled={!r || r.saving} checked={ticked} onChange={() => toggle(h.hotelId, i.key)} />
                           {sug && <span style={{ fontSize: 10, color: '#92400e' }}>suggested</span>}
+                          {ai && <span style={{ fontSize: 10, color: '#92400e', fontWeight: 700 }} title="Set by AI, not confirmed yet">AI</span>}
                         </label>
                       </td>
                     );
@@ -217,9 +250,16 @@ export default function InterestsPage() {
                           title={Object.keys(r.suggestedBy).length ? `Text mentions: ${Object.values(r.suggestedBy).join(', ')}` : 'Nothing found in the hotel text'}>
                           Suggest
                         </button>{' '}
-                        <button className="c-btn c-btn-primary" type="button" onClick={() => save(h.hotelId)} disabled={!dirty || r.saving}>
-                          {r.saving ? 'Saving…' : 'Save'}
-                        </button>
+                        {!dirty && r.unconfirmed.length > 0 ? (
+                          <button className="c-btn c-btn-primary" type="button" onClick={() => save(h.hotelId)} disabled={r.saving}
+                            title="AI set these; keep them as they are and mark them checked">
+                            {r.saving ? 'Saving…' : 'Confirm'}
+                          </button>
+                        ) : (
+                          <button className="c-btn c-btn-primary" type="button" onClick={() => save(h.hotelId)} disabled={!dirty || r.saving}>
+                            {r.saving ? 'Saving…' : 'Save'}
+                          </button>
+                        )}
                         {r.error && <div style={{ fontSize: 12, color: '#b91c1c' }}>{r.error}</div>}
                         {!dirty && r.savedAt && Date.now() - r.savedAt < 8000 && <div style={{ fontSize: 12, color: '#047857' }}>Saved</div>}
                       </>
@@ -234,10 +274,10 @@ export default function InterestsPage() {
           </tbody>
         </table>
       )}
-      {!loading && hotels.length > shown && (
+      {!loading && listed.length > shown && (
         <div style={{ marginTop: 12 }}>
           <button className="c-btn" type="button" onClick={() => setShown((n) => n + PAGE)}>
-            Show {Math.min(PAGE, hotels.length - shown)} more of {hotels.length - shown}
+            Show {Math.min(PAGE, listed.length - shown)} more of {listed.length - shown}
           </button>
         </div>
       )}
