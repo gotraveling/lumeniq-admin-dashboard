@@ -217,6 +217,18 @@ export default function FlightRulesPage() {
   const [pending, setPending] = useState<number | null>(null);
   const [showGroups, setShowGroups] = useState(false);
   const [showProfiles, setShowProfiles] = useState(false);
+  // List filters: everything by default; narrow by on/off and by any word
+  // (rule name, airline code, place, profile).
+  const [show, setShow] = useState<'all' | 'on' | 'off'>('all');
+  const [find, setFind] = useState('');
+  const wanted = (r: any) => {
+    if (show === 'on' && !r.active) return false;
+    if (show === 'off' && r.active) return false;
+    const f = find.trim().toLowerCase();
+    if (!f) return true;
+    const hay = `${r.name} ${r.note || ''} ${JSON.stringify(r.conditions || {})} ${JSON.stringify(r.action || {})}`.toLowerCase();
+    return f.split(/\s+/).every((w) => hay.includes(w));
+  };
 
   const load = async () => {
     try {
@@ -301,6 +313,20 @@ export default function FlightRulesPage() {
           <div style={{ margin: '4px 0 14px' }}>
             <div className="c-field-help" style={{ fontSize: 13 }}>{g.text}</div>
             {g.id === 'filter' && <div style={{ marginTop: 14 }}><MergeCard /></div>}
+            <div role="search" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+              <div className="c-seg" role="radiogroup" aria-label="Show rules" style={{ display: 'inline-flex', border: '1px solid var(--c-line)', borderRadius: 8, overflow: 'hidden' }}>
+                {(['all', 'on', 'off'] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)}
+                    style={{ padding: '6px 12px', fontSize: 13, border: 0, cursor: 'pointer', fontWeight: show === k ? 600 : 400,
+                      background: show === k ? 'var(--c-accent-soft)' : 'var(--c-bg)', color: 'var(--c-fg)' }}>
+                    {k === 'all' ? 'All' : k === 'on' ? 'On only' : 'Off only'}
+                  </button>
+                ))}
+              </div>
+              <input className="c-input" type="search" aria-label="Find rules" placeholder="Find: name, airline (QF), place (Europe), profile (FLX EK)"
+                value={find} onChange={(e) => setFind(e.target.value)} style={{ maxWidth: 380 }} />
+              {(show !== 'all' || find) && <button type="button" className="c-btn c-btn-ghost" onClick={() => { setShow('all'); setFind(''); }}>Clear</button>}
+            </div>
           </div>
         );
       })()}
@@ -308,6 +334,7 @@ export default function FlightRulesPage() {
       {view !== 'changes' && (busy ? <div className="c-loading">Loading rules…</div> : STAGES.filter((s) => (GROUPS.find((g) => g.id === view)!.types as readonly string[]).includes(s.type)).map((s) => {
         const si = STAGES.indexOf(s);
         const list = byType[s.type] || [];
+        const shown = list.filter(wanted);
         const Icon = s.icon;
         const active = list.filter((r) => r.active).length;
         return (
@@ -354,7 +381,10 @@ export default function FlightRulesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.map((r, i) => (
+                  {shown.length === 0 && (
+                    <tr><td colSpan={6} style={{ color: 'var(--c-fg-soft)', fontSize: 13 }}>No rules here match the filter ({list.length} in this step).</td></tr>
+                  )}
+                  {shown.map((r) => { const i = list.indexOf(r); return (
                     <tr key={r.id} style={{ opacity: pending === r.id ? 0.6 : 1 }}>
                       <td>
                         <div style={{ display: 'flex', gap: 4 }}>
@@ -403,7 +433,7 @@ export default function FlightRulesPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             )}
