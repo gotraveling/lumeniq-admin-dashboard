@@ -20,7 +20,7 @@ export const INTENTS: Intent[] = [
   { id: 'channel', label: 'Sell an airline only on NDC or GDS', type: 'source', fields: ['allowChannels'], name: 'Channel only' },
   { id: 'timeout', label: 'How long to wait for a source', type: 'source', fields: ['timeoutSeconds'], name: 'Wait for each source' },
   { id: 'window', label: 'Block late bookings', type: 'window', fields: ['minHoursBeforeDeparture', 'message'], name: 'No departures within' },
-  { id: 'avoidhub', label: 'Avoid a region (e.g. Middle East) unless much cheaper', type: 'filter', fields: ['avoidVia', 'keepIfCheaperBy'], name: 'Avoid connecting via' },
+  { id: 'avoidhub', label: 'Avoid connecting via a place or region, unless much cheaper', type: 'filter', fields: ['avoidVia', 'keepIfCheaperBy'], name: 'Avoid connecting via' },
   { id: 'fullcabin', label: 'Drop part-economy fares when full business exists', type: 'filter', fields: ['mixedOnlyIfNoFullCabin'], name: 'Full cabin first' },
   { id: 'hide', label: 'Never show an airline', type: 'filter', fields: ['excludeCarriers'], name: 'Never show' },
   { id: 'comfort', label: 'Limit stops, connections or journey time', type: 'filter', fields: ['maxStops', 'minConnectionMinutes', 'maxConnectionMinutes', 'maxJourneyMinutes', 'noOvernightLayover', 'noAirportChange', 'premiumCabinOnly'], name: 'Comfort limits' },

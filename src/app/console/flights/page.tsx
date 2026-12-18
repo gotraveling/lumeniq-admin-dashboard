@@ -81,7 +81,7 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'noAirportChange', label: 'No airport changes', kind: 'bool' },
     { key: 'premiumCabinOnly', label: 'Remove mixed-cabin fares', kind: 'bool' },
     { key: 'mixedOnlyIfNoFullCabin', label: 'Remove part-economy fares when the same airline has the whole trip in the cabin', kind: 'bool' },
-    { key: 'avoidVia', label: 'Avoid connecting via', kind: 'codes', ref: 'place', hint: 'e.g. Middle East. Better here than in the search: the fares are still found, then judged' },
+    { key: 'avoidVia', label: 'Avoid connecting via', kind: 'codes', ref: 'place', hint: 'Any airport, country or region. Better here than in the search: the fares are still found, then judged' },
     { key: 'keepIfCheaperBy', label: '…unless it saves at least', kind: 'number', unit: 'AUD', hint: 'Keeps a fare via those places when it beats the best other fare by this much' },
     { key: 'directMeansNonStop', label: '"Direct" means truly non-stop', kind: 'bool' },
     { key: 'refundableOnly', label: 'Refundable fares only', kind: 'bool' },
