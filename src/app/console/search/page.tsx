@@ -229,6 +229,8 @@ type AdminRate = {
    *  named by the engine from Hummingbird's options for the same hotel, and
    *  only when they all use one way of getting there. */
   transferAtHotel?: { amount: number; currency: string; aud: number | null; type?: string } | null;
+  /** City tax paid at the hotel that the website counts in its total. */
+  taxAtHotel?: { amount: number; currency: string; aud: number | null } | null;
   pricing: {
     currency: string;
     net?: { totalAmount: number; nightlyAmount: number; aud?: AudBlock | null };
@@ -1490,7 +1492,7 @@ export default function ConsoleSearchPage() {
         if (typeof s === 'number' && (!m.has(key) || s < m.get(key)!)) m.set(key, s);
         const a = r.pricing?.aud?.totalAmount;
         if (typeof a === 'number') {
-          const shown = a + (r.transferAtHotel?.aud ?? 0);
+          const shown = a + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0);
           if (!aud.has(key) || shown < aud.get(key)!) aud.set(key, shown);
         }
       }
@@ -7061,9 +7063,16 @@ function RoomGroupedRates({
                                     total, the way Hummingbird's bundled transfer does,
                                     so the two suppliers' rows compare like for like
                                     (Tina, 25 Nov 2026). */}
-                                <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
-                                  {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
-                                </div>
+                                {r._channel === 'cug' ? (
+                                  <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                                    {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
+                                  </div>
+                                ) : (
+                                  // Blue = what the public sees on the website, every
+                                  // fee in (markup, card fee, transfer and city tax
+                                  // paid at the resort). Tina/Murali, 18 Dec 2026.
+                                  <WebsitePrice amount={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0)} />
+                                )}
                                 {r.transferAtHotel?.aud != null && (
                                   <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5 }}>
                                     incl. {r.transferAtHotel.type ? `${r.transferAtHotel.type.toLowerCase()} ` : ''}transfer {fmtMoney(r.transferAtHotel.amount)} {r.transferAtHotel.currency} paid at hotel
@@ -7130,10 +7139,10 @@ function RoomGroupedRates({
                               if (r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
                               const web = b2cAudBySig.get(channelCmpKey(r));
                               return (
-                                <div title="The price the public hotel page shows for this room and meal plan (non-member rate)"
-                                  style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>
-                                  {web != null ? <>Website {fmtMoney(web)} AUD</> : 'Not sold on the website'}
-                                </div>
+                                web != null ? <WebsitePrice amount={web} small /> : (
+                                  <div title="The public hotel page has no non-member rate for this room and meal plan"
+                                    style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not sold on the website</div>
+                                )
                               );
                             })()}
                             {(() => {
@@ -7545,6 +7554,25 @@ const sellTdStyle: React.CSSProperties = {
   background: 'rgba(138,106,40,0.06)',
 };
 const SELL_FIG: React.CSSProperties = { whiteSpace: 'nowrap' };
+
+/** The total a guest sees on the public website for a rate, all fees in.
+ *  Always blue on a blue background, so it is never mixed up with net,
+ *  member or supplier figures. */
+function WebsitePrice({ amount, small }: { amount: number; small?: boolean }) {
+  return (
+    <div title="What the public sees on the website: markup, card fee, and any transfer or city tax paid at the hotel are all in"
+      style={{
+        display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', marginTop: small ? 3 : 0,
+        padding: small ? '2px 6px' : '3px 8px', borderRadius: 6,
+        background: '#e8f0fe', border: '1px solid #aecbfa', color: '#1a56db', whiteSpace: 'nowrap',
+      }}>
+      <span style={{ fontSize: small ? 9 : 9.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#3b6fd8' }}>Website</span>
+      <span style={{ fontSize: small ? 12 : 14.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+        {fmtMoney(amount)} <span style={{ fontSize: small ? 9.5 : 10.5, fontWeight: 600 }}>AUD</span>
+      </span>
+    </div>
+  );
+}
 // Choose / Price stacked, so the column is one button wide.
 const actionTdStyle: React.CSSProperties = { ...tdStyle, textAlign: 'right', width: 1, whiteSpace: 'nowrap', paddingLeft: 10 };
 const sellThStyle: React.CSSProperties = {
