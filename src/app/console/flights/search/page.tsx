@@ -293,7 +293,7 @@ function FareDetail({ o, staff, adults, onClose, rule }: { o: any; staff: boolea
           <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
             {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong>{o.profile ? <> (profile <span className="c-code">{o.profile}</span>)</> : null}</span></li>}
             {rule && <li><ListChecks size={14} aria-hidden /><span>Rule: {rule}</span></li>}
-            {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the rule's own searches did not return it)' : ''}</span></li>}
+            {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the rule\'s own searches did not return it)' : ''}</span></li>}
             {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
             {o.seniorNote && <li><UserRound size={14} aria-hidden /><span>Senior pricing: {o.seniorNote}</span></li>}
             {o.codeshare && <li><Plane size={14} aria-hidden /><span>Codeshare: {o.slices.flatMap((sl: any) => sl.segments).filter((g: any) => g.operatingAirline).slice(0, 2).map((g: any) => `${g.marketingAirline.code}${g.flightNumber} is ${g.operatingAirline.code}${g.operatingFlightNumber || ''}`).join(', ')}</span></li>}
