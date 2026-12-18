@@ -641,3 +641,4 @@ button.c-label-tag.on { background: #7a5a12; color: #fff; border-color: #7a5a12;
 .c-routes button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 .c-routes button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 900px) { .c-fare-more, .c-fare-alts { margin-left: 16px; } .c-fare-alts .alt { grid-template-columns: 1fr auto; } .c-fare-alts .tags { grid-column: 1 / -1; } .c-routes .row { grid-template-columns: 1fr; } }
+.c-ai-draft .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--c-accent) 25%, transparent); }

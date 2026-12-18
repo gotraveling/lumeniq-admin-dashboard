@@ -39,7 +39,7 @@ export function CompactRow({ r, i, total, pending, open, onOpen, onMove, onToggl
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
   return (
-    <div className={`c-rulerow${r.active ? '' : ' off'}${open ? ' open' : ''}`} style={{ opacity: pending ? 0.6 : 1 }}>
+    <div data-rule={r.id} className={`c-rulerow${r.active ? '' : ' off'}${open ? ' open' : ''}`} style={{ opacity: pending ? 0.6 : 1 }}>
       <div className="line" onClick={onOpen}>
         <span className="order" onClick={stop}>
           <button className="c-icon-btn" aria-label={`Move ${r.name} up`} disabled={i === 0 || pending} onClick={() => onMove(-1)}><ArrowUp size={12} /></button>

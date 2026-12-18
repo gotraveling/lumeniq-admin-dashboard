@@ -6,7 +6,7 @@
  * save. Nothing is saved from here.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Send, Sparkles, RotateCcw, ArrowRight } from 'lucide-react';
+import { Send, Sparkles, RotateCcw, ArrowRight, Plus } from 'lucide-react';
 import { Drawer, api, stageOf, type Rule } from './_shared';
 import { useNamer } from './_codes';
 import { describeRule } from './_describe';
@@ -29,7 +29,7 @@ export const AI_EXAMPLES: { label: string; text: string }[] = [
 
 const REFINE_HINTS = ['make it 100 results', 'consultants only', 'add Singapore Airlines', 'only until the end of 2027'];
 
-export function AiRuleDrawer({ onClose, onUse }: { onClose: () => void; onUse: (d: Draft) => void }) {
+export function AiRuleDrawer({ onClose, onUse, onAdded }: { onClose: () => void; onUse: (d: Draft) => void; onAdded: (r: Rule) => void }) {
   const namer = useNamer();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -43,6 +43,7 @@ export function AiRuleDrawer({ onClose, onUse }: { onClose: () => void; onUse: (
   const send = async (say = text) => {
     const t = say.trim();
     if (!t || busy) return;
+    if (draft && /^(looks good|yes|yep|ok(ay)?|good|perfect|great|add( it)?( to (the )?rules?)?|save( it)?)[.! ]*$/i.test(t)) { setText(''); add(); return; }
     const next: Msg[] = [...msgs, { role: 'user', text: t }];
     setMsgs(next); setText(''); setBusy(true); setErr(null);
     try {
@@ -56,19 +57,26 @@ export function AiRuleDrawer({ onClose, onUse }: { onClose: () => void; onUse: (
       setText(t);
     } finally { setBusy(false); box.current?.focus(); }
   };
+  // Save the draft as a new rule, switched off, and hand it back to the list.
+  const [saving, setSaving] = useState(false);
+  const add = async () => {
+    if (!draft || saving) return;
+    setSaving(true); setErr(null);
+    try {
+      const j = await api('', { method: 'POST', body: JSON.stringify({ type: draft.type, name: draft.name, note: draft.note || '', tags: draft.tags || [], conditions: draft.conditions || {}, action: draft.action || {}, example: false, order: 1000, active: false }) });
+      onAdded(j.data);
+    } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
+  };
   const reset = () => { setMsgs([]); setDraft(null); setErr(null); setText(''); box.current?.focus(); };
   const st = draft ? stageOf(draft.type) : null;
   const StIcon = st?.icon;
 
   return (
     <Drawer width={720} icon={<Sparkles size={16} />} title="Add with AI"
-      subtitle="Say what the rule should do. Gemini drafts it; you check it in the editor and save."
+      subtitle="Say what the rule should do. Gemini drafts it; change it by chatting, then add it."
       onClose={onClose}
       actions={<>
         {msgs.length > 0 && <button className="c-btn" onClick={reset} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><RotateCcw size={13} /> Start over</button>}
-        <button className="c-btn c-btn-primary" disabled={!draft || busy} onClick={() => draft && onUse(draft)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-          Review and save <ArrowRight size={14} />
-        </button>
       </>}>
       <div className="c-ai">
         {msgs.length === 0 && (
@@ -105,12 +113,21 @@ export function AiRuleDrawer({ onClose, onUse }: { onClose: () => void; onUse: (
               {StIcon && <span className="c-stage-icon" aria-hidden><StIcon size={14} /></span>}
               <div style={{ minWidth: 0 }}>
                 <div className="name">{draft.name}</div>
-                <div className="c-field-help">{st?.label} · not saved yet</div>
+                <div className="c-field-help">{st?.label} · draft, not added yet</div>
               </div>
             </div>
             <p className="sentence">{describeRule(draft.type, draft.conditions || {}, draft.action || {}, namer)}</p>
             {draft.action?.searches?.length ? <SearchesSummary searches={draft.action.searches} /> : null}
             {draft.tags?.length ? <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>{draft.tags.map((t) => <span key={t} className="c-label-tag">{t}</span>)}</div> : null}
+            <div className="actions">
+              <button type="button" className="c-btn c-btn-primary" onClick={add} disabled={saving || busy} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <Plus size={14} /> {saving ? 'Adding…' : 'Add this rule'}
+              </button>
+              <button type="button" className="c-btn" onClick={() => onUse(draft)} disabled={saving || busy} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                Edit every field first <ArrowRight size={13} />
+              </button>
+              <span className="c-field-help">Added switched off. Turn it on in the list.</span>
+            </div>
           </section>
         )}
 
@@ -119,7 +136,7 @@ export function AiRuleDrawer({ onClose, onUse }: { onClose: () => void; onUse: (
         <form className="c-ai-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label className="sr-only" htmlFor="ai-say">{draft ? 'Change the draft' : 'Describe the rule'}</label>
           <textarea id="ai-say" ref={box} autoFocus rows={3} value={text} maxLength={2000}
-            placeholder={draft ? 'Change it, e.g. "make it 100 results" or "consultants only"' : 'e.g. Australia to Europe business: search Qatar and Emirates on NDC, plus Amadeus with 200 results'}
+            placeholder={draft ? 'Change it, e.g. "make it 100 results", or say "add it"' : 'e.g. Australia to Europe business: search Qatar and Emirates on NDC, plus Amadeus with 200 results'}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <div className="row">

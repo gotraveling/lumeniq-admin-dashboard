@@ -284,6 +284,8 @@ export default function FlightRulesPage() {
   const toggle = (r: Rule) => act(r.id, () => api(`/${r.id}`, { method: 'PUT', body: JSON.stringify({ active: !r.active }) }));
   // After a delete, offer Undo for a while; the change log can restore it later too.
   const [undo, setUndo] = useState<{ name: string; auditId: number } | null>(null);
+  // Just added with AI: saved switched off, one click to turn it on.
+  const [added, setAdded] = useState<{ id: number; name: string } | null>(null);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 20000); return () => clearTimeout(t); }, [undo]);
   const remove = (r: Rule) => {
     if (!window.confirm(`Delete "${r.name}"? You can undo it, or restore it later from the Change log.`)) return;
@@ -350,6 +352,17 @@ export default function FlightRulesPage() {
           <span>Deleted &ldquo;{undo.name}&rdquo;</span>
           <button type="button" onClick={undoDelete} style={{ all: 'unset', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>Undo</button>
           <button type="button" aria-label="Dismiss" onClick={() => setUndo(null)} style={{ all: 'unset', cursor: 'pointer', opacity: 0.7 }}>✕</button>
+        </div>
+      )}
+      {added && (
+        <div role="status" style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 120, display: 'flex', gap: 14, alignItems: 'center',
+          background: 'var(--c-fg)', color: 'var(--c-bg)', padding: '10px 14px', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.2)', fontSize: 13.5 }}>
+          <span>Added &ldquo;{added.name}&rdquo;. It is switched off.</span>
+          {rules.find((x) => x.id === added.id && !x.active) && (
+            <button type="button" onClick={async () => { const r = rules.find((x) => x.id === added.id); if (r) { await toggle(r); } setAdded(null); }}
+              style={{ all: 'unset', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>Turn it on</button>
+          )}
+          <button type="button" aria-label="Dismiss" onClick={() => setAdded(null)} style={{ all: 'unset', cursor: 'pointer', opacity: 0.7 }}>✕</button>
         </div>
       )}
       {!durable && <div className="c-error" style={{ marginBottom: 16 }}>The engine is storing rules in memory, so changes will be lost on restart.</div>}
@@ -452,7 +465,7 @@ export default function FlightRulesPage() {
                   const endsSoon = c.validUntil && !ended && c.validUntil <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
                   const hasSearches = r.action?.searches?.length > 0;
                   return (
-                    <article key={r.id} className={`c-rulecard${r.active ? '' : ' off'}`} style={{ opacity: pending === r.id ? 0.6 : 1 }} aria-label={r.name}>
+                    <article key={r.id} data-rule={r.id} className={`c-rulecard${r.active ? '' : ' off'}`} style={{ opacity: pending === r.id ? 0.6 : 1 }} aria-label={r.name}>
                       <header>
                         <div className="order">
                           <button className="c-icon-btn" aria-label={`Move ${r.name} up`} disabled={i === 0 || pending !== null} onClick={() => move(s.type, i, -1)}><ArrowUp size={13} /></button>
@@ -510,7 +523,11 @@ export default function FlightRulesPage() {
 
       {view === 'changes' && <AuditLog />}
 
-      {showAi && <AiRuleDrawer onClose={() => setShowAi(false)} onUse={(d) => { setShowAi(false); setEditing({ type: d.type, ai: d }); }} />}
+      {showAi && <AiRuleDrawer onClose={() => setShowAi(false)} onUse={(d) => { setShowAi(false); setEditing({ type: d.type, ai: d }); }}
+        onAdded={async (r) => {
+          setShowAi(false); go(groupOf(r.type)); await load(); setOpenRule(r.id); setAdded({ id: r.id, name: r.name });
+          setTimeout(() => document.querySelector(`[data-rule="${r.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+        }} />}
       {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
       {showGroups && <GroupsDrawer rules={rules} onClose={() => setShowGroups(false)} />}
       {showProfiles && <ProfilesDrawer rules={rules} onClose={() => setShowProfiles(false)} />}
