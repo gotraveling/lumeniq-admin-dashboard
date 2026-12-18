@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 import { parseShortcut, describeShortcut } from './_shortcut';
-import { FareRow, AirlineLogo } from './_fare';
+import { FareGroup, groupByOutbound, AirlineLogo } from './_fare';
+import { PopularRoutes } from './_routes';
 import { SourceTag } from '../_searches';
 import { useProfiles } from '../_profiles';
 
@@ -80,7 +81,6 @@ export default function FlightSearchPage() {
     { label: 'Paris, two seniors: Qatar senior fare', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01', adults: 2 }, ages: '62, 58' },
     { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: day(1), returnDate: day(8) } },
   ];
-  const routes = [...new Set(coverage.map((r) => `${r.origin}–${r.destination}`))].sort();
   const offers = res ? (view === 'staff' ? res.offers : res.b2cOffers) : [];
 
   return (
@@ -98,8 +98,9 @@ export default function FlightSearchPage() {
         <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
         <span>Prices are Google Flights samples, not our Amadeus or consolidator fares. They are here so you can see what each rule does.</span>
       </div>
+      <PopularRoutes coverage={coverage} busy={busy} onPick={(r) => { const next = { ...q, tripType: 'RT', adults: 1, flexDays: undefined, ...r }; setQ(next); setAges(''); run(next, ''); }} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
-        <span className="c-chip-label">Try an example:</span>
+        <span className="c-chip-label">See a rule at work:</span>
         {EXAMPLES.map((e) => (
           <button key={e.label} className="c-btn" disabled={busy} onClick={() => { const next = { ...q, tripType: 'RT', adults: 1, ...e.q }; const a = e.ages || ''; setQ(next); setAges(a); run(next, a); }}>{e.label}</button>
         ))}
@@ -142,9 +143,6 @@ export default function FlightSearchPage() {
             </button>
           </div>
         </form>
-        <div className="c-field-help" style={{ marginTop: 6 }}>
-          <strong style={{ fontWeight: 600 }}>Routes with sample data:</strong> {routes.length ? routes.join(', ') : 'loading…'}
-        </div>
       </div>
 
       {err && <div className="c-error" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
@@ -219,7 +217,7 @@ export default function FlightSearchPage() {
 
               {shownTab === 'fares' && (offers.length === 0
                 ? <div style={{ padding: 16, fontSize: 13, color: 'var(--c-fg-soft)' }}>No fares left after the rules.{staff && ' See the Removed tab.'}</div>
-                : <div className="c-fares">{offers.map((o: any, i: number) => <FareRow key={o.id} o={o} i={i} staff={staff} adults={q.adults} onOpen={() => setOpenId(o.id)} />)}</div>)}
+                : <div className="c-fares">{groupByOutbound(offers).map((g, i) => <FareGroup key={g[0].id} fares={g} i={i} staff={staff} adults={(ran || q).adults} onOpen={setOpenId} />)}</div>)}
 
               {shownTab === 'searches' && <SearchesCard res={res} />}
 
