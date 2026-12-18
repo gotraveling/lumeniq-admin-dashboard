@@ -475,6 +475,7 @@ function SearchesCard({ res }: { res: any }) {
                     {x.status === 'ok'
                       ? <span>{x.offers} <span className="c-field-help">· {(x.ms / 1000).toFixed(1)}s</span></span>
                       : <span className="c-pill c-pill-danger"><Timer size={11} /> {x.status === 'timeout' ? `Timed out ${(x.ms / 1000).toFixed(1)}s` : 'Failed'}</span>}
+                    {x.request && <MasterPricerRequest r={x.request} />}
                   </td>
                 );
               })}
@@ -484,6 +485,20 @@ function SearchesCard({ res }: { res: any }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+/** The Master Pricer message this search sent, read-only, so it can be checked against Amadeus's spec. */
+function MasterPricerRequest({ r }: { r: any }) {
+  return (
+    <details style={{ marginTop: 4 }}>
+      <summary className="c-field-help" style={{ cursor: 'pointer' }}>Request sent</summary>
+      <div className="c-field-help" style={{ margin: '6px 0' }}>
+        {r.message} → {r.replySummary}
+        {r.unsent?.length > 0 && <> · Checked on the results, no Master Pricer field: {r.unsent.join('; ')}{r.checkedAfter ? ` (${r.checkedAfter} removed)` : ''}</>}
+      </div>
+      <pre style={{ maxHeight: 320, maxWidth: 520, overflow: 'auto', fontSize: 11, background: 'var(--c-bg-soft, #f6f6f4)', padding: 8, borderRadius: 6, whiteSpace: 'pre' }}>{r.requestXml}</pre>
+    </details>
   );
 }
 

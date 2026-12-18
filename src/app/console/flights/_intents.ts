@@ -9,6 +9,8 @@ export const INTENTS: Intent[] = [
   { id: 'only', label: 'Only search certain airlines on a route', type: 'query', fields: ['onlyCarriers', 'preferCarriers', 'excludeCarriers'], name: 'Route: these airlines only' },
   { id: 'avoid', label: 'Avoid connecting via a hub', type: 'query', fields: ['avoidVia', 'preferCarriers'], name: 'Avoid connecting via' },
   { id: 'fares', label: 'Fare types, corporate code or result count', type: 'query', fields: ['fareTypes', 'corporateCode', 'maxRecommendations', 'maxStops'], name: 'Fare types' },
+  { id: 'leg', label: 'Different airlines or stops on the outbound or return', type: 'query', fields: ['appliesTo', 'onlyCarriers', 'excludeCarriers', 'maxStops', 'avoidVia'], name: 'Return: these airlines' },
+  { id: 'flex', label: 'Flexible dates, cabin or journey limits', type: 'query', fields: ['dateFlexDays', 'timeWindowHours', 'cabinMode', 'maxJourneyPercent', 'maxLayoverHours', 'noAirportChange'], name: 'Search shape' },
   { id: 'via', label: 'Also search via a hub', type: 'expand', fields: ['viaPoints'], name: 'Also search via' },
   { id: 'airline', label: 'Also search an airline on its own', type: 'expand', fields: ['carrierQueries'], name: 'Also search on' },
   { id: 'nearby', label: 'Also check other airports or cabins', type: 'expand', fields: ['altOrigins', 'altDestinations', 'altCabins'], name: 'Also search other airports' },

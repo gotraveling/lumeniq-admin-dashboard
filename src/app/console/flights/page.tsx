@@ -38,6 +38,13 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'fareTypes', label: 'Fare types', kind: 'multi', options: ['published', 'private', 'negotiated'] },
     { key: 'corporateCode', label: 'Corporate code', kind: 'text' },
     { key: 'maxRecommendations', label: 'Results to ask for', kind: 'number', hint: 'Up to 250' },
+    { key: 'appliesTo', label: 'Airlines, stops and connections apply to', kind: 'select', options: ['', 'outbound', 'return'], hint: 'Blank: every leg' },
+    { key: 'cabinMode', label: 'Cabin', kind: 'select', options: ['', 'mandatory', 'recommended', 'major'], hint: 'Every flight in the cabin, at least one, or the longest flight. Blank: at least one' },
+    { key: 'dateFlexDays', label: 'Flexible dates, ± days', kind: 'number', hint: 'Up to 3. A customer\'s own flexibility is kept' },
+    { key: 'timeWindowHours', label: 'Time window, ± hours', kind: 'number', hint: 'Used when the search gives a time' },
+    { key: 'maxJourneyPercent', label: 'Longest journey, % of the fastest', kind: 'number', hint: 'e.g. 150' },
+    { key: 'maxLayoverHours', label: 'Longest connection, hours', kind: 'number' },
+    { key: 'noAirportChange', label: 'No airport change on connections', kind: 'bool' },
   ],
   expand: [
     { key: 'altOrigins', label: 'Also search from', kind: 'codes', ref: 'airport' },
@@ -96,7 +103,7 @@ const ACTION_FIELDS: Record<string, Field[]> = {
 };
 
 const isEmpty = (v: any) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length);
-const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest: 'Cheaper one', EDIFACT: 'GDS' };
+const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest: 'Cheaper one', EDIFACT: 'GDS', outbound: 'Outbound only', return: 'Return only', mandatory: 'Every flight', recommended: 'At least one flight', major: 'Longest flight' };
 const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || OTHER_LABEL[o] || o;
 
 /** A rule's conditions or action, as labelled chips. */

@@ -40,7 +40,16 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
       if (has(a.fareTypes)) out.push(`${list(a.fareTypes, 'and')} fares`);
       if (a.corporateCode) out.push(`corporate code ${a.corporateCode}`);
       if (has(a.maxRecommendations)) out.push(`ask for ${a.maxRecommendations} results`);
-      return out.length ? `search Amadeus with ${out.join('; ')}` : '';
+      if (a.appliesTo && out.length) out.push(`airlines and connections on the ${a.appliesTo} only`);
+      if (a.cabinMode === 'mandatory') out.push('every flight in the cabin');
+      if (a.cabinMode === 'major') out.push('the longest flight in the cabin');
+      if (a.cabinMode === 'recommended') out.push('at least one flight in the cabin');
+      if (has(a.dateFlexDays) && Number(a.dateFlexDays) > 0) out.push(`dates ±${a.dateFlexDays} day${Number(a.dateFlexDays) > 1 ? 's' : ''}`);
+      if (has(a.timeWindowHours)) out.push(`times ±${a.timeWindowHours}h`);
+      if (has(a.maxJourneyPercent)) out.push(`journeys up to ${a.maxJourneyPercent}% of the fastest`);
+      if (has(a.maxLayoverHours)) out.push(`connections up to ${a.maxLayoverHours}h`);
+      if (a.noAirportChange) out.push('no airport change');
+      return out.length ? `search with ${out.join('; ')}` : '';
     case 'expand':
       if (has(a.viaPoints)) out.push(a.viaPoints.length === 1 ? `via ${pl(a.viaPoints)}` : `once via each of ${pl(a.viaPoints)}`);
       if (has(a.carrierQueries)) out.push(a.carrierQueries.length === 1 ? `on ${air(a.carrierQueries)} alone` : `once on each of ${air(a.carrierQueries)} alone`);
