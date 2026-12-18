@@ -14,6 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
+import HotelInterests from '@/components/console/HotelInterests';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -1311,6 +1312,13 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 </Field>
                 <Field label="Editorial blurb"><textarea className="c-input" rows={2} value={h.editorial || ''} onChange={(e) => setHotel(i, { editorial: e.target.value })} /></Field>
                 <Field label="Why this hotel (optional — shown on the card only when filled)"><textarea className="c-input" rows={3} value={h.whyThisHotel || ''} onChange={(e) => setHotel(i, { whyThisHotel: e.target.value })} /></Field>
+                {h.hotelId && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <Field label="Interests (same list as Manage hotel)">
+                      <HotelInterests hotelId={Number(h.hotelId)} />
+                    </Field>
+                  </div>
+                )}
                 {h.hotelId && (
                   <div style={{ gridColumn: '1 / -1' }}>
                     <PhotoPicker hotelId={h.hotelId} image={h.image} images={h.images} startOpen={focusHotel === h.hotelId}

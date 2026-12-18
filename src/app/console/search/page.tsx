@@ -16,6 +16,7 @@ import { useConsoleRole } from '@/lib/useConsoleRole';
 import { viaResizer } from '@/lib/imageUrl';
 import { useHotelIdentity, LookalikeNotice } from '../_hotelIdentity';
 import { HotelMemberDiscounts, MemberPriceLines } from '../_members';
+import HotelInterests from '@/components/console/HotelInterests';
 
 type HotelHit = {
   id: number;
@@ -4441,6 +4442,11 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                     The console always shows both.
                   </div>
                 </div>
+              </ManageGroup>
+
+              {/* ── Interests (same list as the collection editor) ── */}
+              <ManageGroup title="Interests">
+                <HotelInterests hotelId={Number(hotelId)} />
               </ManageGroup>
 
               {/* ── Pricing ── */}

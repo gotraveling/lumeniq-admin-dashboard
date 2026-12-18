@@ -16,16 +16,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
+import { INTERESTS } from '@/components/console/HotelInterests';
 
-const INTERESTS: Array<{ key: string; short: string; label: string }> = [
-  { key: 'diving', short: 'Diving', label: 'Diving & snorkelling' },
-  { key: 'wellness', short: 'Wellness', label: 'Wellness & spa' },
-  { key: 'food', short: 'Food', label: 'Food & dining' },
-  { key: 'underwater', short: 'Underwater', label: 'Underwater experiences' },
-  { key: 'family', short: 'Family', label: 'Family friendly' },
-  { key: 'honeymoon', short: 'Honeymoon', label: 'Honeymoon & romance' },
-  { key: 'surfing', short: 'Surfing', label: 'Surfing' },
-];
 const PAGE = 25;
 
 type Collection = { slug: string; title: string; status: string; moreRule?: unknown };
