@@ -375,9 +375,9 @@ export default function FlightRulesPage() {
                     <th style={{ width: 76 }}>Order</th>
                     <th style={{ width: '26%' }}>Rule</th>
                     <th style={{ width: '18%' }}>When</th>
-                    <th style={{ width: '36%', minWidth: 320 }}>Does</th>
-                    <th style={{ width: 64 }}>On</th>
-                    <th style={{ width: 76 }}><span className="sr-only">Actions</span></th>
+                    <th style={{ width: '34%', minWidth: 280 }}>Does</th>
+                    <th style={{ width: 56 }}>On</th>
+                    <th style={{ width: 112 }}><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -394,7 +394,10 @@ export default function FlightRulesPage() {
                       </td>
                       <td>
                         <div style={{ fontWeight: 600, color: r.active ? 'var(--c-fg)' : 'var(--c-fg-soft)' }}>
-                          {r.name}
+                          <button type="button" className="c-linkbtn" title="Edit this rule" onClick={() => setEditing(r)}
+                            style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline', textDecorationColor: 'var(--c-line)', textUnderlineOffset: 3 }}>
+                            {r.name}
+                          </button>
                           {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, verticalAlign: 'middle' }}>Example</span>}
                         </div>
                         {r.conditions?.validUntil && r.conditions.validUntil < new Date().toISOString().slice(0, 10) && (
