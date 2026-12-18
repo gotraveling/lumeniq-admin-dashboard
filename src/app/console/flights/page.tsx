@@ -8,13 +8,15 @@ import { INTENTS, STAGE_MODE, type Intent } from './_intents';
 import { describeRule } from './_describe';
 import { TryIt } from './_tryit';
 import { GroupsDrawer } from './_groups';
-import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge } from 'lucide-react';
+import { ProfilesDrawer } from './_profiles';
+import { SearchesEditor, SearchesSummary } from './_searches';
+import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge, Server } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
 // (real Google Flights results) until a live Amadeus / HH / NDC source is wired;
 // the rules don't change when the source does.
-type Field = { key: string; label: string; kind: 'codes' | 'number' | 'bool' | 'text' | 'select' | 'multi'; options?: string[]; hint?: string; hours?: boolean; unit?: string; ref?: RefKind };
+type Field = { key: string; label: string; kind: 'codes' | 'number' | 'bool' | 'text' | 'select' | 'multi' | 'date'; options?: string[]; hint?: string; hours?: boolean; unit?: string; ref?: RefKind };
 
 const AUDIENCE_LABEL: Record<string, string> = { b2c: 'Website', cug: 'Consultants' };
 
@@ -25,6 +27,9 @@ const CONDITION_FIELDS: Field[] = [
   { key: 'cabins', label: 'Cabins', kind: 'multi', options: ['economy', 'premium_economy', 'business', 'first'] },
   { key: 'channels', label: 'Channels', kind: 'multi', options: ['NDC', 'EDIFACT'] },
   { key: 'audience', label: 'Applies to', kind: 'select', options: ['', 'b2c', 'cug'], hint: 'Blank means website and consultants' },
+  { key: 'passengerTypes', label: 'Passengers', kind: 'multi', options: ['senior'] },
+  { key: 'validFrom', label: 'Valid from', kind: 'date' },
+  { key: 'validUntil', label: 'Valid until', kind: 'date', hint: 'Blank: no end date' },
 ];
 
 const ACTION_FIELDS: Record<string, Field[]> = {
@@ -75,6 +80,9 @@ const ACTION_FIELDS: Record<string, Field[]> = {
     { key: 'noOvernightLayover', label: 'No overnight layovers', kind: 'bool' },
     { key: 'noAirportChange', label: 'No airport changes', kind: 'bool' },
     { key: 'premiumCabinOnly', label: 'Remove mixed-cabin fares', kind: 'bool' },
+    { key: 'mixedOnlyIfNoFullCabin', label: 'Remove part-economy fares when the same airline has the whole trip in the cabin', kind: 'bool' },
+    { key: 'avoidVia', label: 'Avoid connecting via', kind: 'codes', ref: 'place', hint: 'e.g. Middle East. Better here than in the search: the fares are still found, then judged' },
+    { key: 'keepIfCheaperBy', label: '…unless it saves at least', kind: 'number', unit: 'AUD', hint: 'Keeps a fare via those places when it beats the best other fare by this much' },
     { key: 'directMeansNonStop', label: '"Direct" means truly non-stop', kind: 'bool' },
     { key: 'refundableOnly', label: 'Refundable fares only', kind: 'bool' },
     { key: 'minCheckedBags', label: 'At least this many checked bags', kind: 'number', hint: 'A weight allowance counts one bag per 23 kg' },
@@ -103,7 +111,7 @@ const ACTION_FIELDS: Record<string, Field[]> = {
 };
 
 const isEmpty = (v: any) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length);
-const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest: 'Cheaper one', EDIFACT: 'GDS', outbound: 'Outbound only', return: 'Return only', mandatory: 'Every flight', recommended: 'At least one flight', major: 'Longest flight' };
+const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest: 'Cheaper one', EDIFACT: 'GDS', outbound: 'Outbound only', return: 'Return only', mandatory: 'Every flight', recommended: 'At least one flight', major: 'Longest flight', senior: 'Senior (an adult 60+)' };
 const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || OTHER_LABEL[o] || o;
 
 /** A rule's conditions or action, as labelled chips. */
@@ -208,6 +216,7 @@ export default function FlightRulesPage() {
   };
   const [pending, setPending] = useState<number | null>(null);
   const [showGroups, setShowGroups] = useState(false);
+  const [showProfiles, setShowProfiles] = useState(false);
 
   const load = async () => {
     try {
@@ -255,6 +264,7 @@ export default function FlightRulesPage() {
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button className="c-btn c-btn-primary" onClick={() => startAdd()} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Plus size={14} /> Add rule</button>
+        <button className="c-btn" onClick={() => setShowProfiles(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Server size={14} /> Profiles</button>
         <button className="c-btn" onClick={() => setShowGroups(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Layers size={14} /> Regions and groups</button>
         <Link href="/console/flights/search" className="c-btn" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
           <Play size={14} /> Try in Flight search
@@ -357,6 +367,12 @@ export default function FlightRulesPage() {
                           {r.name}
                           {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, verticalAlign: 'middle' }}>Example</span>}
                         </div>
+                        {r.conditions?.validUntil && r.conditions.validUntil < new Date().toISOString().slice(0, 10) && (
+                          <span className="c-pill c-pill-muted" style={{ fontSize: 10.5, marginRight: 4 }}>Ended {r.conditions.validUntil}</span>
+                        )}
+                        {r.conditions?.validUntil && r.conditions.validUntil >= new Date().toISOString().slice(0, 10) && r.conditions.validUntil <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) && (
+                          <span className="c-pill c-pill-warn" style={{ fontSize: 10.5, marginRight: 4 }}>Ends {r.conditions.validUntil}</span>
+                        )}
                         {r.note && <div className="c-field-help" style={{ marginTop: 2 }}>{r.note}</div>}
                         {r.shadowedBy && (
                           <div style={{ marginTop: 4 }}>
@@ -367,7 +383,10 @@ export default function FlightRulesPage() {
                         )}
                       </td>
                       <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.conditions} fields={CONDITION_FIELDS} empty="All fares" /></td>
-                      <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} /></td>
+                      <td style={{ opacity: r.active ? 1 : 0.55 }}>
+                        {r.action?.searches?.length ? <SearchesSummary searches={r.action.searches} /> : null}
+                        <Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} empty={r.action?.searches?.length ? ' ' : undefined} />
+                      </td>
                       <td>
                         <button
                           className="c-switch" role="switch" aria-checked={r.active}
@@ -397,6 +416,7 @@ export default function FlightRulesPage() {
 
       {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
       {showGroups && <GroupsDrawer rules={rules} onClose={() => setShowGroups(false)} />}
+      {showProfiles && <ProfilesDrawer rules={rules} onClose={() => setShowProfiles(false)} />}
       {editing && <RuleEditor initial={editing} rules={rules} onClose={() => setEditing(null)} onSaved={() => { go(groupOf(editing.type)); setEditing(null); load(); }} />}
     </div>
   );
@@ -434,6 +454,13 @@ function FieldInput({ f, value, onChange }: { f: Field; value: any; onChange: (v
       {f.hint && <div className="c-field-help">{f.hint}</div>}
     </div>
   );
+  if (f.kind === 'date') return (
+    <div>
+      <label className="c-label" htmlFor={id}>{f.label}</label>
+      <input id={id} type="date" className="c-input" value={value || ''} onChange={(e) => onChange(e.target.value || undefined)} />
+      {f.hint && <div className="c-field-help">{f.hint}</div>}
+    </div>
+  );
   if (f.kind === 'codes') return (
     <div>
       <label className="c-label" htmlFor={id}>{f.label}</label>
@@ -441,20 +468,17 @@ function FieldInput({ f, value, onChange }: { f: Field; value: any; onChange: (v
       {f.hint && <div className="c-field-help">{f.hint}</div>}
     </div>
   );
-  const shown = f.kind === 'codes' ? (value || []).join(', ') : f.hours && value ? Math.round(value / 60) : value ?? '';
+  const shown = f.hours && value ? Math.round(value / 60) : value ?? '';
   return (
     <div>
       <label className="c-label" htmlFor={id}>{f.label}{f.unit ? ` (${f.unit})` : ''}</label>
       <input id={id} className="c-input" value={shown} placeholder={f.hint || ''}
         inputMode={f.kind === 'number' ? 'decimal' : undefined}
-        style={f.kind === 'codes' ? { fontFamily: 'var(--c-mono)', textTransform: 'uppercase' } : undefined}
         onChange={(e) => {
           const raw = e.target.value;
-          if (f.kind === 'codes') onChange(raw.trim() ? raw.toUpperCase().split(/[\s,]+/).filter(Boolean) : undefined);
-          else if (f.kind === 'number') onChange(raw === '' ? undefined : (f.hours ? Number(raw) * 60 : Number(raw)));
+          if (f.kind === 'number') onChange(raw === '' ? undefined : (f.hours ? Number(raw) * 60 : Number(raw)));
           else onChange(raw || undefined);
         }} />
-      {f.kind === 'codes' && f.hint && <div className="c-field-help">{f.hint}</div>}
     </div>
   );
 }
@@ -549,6 +573,12 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
       </div>
 
       <h3 style={{ fontSize: 13.5, margin: '0 0 10px', fontWeight: 650 }}>Does</h3>
+      {type === 'query' && (
+        <div style={{ marginBottom: 18 }}>
+          <SearchesEditor value={action.searches || []} onChange={(v) => setAction({ ...action, searches: v.length ? v : undefined })} />
+          {action.searches?.length > 0 && <div className="c-field-help" style={{ marginTop: 14 }}>Options below apply to every search above; a search&apos;s own setting overrides them.</div>}
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginBottom: 22 }}>
         {(ACTION_FIELDS[type] || []).filter((f) => showAll || intent!.fields.includes(f.key)).map((f) => (
           <div key={f.key} style={f.kind === 'multi' || f.kind === 'text' ? { gridColumn: '1 / -1' } : undefined}>

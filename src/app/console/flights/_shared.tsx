@@ -18,7 +18,7 @@ export type Rule = {
 
 export type Stage = { type: string; label: string; blurb: string; icon: any };
 export const STAGES: Stage[] = [
-  { type: 'query', label: 'Query options', icon: SlidersHorizontal, blurb: 'Per route: what goes into the search sent to Amadeus. Airlines, connection points, stops, fare types and how many results to ask for. The first matching rule, top to bottom, is used, and extra searches keep its options.' },
+  { type: 'query', label: 'Query options', icon: SlidersHorizontal, blurb: 'Per route: the searches to send, each to a profile (Amadeus, an airline NDC, web fares), with its airlines, cabin and result count. All of a rule\'s searches go at once and their results are merged. The first matching rule, top to bottom, is used.' },
   { type: 'expand', label: 'Extra searches', icon: Route, blurb: 'Send more searches than the standard one: other airports or cabins, one search per connection point or airline, and each direction one-way then paired. Results are merged and duplicates removed. Each search counts toward look-to-book.' },
   { type: 'source', label: 'Sources', icon: Network, blurb: 'Every search goes to Amadeus (GDS) and NDC at once. Set which channel an airline may be sold through, and how long to wait for a source before showing what came back.' },
   { type: 'window', label: 'Booking window', icon: Clock, blurb: 'Minimum time before departure.' },

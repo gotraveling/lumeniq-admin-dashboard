@@ -22,6 +22,8 @@ export function describeWhen(c: Record<string, any> = {}, n: Namer) {
   if (has(c.cabins)) parts.push(`in ${list(c.cabins.map((x: string) => CABIN[x] || x))}`);
   if (has(c.channels)) parts.push(`sold on ${list(c.channels.map((x: string) => CHANNEL[x] || x))}`);
   if (c.audience) parts.push(c.audience === 'b2c' ? 'on the website' : 'for consultants');
+  if (c.passengerTypes?.includes('senior')) parts.push('with a senior traveller');
+  if (c.validFrom || c.validUntil) parts.push(c.validFrom && c.validUntil ? `from ${c.validFrom} to ${c.validUntil}` : c.validUntil ? `until ${c.validUntil}` : `from ${c.validFrom}`);
   return parts.length ? `For ${parts.join(', ')}` : 'For every search';
 }
 
@@ -49,6 +51,11 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
       if (has(a.maxJourneyPercent)) out.push(`journeys up to ${a.maxJourneyPercent}% of the fastest`);
       if (has(a.maxLayoverHours)) out.push(`connections up to ${a.maxLayoverHours}h`);
       if (a.noAirportChange) out.push('no airport change');
+      if (has(a.searches)) {
+        const n = a.searches.filter((x: any) => x.active !== false).length;
+        const profs = [...new Set(a.searches.map((x: any) => x.profile))].join(', ');
+        return `send ${n} search${n === 1 ? '' : 'es'} (${profs})${out.length ? `, all with ${out.join('; ')}` : ''}`;
+      }
       return out.length ? `search with ${out.join('; ')}` : '';
     case 'expand':
       if (has(a.viaPoints)) out.push(a.viaPoints.length === 1 ? `via ${pl(a.viaPoints)}` : `once via each of ${pl(a.viaPoints)}`);
@@ -66,6 +73,8 @@ export function describeDoes(type: string, a: Record<string, any> = {}, n: Namer
     case 'window':
       return has(a.minHoursBeforeDeparture) ? `hide fares departing within ${a.minHoursBeforeDeparture} hours${a.message ? ` and show "${a.message}"` : ''}` : '';
     case 'filter':
+      if (a.mixedOnlyIfNoFullCabin) out.push('that are part economy when the same airline has the whole trip in the cabin');
+      if (has(a.avoidVia)) out.push(`connecting via ${pl(a.avoidVia)}${a.keepIfCheaperBy ? ` unless they save $${a.keepIfCheaperBy} or more` : ''}`);
       if (has(a.excludeCarriers)) out.push(`on ${air(a.excludeCarriers)}`);
       if (has(a.includeOnlyCarriers)) out.push(`not on ${air(a.includeOnlyCarriers)}`);
       if (has(a.maxStops)) out.push(`with more than ${a.maxStops} stop${Number(a.maxStops) === 1 ? '' : 's'}`);

@@ -7,6 +7,7 @@ import {
   CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound, Luggage, Layers, Coins,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
+import { parseShortcut } from './_shortcut';
 
 // Flight search for staff: same engine and rules the website will use, with
 // the net, markup and every rule that touched each fare. The customer view is
@@ -53,6 +54,17 @@ export default function FlightSearchPage() {
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const set = (k: string, v: any) => setQ({ ...q, [k]: v });
+  // The From box also takes a shortcut (sydlon1103/2503), read on Enter or
+  // when the box loses focus, so the return date can still be typed.
+  const [fromText, setFromText] = useState(q.origin);
+  useEffect(() => { setFromText(q.origin); }, [q.origin]);
+  const applyShortcut = () => {
+    const sc = parseShortcut(fromText);
+    if (!sc) return null;
+    const next = { ...q, ...sc, returnDate: sc.returnDate || q.returnDate };
+    setQ(next);
+    return next;
+  };
   const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   // One click per thing worth trying: each one shows a rule at work.
   const EXAMPLES: { label: string; q: Partial<typeof q>; ages?: string }[] = [
@@ -91,9 +103,11 @@ export default function FlightSearchPage() {
       </div>
 
       <div className="c-card" style={{ padding: 16, marginBottom: 16 }}>
-        <form onSubmit={(e) => { e.preventDefault(); run(); }}>
+        <form onSubmit={(e) => { e.preventDefault(); run(applyShortcut() || q); }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 10, alignItems: 'end' }}>
-            <div><label className="c-label" htmlFor="t-from">From</label><input id="t-from" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={q.origin} maxLength={3} onChange={(e) => set('origin', e.target.value.toUpperCase())} /></div>
+            <div><label className="c-label" htmlFor="t-from">From</label><input id="t-from" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={fromText} maxLength={24} aria-describedby="t-from-help"
+              onChange={(e) => { const v = e.target.value.toUpperCase(); setFromText(v); if (/^[A-Z]{3}$/.test(v)) set('origin', v); }}
+              onBlur={() => { if (!applyShortcut()) setFromText(q.origin); }} /></div>
             <div><label className="c-label" htmlFor="t-to">To</label><input id="t-to" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={q.destination} maxLength={3} onChange={(e) => set('destination', e.target.value.toUpperCase())} /></div>
             <div><label className="c-label" htmlFor="t-dep">Depart</label><input id="t-dep" className="c-input" type="date" value={q.departDate} onChange={(e) => set('departDate', e.target.value)} /></div>
             <div><label className="c-label" htmlFor="t-ret">Return</label><input id="t-ret" className="c-input" type="date" value={q.returnDate} disabled={q.tripType !== 'RT'} onChange={(e) => set('returnDate', e.target.value)} /></div>
@@ -112,7 +126,11 @@ export default function FlightSearchPage() {
             </button>
           </div>
         </form>
-        <div className="c-field-help" style={{ marginTop: 10 }}>
+        <div id="t-from-help" className="c-field-help" style={{ marginTop: 10 }}>
+          <strong style={{ fontWeight: 600 }}>Shortcut:</strong> type <span className="c-code">sydlon1103</span> in From for Sydney–London on 11 March, back 14 days later;
+          <span className="c-code">sydlon1103/2503</span> sets the return; add <span className="c-code">ow</span> for one way, or <span className="c-code">y w j f</span> for the cabin.
+        </div>
+        <div className="c-field-help" style={{ marginTop: 6 }}>
           <strong style={{ fontWeight: 600 }}>Routes with sample data:</strong> {routes.length ? routes.join(', ') : 'loading…'}
         </div>
       </div>
@@ -123,6 +141,9 @@ export default function FlightSearchPage() {
           <div className="c-card" style={{ marginBottom: 16 }}>
             <div className="c-card-head" style={{ flexWrap: 'wrap', gap: 12, justifyContent: 'flex-start' }}>
               <span className="c-pill c-pill-muted"><Plane size={12} /> {res.simulated ? 'Simulation (Google Flights data)' : res.supplier}</span>
+              <span className={`c-pill ${res.queryRule ? 'c-pill-accent' : 'c-pill-muted'}`} title="The query rule that chose the searches">
+                <ListChecks size={12} /> {res.queryRule ? <>Rule: {res.queryRule.name}</> : 'No query rule matched: standard search'}
+              </span>
               <span className="c-pill c-pill-muted">{res.searches.length} {res.searches.length === 1 ? 'search' : 'searches'} run</span>
               <span className="c-pill c-pill-success"><CircleCheck size={12} /> {res.offers.length} fares shown</span>
               <span className={`c-pill ${res.removed.length ? 'c-pill-danger' : 'c-pill-muted'}`}><CircleX size={12} /> {res.removed.length} removed</span>
@@ -231,7 +252,7 @@ export default function FlightSearchPage() {
 
           {openId && (() => {
             const o = offers.find((x: any) => x.id === openId);
-            return o ? <FareDetail o={o} staff={view === 'staff'} adults={q.adults} onClose={() => setOpenId(null)} /> : null;
+            return o ? <FareDetail rule={res?.queryRule?.name} o={o} staff={view === 'staff'} adults={q.adults} onClose={() => setOpenId(null)} /> : null;
           })()}
 
           {view === 'staff' && res.removed.length > 0 && (
@@ -264,7 +285,7 @@ const hm = (iso?: string) => (iso ? iso.slice(11, 16) : '');
 const dmy = (iso?: string) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 const dur = (m?: number) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '');
 
-function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adults: number; onClose: () => void }) {
+function FareDetail({ o, staff, adults, onClose, rule }: { o: any; staff: boolean; adults: number; onClose: () => void; rule?: string }) {
   const route = `${o.slices?.[0]?.origin?.code}–${o.slices?.[0]?.destination?.code}`;
   return (
     <Drawer
@@ -280,7 +301,7 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
         {o.mixedCabin && <span className="c-pill c-pill-warn">Mixed cabin</span>}
         <span className="c-pill c-pill-muted">{o.stops === 0 ? 'Non-stop' : `${o.stops} stop${o.stops > 1 ? 's' : ''} each way`}</span>
         {o.fareFamily?.name && <span className="c-pill c-pill-muted">{o.fareFamily.name}</span>}
-        {staff && <span className={`c-pill ${o.channel === 'NDC' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span>}
+        {staff && <span className={`c-pill ${o.channel === 'NDC' || o.channel === 'WEB' ? 'c-pill-accent' : 'c-pill-muted'}`}>{o.channel === 'EDIFACT' ? 'GDS' : o.channel}</span>}
         {staff && o.fareType && <span className={`c-pill ${o.fareType === 'published' ? 'c-pill-muted' : 'c-pill-success'}`} style={{ textTransform: 'capitalize' }}>{o.fareType}</span>}
       </div>
 
@@ -288,7 +309,8 @@ function FareDetail({ o, staff, adults, onClose }: { o: any; staff: boolean; adu
         <section style={{ marginBottom: 22 }}>
           <h3 style={{ fontSize: 13.5, fontWeight: 650, margin: '0 0 8px' }}>Where it came from</h3>
           <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
-            {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong></span></li>}
+            {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong>{o.profile ? <> (profile <span className="c-code">{o.profile}</span>)</> : null}</span></li>}
+            {rule && <li><ListChecks size={14} aria-hidden /><span>Rule: {rule}</span></li>}
             {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the standard search alone did not return it)' : ''}</span></li>}
             {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
             {o.seniorNote && <li><UserRound size={14} aria-hidden /><span>Senior pricing: {o.seniorNote}</span></li>}
@@ -439,7 +461,7 @@ function SearchesCard({ res }: { res: any }) {
       <div className="c-card-head" style={{ justifyContent: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <Search size={15} aria-hidden />
         <h3 id="searches-title" style={{ fontSize: 13.5, fontWeight: 650, margin: 0 }}>Searches sent</h3>
-        <span className="c-field-help">{res.searches.length} searches × 3 sources, each waits up to {res.timeoutSeconds}s · {(res.ms / 1000).toFixed(1)}s total</span>
+        <span className="c-field-help">{res.searches.length} searches, {res.searches.reduce((n: number, s: any) => n + (s.sources || []).filter((x: any) => x.status !== 'skipped').length, 0)} calls · {(res.ms / 1000).toFixed(1)}s total</span>
       </div>
       {res.merging?.lines?.length > 0 && (
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
@@ -458,33 +480,67 @@ function SearchesCard({ res }: { res: any }) {
         </div>
       )}
       <table className="c-table">
-        <thead><tr><th>Search</th><th>Type</th><th>Amadeus (GDS)</th><th>HitchHiker (NDC)</th><th>TPConnects (NDC)</th><th className="num">Fares</th></tr></thead>
+        <thead><tr><th>Search</th><th>Type</th><th>Sent to</th><th className="num">Fares</th><th>Added to the results</th></tr></thead>
         <tbody>
           {res.searches.map((s: any, i: number) => (
             <tr key={i}>
               <td>
                 <div style={{ fontWeight: 500 }}>{s.reason}</div>
                 {s.options && <div className="c-field-help">{s.options}</div>}
+                {s.kept?.maxElapsedMinutes && <div className="c-field-help">MCRE max elapsed {s.kept.maxElapsedMinutes}: kept, not used yet</div>}
               </td>
               <td><span className={`c-pill ${s.kind === 'standard' ? 'c-pill-muted' : 'c-pill-accent'}`}>{KIND_LABEL[s.kind] || s.kind}</span></td>
-              {['Amadeus (GDS)', 'HitchHiker (NDC)', 'TPConnects (NDC)'].map((src) => {
-                const x = (s.sources || []).find((y: any) => y.source === src);
-                if (!x) return <td key={src}>–</td>;
-                return (
-                  <td key={src} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {x.status === 'ok'
-                      ? <span>{x.offers} <span className="c-field-help">· {(x.ms / 1000).toFixed(1)}s</span></span>
-                      : <span className="c-pill c-pill-danger"><Timer size={11} /> {x.status === 'timeout' ? `Timed out ${(x.ms / 1000).toFixed(1)}s` : 'Failed'}</span>}
+              <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {(s.sources || []).map((x: any) => (
+                  <div key={x.profile || x.source} style={{ marginBottom: 2 }}>
+                    <span className="c-code" title={x.source}>{x.profile || x.source}</span>{' '}
+                    {x.status === 'ok' && <span>{x.offers}{x.priceGuide ? ' (price guide)' : ''} <span className="c-field-help">· {(x.ms / 1000).toFixed(1)}s</span></span>}
+                    {x.status === 'skipped' && <span className="c-field-help">skipped: {x.note}</span>}
+                    {x.status === 'not connected' && <span className="c-pill c-pill-muted">Not connected</span>}
+                    {(x.status === 'timeout' || x.status === 'error') && <span className="c-pill c-pill-danger"><Timer size={11} /> {x.status === 'timeout' ? `Timed out ${(x.ms / 1000).toFixed(1)}s` : 'Failed'}</span>}
                     {x.request && <MasterPricerRequest r={x.request} />}
-                  </td>
-                );
-              })}
+                  </div>
+                ))}
+              </td>
               <td className="num">{s.offers}</td>
+              <td style={{ fontSize: 12.5 }}>
+                {s.contributed ? (
+                  s.contributed.fares
+                    ? <>
+                        {s.contributed.fares} shown{s.contributed.onlyHere ? <>, <strong>{s.contributed.onlyHere} only here</strong></> : ''} · from {money(s.contributed.cheapest)}
+                        {s.contributed.foundBest && <span className="c-pill c-pill-success" style={{ marginLeft: 6, fontSize: 10.5 }}>Found the cheapest</span>}
+                      </>
+                    : <span className="c-field-help">Nothing the others didn&apos;t find</span>
+                ) : '–'}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {res.priceGuide && <PriceGuide g={res.priceGuide} />}
     </section>
+  );
+}
+
+/** Google's cheapest per airline beside ours: a gap shows where a search is missing fares. */
+function PriceGuide({ g }: { g: any }) {
+  return (
+    <div style={{ padding: '12px 16px', borderTop: '1px solid var(--c-line-soft)' }}>
+      <div className="c-label" style={{ marginBottom: 6 }}>Google price guide <span className="c-field-help" style={{ fontWeight: 400 }}>· {g.note}</span></div>
+      <table className="c-table" style={{ maxWidth: 520 }}>
+        <thead><tr><th>Airline</th><th className="num">Google</th><th className="num">Ours</th><th className="num">Gap</th></tr></thead>
+        <tbody>
+          {g.byAirline.map((r: any) => (
+            <tr key={r.carrier}>
+              <td><span className="c-code">{r.carrier}</span></td>
+              <td className="num">{money(r.google)}</td>
+              <td className="num">{r.ours === null ? <span className="c-field-help">not found</span> : money(r.ours)}</td>
+              <td className="num">{r.ours === null ? '–' : <span style={{ color: r.ours > r.google ? 'var(--c-danger)' : undefined }}>{r.ours > r.google ? '+' : ''}{money(r.ours - r.google)}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
