@@ -4,7 +4,14 @@
  * A hotel's interests (diving, wellness, family ...) as tick chips. One
  * component, used in Manage hotel (/console/search) and on each hotel in the
  * collection editor (/console/collections), so both edit the same saved list
- * (hotel-api hotel_interests, stored per property). Saves on every tick.
+ * (hotel-api hotel_interests, stored per property). A tick saves at once.
+ *
+ * "Suggest with AI" asks hotel-api (Gemini, from the hotel's own text) and
+ * pre-ticks the answer in amber; nothing is stored until someone clicks Save.
+ * The AI never proposes Honeymoon.
+ *
+ * BulkInterestSuggest does the same for every hotel in a collection that has
+ * no interests yet, with one "Save all".
  */
 
 import { useEffect, useState } from 'react';
@@ -21,16 +28,64 @@ export const INTERESTS: Array<{ key: string; short: string; label: string }> = [
   { key: 'surfing', short: 'Surfing', label: 'Surfing' },
 ];
 
-export default function HotelInterests({ hotelId }: { hotelId: number }) {
+type Suggestion = { hotelId: number; name?: string; saved: string[]; suggested: string[]; source: string; error?: string };
+
+async function saveInterests(hotelId: number, interests: string[], updatedBy: string): Promise<string[]> {
+  const res = await fetch(`/api/admin/interests?hotelId=${hotelId}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ interests, updatedBy }),
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error(d.error || 'Save failed');
+  return Array.isArray(d.interests) ? d.interests : interests;
+}
+
+async function suggestInterests(hotelIds: number[], onlyEmpty: boolean): Promise<Suggestion[]> {
+  const res = await fetch('/api/admin/interests', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hotelIds, onlyEmpty }),
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error(d.error || 'Suggest failed');
+  return d.hotels || [];
+}
+
+function Chips({ value, highlight, disabled, onToggle }: {
+  value: string[]; highlight?: string[]; disabled?: boolean; onToggle: (key: string) => void;
+}) {
+  return (
+    <>
+      {INTERESTS.map((i) => {
+        const on = value.includes(i.key);
+        const amber = on && !!highlight?.includes(i.key);
+        return (
+          <label key={i.key} title={amber ? `${i.label} — suggested, not saved yet` : i.label} style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5,
+            padding: '4px 10px', borderRadius: 999, cursor: disabled ? 'default' : 'pointer',
+            border: amber ? '1px dashed #d97706' : `1px solid ${on ? 'var(--c-accent, #111)' : 'var(--c-border, #d4d4d8)'}`,
+            background: amber ? '#fef3c7' : on ? 'var(--c-accent-soft, #f4f4f5)' : 'transparent',
+            fontWeight: on ? 600 : 400, opacity: disabled ? 0.6 : 1,
+          }}>
+            <input type="checkbox" checked={on} disabled={disabled} onChange={() => onToggle(i.key)} />
+            {i.short}
+          </label>
+        );
+      })}
+    </>
+  );
+}
+
+export default function HotelInterests({ hotelId, reloadKey = 0 }: { hotelId: number; reloadKey?: number }) {
   const [user] = useAuthState(auth);
   const [saved, setSaved] = useState<string[] | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<{ list: string[]; suggested: string[] } | null>(null);
+  const [busy, setBusy] = useState<'' | 'saving' | 'suggesting'>('');
   const [err, setErr] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     let off = false;
-    setSaved(null); setErr(null); setSavedAt(null);
+    setSaved(null); setErr(null); setNote(null); setPending(null);
     fetch(`/api/admin/interests?hotelId=${hotelId}`, { cache: 'no-store' })
       .then(async (r) => {
         const d = await r.json();
@@ -39,58 +94,166 @@ export default function HotelInterests({ hotelId }: { hotelId: number }) {
       })
       .catch((e) => { if (!off) { setSaved([]); setErr((e as Error).message); } });
     return () => { off = true; };
-  }, [hotelId]);
+  }, [hotelId, reloadKey]);
 
-  const toggle = async (key: string) => {
-    if (!saved || saving) return;
+  const by = user?.email || 'console';
+
+  const save = async (next: string[]) => {
     const before = saved;
-    const next = saved.includes(key) ? saved.filter((k) => k !== key) : [...saved, key];
-    setSaved(next); setSaving(true); setErr(null);
+    setSaved(next); setBusy('saving'); setErr(null); setNote(null);
     try {
-      const res = await fetch(`/api/admin/interests?hotelId=${hotelId}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interests: next, updatedBy: user?.email || 'console' }),
-      });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Save failed');
-      setSaved(Array.isArray(d.interests) ? d.interests : next);
-      setSavedAt(Date.now());
+      setSaved(await saveInterests(hotelId, next, by));
+      setPending(null);
+      setNote('Saved');
     } catch (e) {
       setSaved(before);
       setErr((e as Error).message);
     } finally {
-      setSaving(false);
+      setBusy('');
     }
   };
+
+  const toggle = (key: string) => {
+    if (!saved || busy) return;
+    if (pending) {
+      const list = pending.list.includes(key) ? pending.list.filter((k) => k !== key) : [...pending.list, key];
+      setPending({ ...pending, list });
+      return;
+    }
+    void save(saved.includes(key) ? saved.filter((k) => k !== key) : [...saved, key]);
+  };
+
+  const suggest = async () => {
+    if (!saved) return;
+    setBusy('suggesting'); setErr(null); setNote(null);
+    try {
+      const [r] = await suggestInterests([hotelId], false);
+      const add = (r?.suggested || []).filter((k) => !saved.includes(k));
+      if (!add.length) { setNote('AI found nothing new to add'); return; }
+      setPending({ list: [...saved, ...add], suggested: add });
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const shown = pending ? pending.list : saved || [];
 
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-        {INTERESTS.map((i) => {
-          const on = !!saved?.includes(i.key);
-          return (
-            <label key={i.key} title={i.label} style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5,
-              padding: '4px 10px', borderRadius: 999, cursor: saved ? 'pointer' : 'default',
-              border: `1px solid ${on ? 'var(--c-accent, #111)' : 'var(--c-border, #d4d4d8)'}`,
-              background: on ? 'var(--c-accent-soft, #f4f4f5)' : 'transparent',
-              fontWeight: on ? 600 : 400, opacity: saved ? 1 : 0.5,
-            }}>
-              <input type="checkbox" checked={on} disabled={!saved || saving} onChange={() => void toggle(i.key)} />
-              {i.short}
-            </label>
-          );
-        })}
-        <span style={{ fontSize: 11.5, minWidth: 60 }}>
-          {!saved && <span style={{ color: 'var(--c-fg-muted)' }}>Loading…</span>}
-          {saving && <span style={{ color: 'var(--c-fg-muted)' }}>Saving…</span>}
-          {!saving && savedAt && <span style={{ color: 'var(--c-success, #047857)' }}>Saved</span>}
-        </span>
+        <Chips value={shown} highlight={pending?.suggested} disabled={!saved || !!busy} onToggle={toggle} />
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 }}>
+        {pending ? (
+          <>
+            <button type="button" className="c-btn c-btn-primary" disabled={!!busy} onClick={() => void save(pending.list)}>
+              {busy === 'saving' ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" className="c-btn" disabled={!!busy} onClick={() => setPending(null)}>Discard</button>
+            <span style={{ fontSize: 11.5, color: '#92400e' }}>Amber = AI suggestion, not saved yet. Untick any that are wrong, then Save.</span>
+          </>
+        ) : (
+          <button type="button" className="c-btn" disabled={!saved || !!busy} onClick={() => void suggest()}
+            title="Reads the hotel's own description and amenities. Never suggests Honeymoon.">
+            {busy === 'suggesting' ? 'Asking AI…' : 'Suggest with AI'}
+          </button>
+        )}
+        {!saved && <span style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>Loading…</span>}
+        {busy === 'saving' && !pending && <span style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>Saving…</span>}
+        {!busy && note && <span style={{ fontSize: 11.5, color: note === 'Saved' ? 'var(--c-success, #047857)' : 'var(--c-fg-muted)' }}>{note}</span>}
       </div>
       {err && <div style={{ fontSize: 12, color: 'var(--c-danger, #b91c1c)', marginTop: 4 }}>{err}</div>}
       <div style={{ fontSize: 10.5, color: 'var(--c-fg-muted)', marginTop: 4 }}>
-        Saves on tick. Same list in Manage hotel, the collection editor and Hotel interests.
+        A tick saves at once. Same list in Manage hotel, the collection editor and Hotel interests.
       </div>
+    </div>
+  );
+}
+
+/** Collection editor: AI suggestions for every hotel with no interests yet. */
+export function BulkInterestSuggest({ hotels, onSaved }: {
+  hotels: Array<{ hotelId?: number | null; name?: string }>;
+  onSaved?: () => void;
+}) {
+  const [user] = useAuthState(auth);
+  const [rows, setRows] = useState<Array<Suggestion & { list: string[]; status?: string }> | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const ids = [...new Set(hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0))];
+  const nameOf = (id: number) => hotels.find((h) => Number(h.hotelId) === id)?.name;
+
+  const run = async () => {
+    setErr(null); setRows(null);
+    const found: Array<Suggestion & { list: string[] }> = [];
+    let skipped = 0;
+    try {
+      // Small batches: each hotel is one model call (~5s).
+      for (let i = 0; i < ids.length; i += 4) {
+        setProgress(`Asking AI… ${Math.min(i + 4, ids.length)}/${ids.length}`);
+        for (const r of await suggestInterests(ids.slice(i, i + 4), true)) {
+          if (r.source === 'skipped') { skipped++; continue; }
+          if (r.suggested?.length) found.push({ ...r, name: nameOf(r.hotelId) || r.name, list: r.suggested });
+        }
+      }
+      setRows(found);
+      setProgress(`${found.length} hotel${found.length === 1 ? '' : 's'} with suggestions · ${skipped} already have interests (left alone)`);
+    } catch (e) {
+      setErr((e as Error).message); setProgress(null);
+    }
+  };
+
+  const toggle = (id: number, key: string) => setRows((prev) => prev && prev.map((r) => r.hotelId !== id ? r
+    : { ...r, list: r.list.includes(key) ? r.list.filter((k) => k !== key) : [...r.list, key] }));
+
+  const saveAll = async () => {
+    if (!rows) return;
+    let ok = 0;
+    for (const r of rows) {
+      if (r.status === 'Saved' || !r.list.length) continue;
+      setRows((prev) => prev && prev.map((x) => x.hotelId === r.hotelId ? { ...x, status: 'Saving…' } : x));
+      try {
+        await saveInterests(r.hotelId, r.list, user?.email || 'console');
+        ok++;
+        setRows((prev) => prev && prev.map((x) => x.hotelId === r.hotelId ? { ...x, status: 'Saved' } : x));
+      } catch (e) {
+        setRows((prev) => prev && prev.map((x) => x.hotelId === r.hotelId ? { ...x, status: (e as Error).message } : x));
+      }
+    }
+    setProgress(`Saved ${ok} hotel${ok === 1 ? '' : 's'}`);
+    onSaved?.();
+  };
+
+  const running = !!progress && progress.startsWith('Asking');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" className="c-btn" onClick={() => void run()} disabled={running || !ids.length}
+          title="AI reads each hotel's own description. Hotels that already have interests are left alone. Never suggests Honeymoon.">
+          Suggest interests for hotels with none
+        </button>
+        {rows && rows.length > 0 && (
+          <button type="button" className="c-btn c-btn-primary" onClick={() => void saveAll()}
+            disabled={rows.every((r) => r.status === 'Saved')}>Save all suggestions</button>
+        )}
+        {rows && <button type="button" className="c-btn" onClick={() => { setRows(null); setProgress(null); }}>Close</button>}
+        {progress && <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{progress}</span>}
+      </div>
+      {err && <div style={{ fontSize: 12, color: 'var(--c-danger, #b91c1c)', marginTop: 4 }}>{err}</div>}
+      {rows && rows.length > 0 && (
+        <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+          <div style={{ fontSize: 11.5, color: '#92400e' }}>Amber = AI suggestion, not saved yet. Untick any that are wrong, then Save all.</div>
+          {rows.map((r) => (
+            <div key={r.hotelId} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 13, minWidth: 220 }}>{r.name || `#${r.hotelId}`}</strong>
+              <Chips value={r.list} highlight={r.status === 'Saved' ? [] : r.list} disabled={r.status === 'Saved' || r.status === 'Saving…'}
+                onToggle={(k) => toggle(r.hotelId, k)} />
+              {r.status && <span style={{ fontSize: 11.5, color: r.status === 'Saved' ? 'var(--c-success, #047857)' : 'var(--c-fg-muted)' }}>{r.status}</span>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
  * GET  ?collection=<slug>&list=page    → the collection's hotels { hotels: [{ hotelId, name }] }
  * GET  ?collection=<slug>&list=more    → its Load More hotels
  * PUT  ?hotelId=123  { interests, updatedBy }
+ * POST { hotelIds, onlyEmpty }       → AI suggestions per hotel (nothing saved)
  */
 const HOTEL_API_URL = process.env.HOTEL_API_URL
   || process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -62,6 +63,23 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {
     console.error('[admin/interests PUT] error:', err);
+    return NextResponse.json({ error: 'proxy_failed' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
+  try {
+    const body = await request.json();
+    const res = await fetch(`${HOTEL_API_URL}/api/interests/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+      body: JSON.stringify(body),
+    });
+    return NextResponse.json(await res.json(), { status: res.status });
+  } catch (err) {
+    console.error('[admin/interests POST] error:', err);
     return NextResponse.json({ error: 'proxy_failed' }, { status: 500 });
   }
 }

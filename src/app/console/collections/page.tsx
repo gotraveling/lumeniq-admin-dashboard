@@ -14,7 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
-import HotelInterests from '@/components/console/HotelInterests';
+import HotelInterests, { BulkInterestSuggest } from '@/components/console/HotelInterests';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -751,6 +751,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
   // a key would open and collapse together.
   const rowKey = (h: CollectionHotel, i: number) =>
     (h.hotelId ? `id:${h.hotelId}:${h.sectionId ?? 'main'}` : `idx:${i}`);
+  const [interestsReload, setInterestsReload] = useState(0);
   // One hotel open at a time, in a drawer on the right (the pattern Bookings
   // and B2B Search use). Inline expanding rows turned the list into a wall of
   // forms and you lost your place (Murali, Dec 2026).
@@ -1104,6 +1105,10 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
               title="Add an enquiry-only entry with no linked hotel">+ Manual entry</button>
           </div>
         </details>
+        <details style={{ margin: '4px 0 8px' }}>
+          <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--c-fg-soft)' }}>Interests tools</summary>
+          <BulkInterestSuggest hotels={value.hotels} onSaved={() => setInterestsReload((n) => n + 1)} />
+        </details>
         {pricesMsg && <div style={{ color: pricesMsg.ok ? 'var(--c-success)' : 'var(--c-warning, #b45309)', fontSize: 12, marginBottom: 8 }}>{pricesMsg.text}</div>}
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}
@@ -1315,7 +1320,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 {h.hotelId && (
                   <div style={{ gridColumn: '1 / -1' }}>
                     <Field label="Interests (same list as Manage hotel)">
-                      <HotelInterests hotelId={Number(h.hotelId)} />
+                      <HotelInterests hotelId={Number(h.hotelId)} reloadKey={interestsReload} />
                     </Field>
                   </div>
                 )}
