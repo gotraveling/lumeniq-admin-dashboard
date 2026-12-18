@@ -11,6 +11,8 @@ export type Rule = {
   conditions: Record<string, any>; action: Record<string, any>; note?: string | null;
   /** Written by us as a starting point; cleared the first time someone saves it. */
   example?: boolean;
+  /** Set by the engine: an active rule above this one catches every fare it would, so this one never runs. */
+  shadowedBy?: { id: number; name: string };
   updatedBy?: string | null; updatedAt?: string | null;
 };
 

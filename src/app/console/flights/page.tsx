@@ -351,6 +351,13 @@ export default function FlightRulesPage() {
                           {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, verticalAlign: 'middle' }}>Example</span>}
                         </div>
                         {r.note && <div className="c-field-help" style={{ marginTop: 2 }}>{r.note}</div>}
+                        {r.shadowedBy && (
+                          <div style={{ marginTop: 4 }}>
+                            <span className="c-pill c-pill-warn" style={{ fontSize: 11, fontWeight: 600 }}>
+                              Never used: &ldquo;{r.shadowedBy.name}&rdquo; above it catches every fare it would. Move this rule above it.
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.conditions} fields={CONDITION_FIELDS} empty="All fares" /></td>
                       <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} /></td>
