@@ -279,9 +279,16 @@ export default function FlightRulesPage() {
     try { await fn(); await load(); } catch (e: any) { setError(e.message); } finally { setPending(null); }
   };
   const toggle = (r: Rule) => act(r.id, () => api(`/${r.id}`, { method: 'PUT', body: JSON.stringify({ active: !r.active }) }));
+  // After a delete, offer Undo for a while; the change log can restore it later too.
+  const [undo, setUndo] = useState<{ name: string; auditId: number } | null>(null);
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 20000); return () => clearTimeout(t); }, [undo]);
   const remove = (r: Rule) => {
-    if (!window.confirm(`Delete "${r.name}"? Switching it off keeps it for later.`)) return;
-    act(r.id, () => api(`/${r.id}`, { method: 'DELETE' }));
+    if (!window.confirm(`Delete "${r.name}"? You can undo it, or restore it later from the Change log.`)) return;
+    act(r.id, async () => { const j = await api(`/${r.id}`, { method: 'DELETE' }); if (j.auditId) setUndo({ name: r.name, auditId: j.auditId }); });
+  };
+  const undoDelete = async () => {
+    if (!undo) return;
+    try { await api(`/restore/${undo.auditId}`, { method: 'POST' }); setUndo(null); await load(); } catch (e: any) { setError(e.message); }
   };
   const move = (type: string, idx: number, dir: -1 | 1) => {
     const list = [...(byType[type] || [])];
@@ -333,6 +340,14 @@ export default function FlightRulesPage() {
       </nav>
 
       {error && <div className="c-error" role="alert" style={{ marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}><AlertTriangle size={16} /> {error}</div>}
+      {undo && (
+        <div role="status" style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 120, display: 'flex', gap: 14, alignItems: 'center',
+          background: 'var(--c-fg)', color: 'var(--c-bg)', padding: '10px 14px', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.2)', fontSize: 13.5 }}>
+          <span>Deleted &ldquo;{undo.name}&rdquo;</span>
+          <button type="button" onClick={undoDelete} style={{ all: 'unset', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>Undo</button>
+          <button type="button" aria-label="Dismiss" onClick={() => setUndo(null)} style={{ all: 'unset', cursor: 'pointer', opacity: 0.7 }}>✕</button>
+        </div>
+      )}
       {!durable && <div className="c-error" style={{ marginBottom: 16 }}>The engine is storing rules in memory, so changes will be lost on restart.</div>}
 
       {view !== 'changes' && (() => {
@@ -689,21 +704,25 @@ const AUDIT_ACTION: Record<string, { label: string; cls: string }> = {
   create: { label: 'Added', cls: 'c-pill-success' },
   update: { label: 'Changed', cls: 'c-pill-accent' },
   delete: { label: 'Deleted', cls: 'c-pill-danger' },
+  restore: { label: 'Restored', cls: 'c-pill-success' },
   reorder: { label: 'Reordered', cls: 'c-pill-muted' },
 };
 
 function AuditLog() {
   const [rows, setRows] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api('/audit').then((j) => setRows(j.data)).catch((e) => setErr(e.message)); }, []);
+  const load = () => api('/audit').then((j) => setRows(j.data)).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const restored = new Set((rows || []).filter((r) => r.action === 'restore').map((r) => Number(r.before?.fromAudit)));
+  const restore = async (id: number) => { try { await api(`/restore/${id}`, { method: 'POST' }); await load(); } catch (e: any) { setErr(e.message); } };
   if (err) return <div className="c-error" role="alert">{err}</div>;
   if (!rows) return <div className="c-loading">Loading changes…</div>;
   return (
     <div className="c-card">
       <table className="c-table">
-        <thead><tr><th>When</th><th>Who</th><th>What</th><th>Rule</th></tr></thead>
+        <thead><tr><th>When</th><th>Who</th><th>What</th><th>Rule</th><th><span className="sr-only">Restore</span></th></tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--c-fg-soft)' }}>No changes yet. Every add, edit, switch and reorder is recorded here with who made it.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--c-fg-soft)' }}>No changes yet. Every add, edit, switch and reorder is recorded here with who made it.</td></tr>}
           {rows.map((r) => {
             const a = AUDIT_ACTION[r.action] || { label: r.action, cls: 'c-pill-muted' };
             const rule = r.after || r.before;
@@ -714,6 +733,11 @@ function AuditLog() {
                 <td>{r.actor}</td>
                 <td><span className={`c-pill ${a.cls}`}>{a.label}</span></td>
                 <td>{rule?.name || `Rule ${r.ruleId}`}{st && <span className="c-field-help"> · {st.label}</span>}</td>
+                <td style={{ textAlign: 'right' }}>
+                  {r.action === 'delete' && (restored.has(r.id)
+                    ? <span className="c-field-help">Restored</span>
+                    : <button type="button" className="c-btn" style={{ padding: '3px 10px', fontSize: 12.5 }} onClick={() => restore(r.id)}>Restore</button>)}
+                </td>
               </tr>
             );
           })}
