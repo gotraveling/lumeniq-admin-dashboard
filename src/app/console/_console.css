@@ -490,3 +490,44 @@
 .c-rulecard .does .c-searchlist { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .c-rulecard > footer { padding: 0 14px 10px; display: grid; gap: 6px; }
 @media (max-width: 900px) { .c-rulecard > .body { grid-template-columns: 1fr; } .c-rulecard .dates { display: none; } }
+
+/* Flight rules list view: one line per rule, MCRE density. */
+.c-rulebar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.c-seg { display: inline-flex; border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; }
+.c-seg button { padding: 6px 11px; font-size: 12.5px; border: 0; background: var(--c-bg); color: var(--c-fg-soft); cursor: pointer; }
+.c-seg button + button { border-left: 1px solid var(--c-line); }
+.c-seg button.on { background: var(--c-accent-soft); color: var(--c-fg); font-weight: 600; }
+.c-label-tag { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px;
+  background: #fdf3dd; color: #7a5a12; border: 1px solid #f0dfb4; cursor: default; white-space: nowrap; }
+button.c-label-tag { cursor: pointer; }
+button.c-label-tag.on { background: #7a5a12; color: #fff; border-color: #7a5a12; }
+.c-rulelist { display: grid; }
+.c-rulerow { border-bottom: 1px solid var(--c-line-soft); }
+.c-rulerow > .line { display: grid; grid-template-columns: 78px minmax(220px, 1.5fr) minmax(180px, 1.3fr) minmax(160px, 1.2fr) 78px 44px 92px;
+  gap: 10px; align-items: center; padding: 5px 12px; font-size: 13px; cursor: pointer; min-height: 38px; }
+.c-rulerow:not(.head) > .line:hover { background: var(--c-bg-soft); }
+.c-rulerow:nth-child(even):not(.head):not(.open) > .line { background: color-mix(in srgb, var(--c-bg-soft) 55%, var(--c-bg)); }
+.c-rulerow.open > .line { background: color-mix(in srgb, var(--c-accent-soft) 50%, var(--c-bg)); }
+.c-rulerow.head > .line { cursor: default; min-height: 30px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-fg-muted); background: var(--c-bg-soft); }
+.c-rulerow.off > .line .name .txt, .c-rulerow.off > .line .route, .c-rulerow.off > .line .does { opacity: 0.5; }
+.c-rulerow .order { display: flex; align-items: center; gap: 2px; }
+.c-rulerow .order .c-icon-btn { padding: 2px; }
+.c-rulerow .order .n { min-width: 18px; text-align: center; font-size: 11.5px; color: var(--c-fg-muted); font-variant-numeric: tabular-nums; }
+.c-rulerow .name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.c-rulerow .name .chev { all: unset; display: inline-flex; color: var(--c-fg-muted); cursor: pointer; }
+.c-rulerow .name .txt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.c-rulerow .route, .c-rulerow .does .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--c-fg-soft); }
+.c-rulerow .route .x { color: var(--c-fg-muted); }
+.c-rulerow .does { display: flex; align-items: center; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+.c-rulerow .does .mult { font-size: 11px; color: var(--c-fg-muted); }
+.c-rulerow .dates { font-size: 12px; color: var(--c-fg-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c-rulerow .acts { display: flex; gap: 3px; justify-content: flex-end; }
+.c-rulerow > .more { border-top: 1px solid var(--c-line-soft); background: var(--c-bg); }
+.c-rulecard-body { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(320px, 3fr); gap: 18px; padding: 12px 14px 12px 102px; }
+.c-rulecard-body .lab { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-fg-muted); margin-bottom: 6px; }
+.c-rulecard-body .does .c-searchlist { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+@media (max-width: 1100px) {
+  .c-rulerow > .line { grid-template-columns: 70px minmax(160px, 1.5fr) minmax(140px, 1.2fr) 44px 92px; }
+  .c-rulerow .does, .c-rulerow .dates { display: none; }
+  .c-rulecard-body { grid-template-columns: 1fr; padding-left: 14px; }
+}

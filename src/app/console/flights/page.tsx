@@ -10,6 +10,8 @@ import { TryIt } from './_tryit';
 import { GroupsDrawer } from './_groups';
 import { ProfilesDrawer } from './_profiles';
 import { SearchesEditor, SearchesSummary } from './_searches';
+import { CompactRow } from './_rulerow';
+import { useProfiles } from './_profiles';
 import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge, Server } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
@@ -115,6 +117,16 @@ const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest:
 const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || OTHER_LABEL[o] || o;
 
 /** A rule's conditions or action, as labelled chips. */
+function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
+  return (
+    <div className="c-seg" role="radiogroup" aria-label={label}>
+      {options.map(([k, l]) => (
+        <button key={k || 'none'} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
 const niceDate = (d?: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 
 function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Field[]; empty?: string }) {
@@ -223,9 +235,23 @@ export default function FlightRulesPage() {
   // (rule name, airline code, place, profile).
   const [show, setShow] = useState<'all' | 'on' | 'off'>('all');
   const [find, setFind] = useState('');
+  const [who, setWho] = useState<'' | 'b2c' | 'cug'>('');
+  const [prof, setProf] = useState('');
+  const [tag, setTag] = useState('');
+  const [compact, setCompact] = useState(true);
+  useEffect(() => { if (localStorage.getItem('fc-rules-view') === 'cards') setCompact(false); }, []);
+  const setView2 = (v: boolean) => { setCompact(v); localStorage.setItem('fc-rules-view', v ? 'list' : 'cards'); };
+  const [openRule, setOpenRule] = useState<number | null>(null);
+  const profileList = useProfiles();
+  const allTags = [...new Set(rules.flatMap((r: any) => r.tags || []))].sort();
+  const filtering = show !== 'all' || find || who || prof || tag;
+  const clearFilters = () => { setShow('all'); setFind(''); setWho(''); setProf(''); setTag(''); };
   const wanted = (r: any) => {
     if (show === 'on' && !r.active) return false;
     if (show === 'off' && r.active) return false;
+    if (who && r.conditions?.audience && r.conditions.audience !== who) return false;
+    if (prof && !(r.action?.searches || []).some((x: any) => x.profile === prof)) return false;
+    if (tag && !(r.tags || []).includes(tag)) return false;
     const f = find.trim().toLowerCase();
     if (!f) return true;
     const hay = `${r.name} ${r.note || ''} ${JSON.stringify(r.conditions || {})} ${JSON.stringify(r.action || {})}`.toLowerCase();
@@ -315,20 +341,29 @@ export default function FlightRulesPage() {
           <div style={{ margin: '4px 0 14px' }}>
             <div className="c-field-help" style={{ fontSize: 13 }}>{g.text}</div>
             {g.id === 'filter' && <div style={{ marginTop: 14 }}><MergeCard /></div>}
-            <div role="search" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
-              <div className="c-seg" role="radiogroup" aria-label="Show rules" style={{ display: 'inline-flex', border: '1px solid var(--c-line)', borderRadius: 8, overflow: 'hidden' }}>
-                {(['all', 'on', 'off'] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)}
-                    style={{ padding: '6px 12px', fontSize: 13, border: 0, cursor: 'pointer', fontWeight: show === k ? 600 : 400,
-                      background: show === k ? 'var(--c-accent-soft)' : 'var(--c-bg)', color: 'var(--c-fg)' }}>
-                    {k === 'all' ? 'All' : k === 'on' ? 'On only' : 'Off only'}
-                  </button>
-                ))}
-              </div>
-              <input className="c-input" type="search" aria-label="Find rules" placeholder="Find: name, airline (QF), place (Europe), profile (FLX EK)"
-                value={find} onChange={(e) => setFind(e.target.value)} style={{ maxWidth: 380 }} />
-              {(show !== 'all' || find) && <button type="button" className="c-btn c-btn-ghost" onClick={() => { setShow('all'); setFind(''); }}>Clear</button>}
+            <div role="search" className="c-rulebar">
+              <input className="c-input" type="search" aria-label="Find rules" placeholder="Find a rule: name, airline (QF), place (Europe)…"
+                value={find} onChange={(e) => setFind(e.target.value)} style={{ maxWidth: 340 }} />
+              <Seg label="Show rules" value={show} onChange={setShow} options={[['all', 'All'], ['on', 'On'], ['off', 'Off']]} />
+              <Seg label="Applies to" value={who} onChange={setWho} options={[['', 'Everyone'], ['b2c', 'Website'], ['cug', 'Consultants']]} />
+              {view === 'search' && (
+                <select className="c-select" aria-label="Uses profile" value={prof} onChange={(e) => setProf(e.target.value)} style={{ width: 'auto' }}>
+                  <option value="">Any profile</option>
+                  {profileList.map((p) => <option key={p.key} value={p.key}>Uses {p.key}</option>)}
+                </select>
+              )}
+              <span style={{ flex: 1 }} />
+              <Seg label="Layout" value={compact ? 'list' : 'cards'} onChange={(v) => setView2(v === 'list')} options={[['list', 'List'], ['cards', 'Cards']]} />
             </div>
+            {(allTags.length > 0 || filtering) && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+                {allTags.length > 0 && <span className="c-chip-label">Labels:</span>}
+                {allTags.map((t) => (
+                  <button key={t} type="button" className={`c-label-tag${tag === t ? ' on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{t}</button>
+                ))}
+                {filtering && <button type="button" className="c-btn c-btn-ghost" style={{ padding: '2px 8px', fontSize: 12.5 }} onClick={clearFilters}>Clear filters</button>}
+              </div>
+            )}
           </div>
         );
       })()}
@@ -371,10 +406,27 @@ export default function FlightRulesPage() {
             {list.length === 0 ? (
               <div style={{ padding: '14px 16px', fontSize: 13, color: 'var(--c-fg-soft)' }}>No rules in this step yet. Fares pass through unchanged.</div>
             ) : (
-              <div className="c-rulecards">
+              <div className={compact ? "c-rulelist" : "c-rulecards"}>
+                {compact && shown.length > 0 && (
+                  <div className="c-rulerow head" aria-hidden><div className="line"><span className="order">#</span><span className="name">Rule</span><span className="route">Route</span><span className="does">Does</span><span className="dates">Ends</span><span>On</span><span /></div></div>
+                )}
                 {shown.length === 0 && <div className="c-field-help" style={{ padding: '12px 16px' }}>No rules here match the filter ({list.length} in this step).</div>}
                 {shown.map((r) => {
                   const i = list.indexOf(r);
+                  if (compact) return (
+                    <CompactRow key={r.id} r={r} i={i} total={list.length} pending={pending !== null} open={openRule === r.id}
+                      onOpen={() => setOpenRule(openRule === r.id ? null : r.id)} onMove={(d) => move(s.type, i, d)} onToggle={() => toggle(r)}
+                      onEdit={() => setEditing(r)} onCopy={() => setEditing({ type: r.type, copyOf: r })} onRemove={() => remove(r)}>
+                      <div className="c-rulecard-body">
+                        <div className="when"><span className="lab">When</span><Summary obj={r.conditions || {}} fields={CONDITION_FIELDS} empty="All fares" /></div>
+                        <div className="does"><span className="lab">Does</span><div>
+                          {r.action?.searches?.length > 0 && <SearchesSummary searches={r.action.searches} />}
+                          <Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} empty={r.action?.searches?.length ? ' ' : undefined} />
+                        </div></div>
+                      </div>
+                      {r.note && <div className="c-field-help" style={{ padding: '0 14px 10px' }}>{r.note}</div>}
+                    </CompactRow>
+                  );
                   const today = new Date().toISOString().slice(0, 10);
                   const c = r.conditions || {};
                   const ended = c.validUntil && c.validUntil < today;
@@ -544,6 +596,7 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
   const from = existing || copyOf;
   const [name, setName] = useState(copyOf ? `${copyOf.name} (copy)` : existing?.name || '');
   const [note, setNote] = useState(from?.note || '');
+  const [tagsText, setTagsText] = useState(((from as any)?.tags || []).join(', '));
   const [conditions, setConditions] = useState<Record<string, any>>(structuredClone(from?.conditions || {}));
   const [action, setAction] = useState<Record<string, any>>(structuredClone(from?.action || {}));
   const [err, setErr] = useState<string | null>(null);
@@ -561,7 +614,8 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
     try {
       // A copy sits right under its original and starts switched off, so it
       // never doubles up the original's searches or markups until it is edited.
-      const body = JSON.stringify({ type, name: finalName, note, conditions, action, example: false, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
+      const tags = tagsText.split(',').map((t: string) => t.trim()).filter(Boolean);
+      const body = JSON.stringify({ type, name: finalName, note, tags, conditions, action, example: false, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
       if (existing) await api(`/${existing.id}`, { method: 'PUT', body });
       else await api('', { method: 'POST', body });
       onSaved();
@@ -585,7 +639,9 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
         <div>{sentence || 'Fill in what it does below, and this reads back the rule in plain words.'}</div>
       </div>
       <label className="c-label" htmlFor="rule-name">Name</label>
-      <input id="rule-name" className="c-input" value={name} placeholder={sentence ? 'Optional: the sentence above is used if blank' : intent?.name || 'e.g. QF/EK: NDC unless dearer'} onChange={(e) => setName(e.target.value)} style={{ marginBottom: 20, width: '100%' }} />
+      <input id="rule-name" className="c-input" value={name} placeholder={sentence ? 'Optional: the sentence above is used if blank' : intent?.name || 'e.g. QF/EK: NDC unless dearer'} onChange={(e) => setName(e.target.value)} style={{ marginBottom: 12, width: '100%' }} />
+      <label className="c-label" htmlFor="rule-tags">Labels</label>
+      <input id="rule-tags" className="c-input" value={tagsText} placeholder="Optional, comma separated: Europe, seniors, to review" onChange={(e) => setTagsText(e.target.value)} style={{ marginBottom: 20, width: '100%' }} />
 
       <h3 style={{ fontSize: 13.5, margin: '0 0 4px', fontWeight: 650 }}>When</h3>
       <div className="c-field-help" style={{ marginBottom: 10 }}>Leave everything blank to apply to all fares.</div>
