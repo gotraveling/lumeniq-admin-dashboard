@@ -76,7 +76,7 @@ export default function FlightSearchPage() {
     { label: 'London first: NDC vs GDS', q: { origin: 'SYD', destination: 'LHR', cabin: 'first', departDate: '2027-07-07', returnDate: '2027-07-21' } },
     { label: 'Buenos Aires: LATAM +$495', q: { origin: 'SYD', destination: 'BUE', cabin: 'business', departDate: '2027-04-10', returnDate: '2027-04-24' } },
     { label: 'Rome: long connections removed', q: { origin: 'MEL', destination: 'FCO', cabin: 'business', departDate: '2027-05-12', returnDate: '2027-05-26' } },
-    { label: 'Europe drill-down: standard vs hubs', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01' } },
+    { label: 'Europe: extra searches via hubs', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01' } },
     { label: 'Athens: query options (QR/EK/SQ, 1 stop)', q: { origin: 'SYD', destination: 'ATH', cabin: 'business', departDate: '2027-05-20', returnDate: '2027-06-08' } },
     { label: 'Paris, two seniors: Qatar senior fare', q: { origin: 'SYD', destination: 'CDG', cabin: 'business', departDate: '2027-04-14', returnDate: '2027-05-01', adults: 2 }, ages: '62, 58' },
     { label: 'Inside 48 hours: blocked', q: { origin: 'SYD', destination: 'SIN', cabin: 'business', departDate: day(1), returnDate: day(8) } },
@@ -293,7 +293,7 @@ function FareDetail({ o, staff, adults, onClose, rule }: { o: any; staff: boolea
           <ul className="c-why" style={{ fontSize: 13, gap: 6 }}>
             {o.sourceLabel && <li><Network size={14} aria-hidden /><span>Source: <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{o.sourceLabel}</strong>{o.profile ? <> (profile <span className="c-code">{o.profile}</span>)</> : null}</span></li>}
             {rule && <li><ListChecks size={14} aria-hidden /><span>Rule: {rule}</span></li>}
-            {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the standard search alone did not return it)' : ''}</span></li>}
+            {o.foundBy?.length > 0 && <li><Search size={14} aria-hidden /><span>Found by: {o.foundBy.join(', ')}{o.drillDownOnly ? ' (the rule's own searches did not return it)' : ''}</span></li>}
             {o.pairNote && <li><Shuffle size={14} aria-hidden /><span>Two one-way tickets: {o.pairNote}</span></li>}
             {o.seniorNote && <li><UserRound size={14} aria-hidden /><span>Senior pricing: {o.seniorNote}</span></li>}
             {o.codeshare && <li><Plane size={14} aria-hidden /><span>Codeshare: {o.slices.flatMap((sl: any) => sl.segments).filter((g: any) => g.operatingAirline).slice(0, 2).map((g: any) => `${g.marketingAirline.code}${g.flightNumber} is ${g.operatingAirline.code}${g.operatingFlightNumber || ''}`).join(', ')}</span></li>}
@@ -460,7 +460,7 @@ function SearchesCard({ res }: { res: any }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--c-line-soft)' }}>
           <Stat label="The rule's searches alone" value={`${c.standard.fares} fares`} sub={`${c.standard.airlines.join(', ') || 'none'}${c.standard.cheapest ? ` · from ${money(c.standard.cheapest)}` : ''}`} />
           <Stat label="With extra searches" value={`${c.drillDown.fares} fares`} sub={`${c.drillDown.airlines.join(', ') || 'none'}${c.drillDown.cheapest ? ` · from ${money(c.drillDown.cheapest)}` : ''}`} />
-          <Stat label="Found only by extra searches" value={String(c.onlyFoundByDrillDown)} sub={`${c.cheaperThanStandard} cheaper than the standard best`} accent />
+          <Stat label="Found only by extra searches" value={String(c.onlyFoundByDrillDown)} sub={`${c.cheaperThanStandard} cheaper than the rule's best`} accent />
           <Stat label="Saving on the best fare" value={c.saving ? money(c.saving) : '$0'} sub={c.saving ? 'extra searches beat the rule\'s best' : 'the rule\'s searches already had the cheapest'} icon={<TrendingDown size={13} aria-hidden />} />
         </div>
       )}
