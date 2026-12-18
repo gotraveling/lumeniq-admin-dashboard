@@ -11,8 +11,10 @@ import { GroupsDrawer } from './_groups';
 import { ProfilesDrawer } from './_profiles';
 import { SearchesEditor, SearchesSummary } from './_searches';
 import { CompactRow } from './_rulerow';
+import { AiRuleDrawer } from './_ai';
+type AiDraft = Pick<Rule, 'type' | 'name' | 'conditions' | 'action'> & { tags?: string[]; note?: string };
 import { useProfiles } from './_profiles';
-import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge, Server } from 'lucide-react';
+import { Plus, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Play, AlertTriangle, History, ListChecks, Layers, Merge, Server, Sparkles } from 'lucide-react';
 
 // Fare rules for the flight engine. Same idea as HitchHiker's rule engine:
 // an ordered list per stage, every effect traced. Runs against the simulation
@@ -220,9 +222,10 @@ export default function FlightRulesPage() {
   const [durable, setDurable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
-  const [editing, setEditing] = useState<Rule | { type: string; copyOf?: Rule; intent?: Intent } | null>(null);
+  const [editing, setEditing] = useState<Rule | { type: string; copyOf?: Rule; intent?: Intent; ai?: AiDraft } | null>(null);
   // "What do you want to do?" chooser: 'all', or one step's type.
   const [choosing, setChoosing] = useState<string | null>(null);
+  const [showAi, setShowAi] = useState(false);
   const startAdd = (type?: string) => {
     const options = INTENTS.filter((i) => !type || i.type === type);
     if (type && options.length === 1) setEditing({ type, intent: options[0] });
@@ -311,6 +314,7 @@ export default function FlightRulesPage() {
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button className="c-btn c-btn-primary" onClick={() => startAdd()} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Plus size={14} /> Add rule</button>
+        <button className="c-btn" onClick={() => setShowAi(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Sparkles size={14} /> Add with AI</button>
         <button className="c-btn" onClick={() => setShowProfiles(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Server size={14} /> Profiles</button>
         <button className="c-btn" onClick={() => setShowGroups(true)} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Layers size={14} /> Regions and groups</button>
         <Link href="/console/flights/search" className="c-btn" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -506,6 +510,7 @@ export default function FlightRulesPage() {
 
       {view === 'changes' && <AuditLog />}
 
+      {showAi && <AiRuleDrawer onClose={() => setShowAi(false)} onUse={(d) => { setShowAi(false); setEditing({ type: d.type, ai: d }); }} />}
       {choosing && <IntentChooser only={choosing === 'all' ? null : choosing} onClose={() => setChoosing(null)} onPick={(i) => { setChoosing(null); setEditing({ type: i.type, intent: i }); }} />}
       {showGroups && <GroupsDrawer rules={rules} onClose={() => setShowGroups(false)} />}
       {showProfiles && <ProfilesDrawer rules={rules} onClose={() => setShowProfiles(false)} />}
@@ -601,15 +606,17 @@ function IntentChooser({ only, onPick, onClose }: { only: string | null; onPick:
   );
 }
 
-function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { type: string; copyOf?: Rule; intent?: Intent }; rules: Rule[]; onClose: () => void; onSaved: () => void }) {
+function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { type: string; copyOf?: Rule; intent?: Intent; ai?: AiDraft }; rules: Rule[]; onClose: () => void; onSaved: () => void }) {
   const existing = 'id' in initial ? initial : null;
   const intent = !existing && 'intent' in initial ? initial.intent || null : null;
   const [showAll, setShowAll] = useState(!intent);
   const namer = useNamer();
   // Duplicate: same fields as the original, saved as a new rule.
   const copyOf = !existing && 'copyOf' in initial ? initial.copyOf || null : null;
-  const from = existing || copyOf;
-  const [name, setName] = useState(copyOf ? `${copyOf.name} (copy)` : existing?.name || '');
+  // Add with AI: a checked draft, saved as a new rule switched off.
+  const ai = !existing && 'ai' in initial ? initial.ai || null : null;
+  const from = existing || copyOf || (ai as Rule | null);
+  const [name, setName] = useState(copyOf ? `${copyOf.name} (copy)` : existing?.name || ai?.name || '');
   const [note, setNote] = useState(from?.note || '');
   const [tagsText, setTagsText] = useState(((from as any)?.tags || []).join(', '));
   const [conditions, setConditions] = useState<Record<string, any>>(structuredClone(from?.conditions || {}));
@@ -630,7 +637,7 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
       // A copy sits right under its original and starts switched off, so it
       // never doubles up the original's searches or markups until it is edited.
       const tags = tagsText.split(',').map((t: string) => t.trim()).filter(Boolean);
-      const body = JSON.stringify({ type, name: finalName, note, tags, conditions, action, example: false, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : { order: 1000 }) });
+      const body = JSON.stringify({ type, name: finalName, note, tags, conditions, action, example: false, ...(existing ? {} : copyOf ? { order: copyOf.order, active: false } : ai ? { order: 1000, active: false } : { order: 1000 }) });
       if (existing) await api(`/${existing.id}`, { method: 'PUT', body });
       else await api('', { method: 'POST', body });
       onSaved();
@@ -640,8 +647,8 @@ function RuleEditor({ initial, rules, onClose, onSaved }: { initial: Rule | { ty
   return (
     <Drawer
       icon={<Icon size={16} />}
-      title={<>{existing ? 'Edit rule' : copyOf ? 'Duplicate rule' : intent ? intent.label : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
-      subtitle={existing ? 'Changes apply when you click Save.' : copyOf ? 'Change what differs, then save. The copy starts switched off; turn it on in the list.' : stage?.blurb}
+      title={<>{existing ? 'Edit rule' : copyOf ? 'Duplicate rule' : ai ? 'Rule drafted with AI' : intent ? intent.label : 'New rule'} <span style={{ color: 'var(--c-fg-soft)', fontWeight: 500 }}>· {stage?.label}</span></>}
+      subtitle={existing ? 'Changes apply when you click Save.' : copyOf ? 'Change what differs, then save. The copy starts switched off; turn it on in the list.' : ai ? 'Check every field and try it below. It saves switched off; turn it on in the list when you are happy.' : stage?.blurb}
       onClose={onClose}
       actions={<>
         <button className="c-btn" onClick={onClose}>Cancel</button>
