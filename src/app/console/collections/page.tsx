@@ -13,6 +13,7 @@
  */
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
+import { KeyDatesCard, type KeyDate } from './KeyDatesCard';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
 import HotelInterests, { BulkInterestSuggest } from '@/components/console/HotelInterests';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
@@ -168,6 +169,9 @@ interface CollectionFull {
   /** Load More list under the curated hotels (null = off). Absent when the
    *  hotel-api predates it, and then never sent back on save. */
   moreRule?: MoreRule | null;
+  /** Important / conference dates under the website's travel window. Absent
+   *  when the hotel-api predates it, and then never sent on save. */
+  keyDates?: KeyDate[];
   /** Team-only note (never on the website; the AI assistant reads it).
    *  Absent until the hotel-api has the column, and then never sent on save. */
   internalNotes?: string | null;
@@ -434,6 +438,7 @@ export default function CollectionsPage() {
         ...('moreRule' in editing ? { moreRule: editing.moreRule ?? null } : {}),
         ...('internalNotes' in editing ? { internalNotes: editing.internalNotes || null } : {}),
         ...('nearPlace' in editing ? { nearPlaceId: editing.nearPlace?.id ?? null } : {}),
+        ...('keyDates' in editing ? { keyDates: editing.keyDates || [] } : {}),
       };
       const renamed = !!editing.id && !!originalSlug && slugify(editing.slug) !== originalSlug;
       if (renamed && !confirm(
@@ -1496,6 +1501,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
           </div>
         ))}
       </div>
+
+      {'keyDates' in value && <KeyDatesCard value={value.keyDates || []} onChange={(keyDates) => set({ keyDates })} />}
 
       <div
         role="button"
