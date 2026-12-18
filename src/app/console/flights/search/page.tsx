@@ -7,7 +7,7 @@ import {
   CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound, Luggage, Layers, Coins,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
-import { parseShortcut } from './_shortcut';
+import { parseShortcut, describeShortcut } from './_shortcut';
 
 // Flight search for staff: same engine and rules the website will use, with
 // the net, markup and every rule that touched each fare. The customer view is
@@ -38,7 +38,7 @@ function Itinerary({ o }: { o: any }) {
 const WHY_ICON: Record<string, any> = { ndc: GitCompareArrows, markup: BadgePercent, rank: ListOrdered, display: Eye, filter: Filter, source: Network, window: Clock };
 
 export default function FlightSearchPage() {
-  const [q, setQ] = useState({ origin: 'SYD', destination: 'HND', departDate: '2027-04-10', returnDate: '2027-04-24', cabin: 'business', tripType: 'RT', adults: 1, audience: 'b2c' });
+  const [q, setQ] = useState<{ origin: string; destination: string; departDate: string; returnDate: string; cabin: string; tripType: string; adults: number; audience: string; flexDays?: number }>({ origin: 'SYD', destination: 'HND', departDate: '2027-04-10', returnDate: '2027-04-24', cabin: 'business', tripType: 'RT', adults: 1, audience: 'b2c' });
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,16 +54,14 @@ export default function FlightSearchPage() {
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const set = (k: string, v: any) => setQ({ ...q, [k]: v });
-  // The From box also takes a shortcut (sydlon1103/2503), read on Enter or
-  // when the box loses focus, so the return date can still be typed.
-  const [fromText, setFromText] = useState(q.origin);
-  useEffect(() => { setFromText(q.origin); }, [q.origin]);
-  const applyShortcut = () => {
-    const sc = parseShortcut(fromText);
-    if (!sc) return null;
-    const next = { ...q, ...sc, returnDate: sc.returnDate || q.returnDate };
+  // Quick search: one line, as consultants type it into HitchHiker.
+  const [quick, setQuick] = useState('');
+  const parsed = quick.trim() ? parseShortcut(quick) : null;
+  const runQuick = () => {
+    if (!parsed) return;
+    const next = { ...q, flexDays: undefined, adults: 1, ...parsed, returnDate: parsed.returnDate || q.returnDate } as typeof q;
     setQ(next);
-    return next;
+    run(next);
   };
   const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   // One click per thing worth trying: each one shows a rule at work.
@@ -103,11 +101,24 @@ export default function FlightSearchPage() {
       </div>
 
       <div className="c-card" style={{ padding: 16, marginBottom: 16 }}>
-        <form onSubmit={(e) => { e.preventDefault(); run(applyShortcut() || q); }}>
+        <form onSubmit={(e) => { e.preventDefault(); runQuick(); }} style={{ marginBottom: 14 }}>
+          <label className="c-label" htmlFor="t-quick">Quick search</label>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input id="t-quick" className="c-input" autoFocus autoComplete="off" spellCheck={false} aria-describedby="t-quick-help"
+              style={{ fontFamily: 'var(--c-mono)', fontSize: 15, maxWidth: 360, textTransform: 'uppercase' }}
+              placeholder="sydlon1103/2503 j" value={quick} onChange={(e) => setQuick(e.target.value)} />
+            <button type="submit" className="c-btn c-btn-primary" disabled={!parsed || busy} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Play size={14} /> Search</button>
+          </div>
+          <div id="t-quick-help" className="c-field-help" style={{ marginTop: 6, minHeight: 18 }} aria-live="polite">
+            {parsed ? <strong style={{ fontWeight: 600, color: 'var(--c-fg)' }}>{describeShortcut(parsed, CABIN_LABEL)}</strong>
+              : quick.trim() ? <span style={{ color: 'var(--c-danger)' }}>Not a shortcut yet: from, to and a date, like sydlon1103</span>
+              : <>Route and date, then any of: <span className="c-code">/2503</span> return date · <span className="c-code">10n</span> nights · <span className="c-code">ow</span> one way · <span className="c-code">y w j f</span> cabin · <span className="c-code">2a</span> adults · <span className="c-code">+3</span> flexible days. Enter to search.</>}
+          </div>
+        </form>
+        <div className="c-label" style={{ marginBottom: 6 }}>Or fill in</div>
+        <form onSubmit={(e) => { e.preventDefault(); run(); }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 10, alignItems: 'end' }}>
-            <div><label className="c-label" htmlFor="t-from">From</label><input id="t-from" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={fromText} maxLength={24} aria-describedby="t-from-help"
-              onChange={(e) => { const v = e.target.value.toUpperCase(); setFromText(v); if (/^[A-Z]{3}$/.test(v)) set('origin', v); }}
-              onBlur={() => { if (!applyShortcut()) setFromText(q.origin); }} /></div>
+            <div><label className="c-label" htmlFor="t-from">From</label><input id="t-from" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={q.origin} maxLength={3} onChange={(e) => set('origin', e.target.value.toUpperCase())} /></div>
             <div><label className="c-label" htmlFor="t-to">To</label><input id="t-to" className="c-input" style={{ fontFamily: 'var(--c-mono)' }} value={q.destination} maxLength={3} onChange={(e) => set('destination', e.target.value.toUpperCase())} /></div>
             <div><label className="c-label" htmlFor="t-dep">Depart</label><input id="t-dep" className="c-input" type="date" value={q.departDate} onChange={(e) => set('departDate', e.target.value)} /></div>
             <div><label className="c-label" htmlFor="t-ret">Return</label><input id="t-ret" className="c-input" type="date" value={q.returnDate} disabled={q.tripType !== 'RT'} onChange={(e) => set('returnDate', e.target.value)} /></div>
@@ -126,10 +137,6 @@ export default function FlightSearchPage() {
             </button>
           </div>
         </form>
-        <div id="t-from-help" className="c-field-help" style={{ marginTop: 10 }}>
-          <strong style={{ fontWeight: 600 }}>Shortcut:</strong> type <span className="c-code">sydlon1103</span> in From for Sydney–London on 11 March, back 14 days later;
-          <span className="c-code">sydlon1103/2503</span> sets the return; add <span className="c-code">ow</span> for one way, or <span className="c-code">y w j f</span> for the cabin.
-        </div>
         <div className="c-field-help" style={{ marginTop: 6 }}>
           <strong style={{ fontWeight: 600 }}>Routes with sample data:</strong> {routes.length ? routes.join(', ') : 'loading…'}
         </div>
