@@ -346,9 +346,9 @@ export default function FlightRulesPage() {
                 <thead>
                   <tr>
                     <th style={{ width: 76 }}>Order</th>
-                    <th style={{ width: '28%' }}>Rule</th>
-                    <th>When</th>
-                    <th>Does</th>
+                    <th style={{ width: '26%' }}>Rule</th>
+                    <th style={{ width: '18%' }}>When</th>
+                    <th style={{ width: '36%', minWidth: 320 }}>Does</th>
                     <th style={{ width: 64 }}>On</th>
                     <th style={{ width: 76 }}><span className="sr-only">Actions</span></th>
                   </tr>
