@@ -642,3 +642,27 @@ button.c-label-tag.on { background: #7a5a12; color: #fff; border-color: #7a5a12;
 .c-routes button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 900px) { .c-fare-more, .c-fare-alts { margin-left: 16px; } .c-fare-alts .alt { grid-template-columns: 1fr auto; } .c-fare-alts .tags { grid-column: 1 / -1; } .c-routes .row { grid-template-columns: 1fr; } }
 .c-ai-draft .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--c-accent) 25%, transparent); }
+
+/* Fare insights. */
+.c-ins-bar { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 14px; }
+.c-ins-bar .c-select { min-width: 190px; }
+.c-ins-head { padding: 16px; margin-bottom: 14px; transition: opacity .2s; }
+.c-ins-head.is-busy { opacity: .55; }
+.c-ins-head .title { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+.c-ins-head .title span { font-size: 13px; font-weight: 400; color: var(--c-fg-soft); margin-left: 8px; }
+.c-ins-head .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.c-ins-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.c-ins-sec { padding: 14px 16px; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-width: 0; }
+.c-ins-sec.wide { grid-column: 1 / -1; }
+.c-ins-sec h2 { margin: 0; font-size: 14.5px; font-weight: 700; display: flex; gap: 7px; align-items: center; }
+.c-ins-sec h2 svg { color: var(--c-accent); }
+.c-ins-sec .src { font-size: 11.5px; color: var(--c-fg-muted); border-top: 1px solid var(--c-line-soft); padding-top: 8px; }
+.c-ins-airlines { display: grid; gap: 8px; }
+.c-ins-airlines .row { display: grid; grid-template-columns: 22px minmax(120px, 1.2fr) 1fr auto; gap: 10px; align-items: center; }
+.c-ins-airlines .name { font-size: 13px; font-weight: 600; display: grid; }
+.c-ins-airlines .name span, .c-ins-airlines .num span { font-size: 11.5px; font-weight: 400; color: var(--c-fg-muted); }
+.c-ins-airlines .bar { height: 8px; border-radius: 99px; background: var(--c-bg-soft); overflow: hidden; }
+.c-ins-airlines .bar i { display: block; height: 100%; border-radius: 99px; background: var(--c-accent); opacity: .8; }
+.c-ins-airlines .num { display: grid; justify-items: end; font-variant-numeric: tabular-nums; font-size: 13px; }
+.c-ins-mini th, .c-ins-mini td { padding: 6px 8px; font-size: 13px; }
+@media (max-width: 1000px) { .c-ins-grid { grid-template-columns: 1fr; } }
