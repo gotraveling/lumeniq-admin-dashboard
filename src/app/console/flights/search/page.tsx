@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Play, Plane, ListChecks, Filter, Network, Clock, GitCompareArrows, BadgePercent, ListOrdered, Eye,
-  CircleCheck, CircleX, Info, Users, Briefcase, Moon, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound, Luggage, Layers, Coins,
+  CircleCheck, CircleX, Info, Users, Briefcase, Moon, Server, Globe, ArrowRightLeft, FlaskConical, Search, Shuffle, Timer, TrendingDown, UserRound, Luggage, Layers, Coins,
 } from 'lucide-react';
 import { stageOf, CABIN_LABEL, api, Drawer } from '../_shared';
 import { parseShortcut, describeShortcut } from './_shortcut';
@@ -208,7 +208,7 @@ export default function FlightSearchPage() {
               <div className="c-results-tabs" role="tablist" aria-label="Result details">
                 {TABS.map(([k, l, n]) => (
                   <button key={k} type="button" role="tab" aria-selected={shownTab === k} className={shownTab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                    {l}{n !== null && <span className="n">{n}</span>}
+                    {(() => { const I = TAB_ICON[k]; return <I size={15} aria-hidden />; })()}{l}{n !== null && <span className="n">{n}</span>}
                   </button>
                 ))}
               </div>
@@ -438,6 +438,8 @@ function FareDetail({ o, staff, adults, onClose, rule }: { o: any; staff: boolea
 const KIND_LABEL: Record<string, string> = { senior: 'Senior fare', standard: 'Rule search', action: 'Rule search', drill: 'Drill-down', expand: 'Extra search', 'pair-out': 'One-way out', 'pair-back': 'One-way back' };
 
 /** Every search sent, per source, and what the drill-down found beyond the standard one. */
+const TAB_ICON: Record<string, typeof Plane> = { fares: Plane, searches: Server, rules: ListChecks, removed: Filter, guide: Globe };
+
 function SearchesCard({ res }: { res: any }) {
   const c = res.comparison;
   const profs = useProfiles();
