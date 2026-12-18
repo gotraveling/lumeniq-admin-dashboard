@@ -115,6 +115,8 @@ const OTHER_LABEL: Record<string, string> = { price: 'Headline price', cheapest:
 const optLabel = (o: string) => CABIN_LABEL[o] || AUDIENCE_LABEL[o] || OTHER_LABEL[o] || o;
 
 /** A rule's conditions or action, as labelled chips. */
+const niceDate = (d?: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+
 function Summary({ obj, fields, empty }: { obj: Record<string, any>; fields: Field[]; empty?: string }) {
   const parts: ReactNode[] = [];
   for (const f of fields) {
@@ -369,76 +371,66 @@ export default function FlightRulesPage() {
             {list.length === 0 ? (
               <div style={{ padding: '14px 16px', fontSize: 13, color: 'var(--c-fg-soft)' }}>No rules in this step yet. Fares pass through unchanged.</div>
             ) : (
-              <table className="c-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 76 }}>Order</th>
-                    <th style={{ width: '26%' }}>Rule</th>
-                    <th style={{ width: '18%' }}>When</th>
-                    <th style={{ width: '34%', minWidth: 280 }}>Does</th>
-                    <th style={{ width: 56 }}>On</th>
-                    <th style={{ width: 112 }}><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.length === 0 && (
-                    <tr><td colSpan={6} style={{ color: 'var(--c-fg-soft)', fontSize: 13 }}>No rules here match the filter ({list.length} in this step).</td></tr>
-                  )}
-                  {shown.map((r) => { const i = list.indexOf(r); return (
-                    <tr key={r.id} style={{ opacity: pending === r.id ? 0.6 : 1 }}>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
+              <div className="c-rulecards">
+                {shown.length === 0 && <div className="c-field-help" style={{ padding: '12px 16px' }}>No rules here match the filter ({list.length} in this step).</div>}
+                {shown.map((r) => {
+                  const i = list.indexOf(r);
+                  const today = new Date().toISOString().slice(0, 10);
+                  const c = r.conditions || {};
+                  const ended = c.validUntil && c.validUntil < today;
+                  const endsSoon = c.validUntil && !ended && c.validUntil <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+                  const hasSearches = r.action?.searches?.length > 0;
+                  return (
+                    <article key={r.id} className={`c-rulecard${r.active ? '' : ' off'}`} style={{ opacity: pending === r.id ? 0.6 : 1 }} aria-label={r.name}>
+                      <header>
+                        <div className="order">
                           <button className="c-icon-btn" aria-label={`Move ${r.name} up`} disabled={i === 0 || pending !== null} onClick={() => move(s.type, i, -1)}><ArrowUp size={13} /></button>
+                          <span className="n">{i + 1}</span>
                           <button className="c-icon-btn" aria-label={`Move ${r.name} down`} disabled={i === list.length - 1 || pending !== null} onClick={() => move(s.type, i, 1)}><ArrowDown size={13} /></button>
                         </div>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600, color: r.active ? 'var(--c-fg)' : 'var(--c-fg-soft)' }}>
-                          <button type="button" className="c-linkbtn" title="Edit this rule" onClick={() => setEditing(r)}
-                            style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline', textDecorationColor: 'var(--c-line)', textUnderlineOffset: 3 }}>
-                            {r.name}
-                          </button>
-                          {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, verticalAlign: 'middle' }}>Example</span>}
+                        <div className="title">
+                          <button type="button" className="name" title="Edit this rule" onClick={() => setEditing(r)}>{r.name}</button>
+                          {r.example && <span className="c-pill" title="A starting example. It stops being marked once someone edits and saves it." style={{ fontSize: 10.5, fontWeight: 600 }}>Example</span>}
+                          {ended && <span className="c-pill c-pill-muted" style={{ fontSize: 10.5 }}>Ended</span>}
+                          {endsSoon && <span className="c-pill c-pill-warn" style={{ fontSize: 10.5 }}>Ends soon</span>}
                         </div>
-                        {r.conditions?.validUntil && r.conditions.validUntil < new Date().toISOString().slice(0, 10) && (
-                          <span className="c-pill c-pill-muted" style={{ fontSize: 10.5, marginRight: 4 }}>Ended {r.conditions.validUntil}</span>
-                        )}
-                        {r.conditions?.validUntil && r.conditions.validUntil >= new Date().toISOString().slice(0, 10) && r.conditions.validUntil <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) && (
-                          <span className="c-pill c-pill-warn" style={{ fontSize: 10.5, marginRight: 4 }}>Ends {r.conditions.validUntil}</span>
-                        )}
-                        {r.note && <div className="c-field-help c-clamp2" style={{ marginTop: 2 }} title={r.note}>{r.note}</div>}
-                        {r.shadowedBy && (
-                          <div style={{ marginTop: 4 }}>
-                            <span className="c-pill c-pill-warn" style={{ fontSize: 11, fontWeight: 600 }}>
-                              Never used: &ldquo;{r.shadowedBy.name}&rdquo; above it catches every fare it would. Move this rule above it.
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ opacity: r.active ? 1 : 0.55 }}><Summary obj={r.conditions} fields={CONDITION_FIELDS} empty="All fares" /></td>
-                      <td style={{ opacity: r.active ? 1 : 0.55 }}>
-                        {r.action?.searches?.length ? <SearchesSummary searches={r.action.searches} /> : null}
-                        <Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} empty={r.action?.searches?.length ? ' ' : undefined} />
-                      </td>
-                      <td>
-                        <button
-                          className="c-switch" role="switch" aria-checked={r.active}
-                          aria-label={`${r.name}: ${r.active ? 'on' : 'off'}`}
-                          disabled={pending !== null}
-                          onClick={() => toggle(r)}
-                        />
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
+                        <div className="dates" title="Valid from – until">
+                          {c.validFrom || c.validUntil ? <>{niceDate(c.validFrom) || 'Any time'} – {niceDate(c.validUntil) || 'no end'}</> : <span className="c-field-help">No dates</span>}
+                        </div>
+                        <button className="c-switch" role="switch" aria-checked={r.active} aria-label={`${r.name}: ${r.active ? 'on' : 'off'}`} disabled={pending !== null} onClick={() => toggle(r)} />
+                        <div className="acts">
                           <button className="c-icon-btn" aria-label={`Edit ${r.name}`} title="Edit" onClick={() => setEditing(r)}><Pencil size={13} /></button>
                           <button className="c-icon-btn" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => setEditing({ type: r.type, copyOf: r })}><Copy size={13} /></button>
                           <button className="c-icon-btn c-btn-danger" aria-label={`Delete ${r.name}`} title="Delete" disabled={pending !== null} onClick={() => remove(r)}><Trash2 size={13} /></button>
                         </div>
-                      </td>
-                    </tr>
-                  ); })}
-                </tbody>
-              </table>
+                      </header>
+                      <div className="body">
+                        <div className="when">
+                          <span className="lab">When</span>
+                          <Summary obj={c} fields={CONDITION_FIELDS.filter((f) => f.key !== 'validFrom' && f.key !== 'validUntil')} empty="All fares" />
+                        </div>
+                        <div className="does">
+                          <span className="lab">Does</span>
+                          <div>
+                            {hasSearches && <SearchesSummary searches={r.action.searches} />}
+                            <Summary obj={r.action} fields={ACTION_FIELDS[r.type] || []} empty={hasSearches ? ' ' : undefined} />
+                          </div>
+                        </div>
+                      </div>
+                      {(r.note || r.shadowedBy) && (
+                        <footer>
+                          {r.shadowedBy && (
+                            <span className="c-pill c-pill-warn" style={{ fontSize: 11, fontWeight: 600 }}>
+                              Never used: &ldquo;{r.shadowedBy.name}&rdquo; above it catches every fare it would. Move this rule above it.
+                            </span>
+                          )}
+                          {r.note && <div className="c-field-help c-clamp2" title={r.note}>{r.note}</div>}
+                        </footer>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </section>
           </Fragment>

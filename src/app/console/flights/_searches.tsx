@@ -47,7 +47,7 @@ export function SourceTag({ profile, system }: { profile: string; system?: strin
 export function SearchesSummary({ searches }: { searches: Search[] }) {
   const profiles = useProfiles();
   const [all, setAll] = useState(false);
-  const SHOW = 4;
+  const SHOW = 6;
   const shown = all ? searches : searches.slice(0, SHOW);
   return (
     <div className="c-searchlist">

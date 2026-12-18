@@ -470,3 +470,23 @@
 .c-searchcard > .head { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: var(--c-bg-soft); cursor: pointer; }
 .c-searchcard.open > .head { border-bottom: 1px solid var(--c-line); background: color-mix(in srgb, var(--c-accent-soft) 55%, var(--c-bg)); }
 .c-searchcard > .body { padding: 12px; }
+
+/* Flight rules as cards: name, dates, switch and actions on one line, then
+   When and Does side by side so wide screens are used. */
+.c-rulecards { display: grid; gap: 10px; padding: 12px; background: var(--c-bg-soft); }
+.c-rulecard { background: var(--c-bg); border: 1px solid var(--c-line); border-radius: 10px; }
+.c-rulecard.off { background: color-mix(in srgb, var(--c-bg-soft) 60%, var(--c-bg)); }
+.c-rulecard.off .body, .c-rulecard.off .title .name { opacity: 0.6; }
+.c-rulecard > header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--c-line-soft); }
+.c-rulecard .order { display: flex; align-items: center; gap: 4px; }
+.c-rulecard .order .n { min-width: 20px; text-align: center; font-size: 12px; color: var(--c-fg-muted); font-variant-numeric: tabular-nums; }
+.c-rulecard .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.c-rulecard .title .name { all: unset; cursor: pointer; font-weight: 650; font-size: 14px; color: var(--c-fg); }
+.c-rulecard .title .name:hover, .c-rulecard .title .name:focus-visible { text-decoration: underline; text-underline-offset: 3px; outline: none; }
+.c-rulecard .dates { font-size: 12.5px; color: var(--c-fg-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c-rulecard .acts { display: flex; gap: 4px; }
+.c-rulecard > .body { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(320px, 3fr); gap: 18px; padding: 12px 14px; }
+.c-rulecard .body .lab { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-fg-muted); margin-bottom: 6px; }
+.c-rulecard .does .c-searchlist { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.c-rulecard > footer { padding: 0 14px 10px; display: grid; gap: 6px; }
+@media (max-width: 900px) { .c-rulecard > .body { grid-template-columns: 1fr; } .c-rulecard .dates { display: none; } }
