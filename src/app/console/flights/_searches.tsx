@@ -5,7 +5,9 @@
  * settings, all sent at once and merged. Same as MCRE's "Standard Actions".
  */
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
-import { CodePicker, RefLabel } from './_codes';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { CodePicker } from './_codes';
 import { CABIN_LABEL } from './_shared';
 import { useProfiles } from './_profiles';
 
@@ -22,38 +24,67 @@ export type Search = {
 export const MAX_SEARCHES = 10;
 const CABINS = ['economy', 'premium_economy', 'business', 'first'];
 
-/** One line per search, for the rules list. */
+/** The key facts of a search in a few words, airline codes not names. */
+export function searchFacts(s: Search): string[] {
+  const codes = (l: string[], max = 6) => (l.length > max ? `${l.slice(0, max).join(' ')} +${l.length - max}` : l.join(' '));
+  const out: string[] = [];
+  if (s.onlyCarriers?.length) out.push(`only ${codes(s.onlyCarriers)}`);
+  if (s.excludeCarriers?.length) out.push(`not ${codes(s.excludeCarriers, 4)}`);
+  if (s.cabins?.length) out.push(s.cabins.map((c) => CABIN_LABEL[c] || c).join(' + '));
+  if (s.origins?.length || s.destinations?.length) out.push(`only ${s.origins?.length ? `from ${s.origins.join(' ')}` : ''}${s.destinations?.length ? ` to ${s.destinations.join(' ')}` : ''}`.replace('only  ', 'only '));
+  if (s.corporateCode) out.push(`corp ${s.corporateCode}`);
+  if (s.airlineDiversity) out.push('airline mix');
+  if (s.bagsOnly) out.push('with bags');
+  if (s.timeoutSeconds) out.push(`${s.timeoutSeconds}s`);
+  return out;
+}
+
+export function SourceTag({ profile, system }: { profile: string; system?: string }) {
+  return <span className={`c-src c-src-${system || 'missing'}`} title={system ? undefined : 'No such profile'}>{profile}</span>;
+}
+
+/** The rules list: one tinted line per search, first few shown, rest on click. */
 export function SearchesSummary({ searches }: { searches: Search[] }) {
+  const profiles = useProfiles();
+  const [all, setAll] = useState(false);
+  const SHOW = 4;
+  const shown = all ? searches : searches.slice(0, SHOW);
   return (
-    <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6 }}>
-      {searches.map((s, i) => (
-        <li key={i} style={{ opacity: s.active === false ? 0.5 : 1 }}>
-          <span style={{ fontFamily: 'var(--c-mono)', fontWeight: 600 }}>{s.profile}</span>
-          {s.results ? <span className="c-field-help"> · {s.results}</span> : null}
-          {s.cabins?.length ? <span className="c-pill c-pill-accent" style={{ marginLeft: 4, fontSize: 10.5 }}>{s.cabins.map((c) => CABIN_LABEL[c] || c).join(' + ')}</span> : null}
-          {s.onlyCarriers?.length ? <> · only {s.onlyCarriers.map((c) => <RefLabel key={c} code={c} kind="airline" />)}</> : null}
-          {s.excludeCarriers?.length ? <span className="c-field-help"> · not {s.excludeCarriers.join(' ')}</span> : null}
-          {s.corporateCode ? <span className="c-field-help"> · corp {s.corporateCode}</span> : null}
-          {s.airlineDiversity ? <span className="c-field-help"> · airline mix</span> : null}
-          {s.bagsOnly ? <span className="c-field-help"> · with bags</span> : null}
-          {s.origins?.length || s.destinations?.length ? <span className="c-field-help"> · only {s.origins?.length ? `from ${s.origins.join(' ')}` : ''}{s.destinations?.length ? ` to ${s.destinations.join(' ')}` : ''}</span> : null}
-        </li>
-      ))}
-    </ol>
+    <div className="c-searchlist">
+      {shown.map((s, i) => {
+        const facts = searchFacts(s);
+        return (
+          <div key={i} className={`c-searchrow${s.active === false ? ' off' : ''}`}>
+            <span className="n">{i + 1}</span>
+            <SourceTag profile={s.profile} system={profiles.find((p) => p.key === s.profile)?.system} />
+            <span className="what">
+              <b>{s.results ?? 200}</b>{facts.length ? ` · ${facts.join(' · ')}` : ' · open search'}
+            </span>
+          </div>
+        );
+      })}
+      {searches.length > SHOW && (
+        <button type="button" className="c-btn c-btn-ghost" style={{ justifySelf: 'start', padding: '2px 6px', fontSize: 12 }} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `+${searches.length - SHOW} more searches`}
+        </button>
+      )}
+    </div>
   );
 }
 
 export function SearchesEditor({ value, onChange }: { value: Search[]; onChange: (v: Search[]) => void }) {
   const profiles = useProfiles();
   const list = value || [];
+  const [open, setOpen] = useState<number | null>(list.length === 1 ? 0 : null);
   const set = (i: number, patch: Partial<Search>) => onChange(list.map((s, j) => (j === i ? clean({ ...s, ...patch }) : s)));
   const move = (i: number, d: -1 | 1) => {
     const next = [...list]; const j = i + d;
     if (j < 0 || j >= next.length) return;
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
+    if (open === i) setOpen(j); else if (open === j) setOpen(i);
   };
-  const add = (s: Search) => list.length < MAX_SEARCHES && onChange([...list, s]);
+  const add = (s: Search) => { if (list.length < MAX_SEARCHES) { onChange([...list, s]); setOpen(list.length); } };
 
   return (
     <div style={{ gridColumn: '1 / -1' }}>
@@ -65,26 +96,39 @@ export function SearchesEditor({ value, onChange }: { value: Search[]; onChange:
       {list.map((s, i) => {
         const prof = profiles.find((p) => p.key === s.profile);
         return (
-          <fieldset key={i} className="c-card" style={{ padding: 12, marginBottom: 10, opacity: s.active === false ? 0.6 : 1 }}>
-            <legend className="sr-only">Search {i + 1}</legend>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-              <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</strong>
-              <select aria-label={`Search ${i + 1} profile`} className="c-select" style={{ width: 'auto' }} value={s.profile} onChange={(e) => set(i, { profile: e.target.value })}>
-                {!prof && <option value={s.profile}>{s.profile} (missing)</option>}
-                {profiles.map((p) => <option key={p.key} value={p.key}>{p.key} · {p.name}</option>)}
-              </select>
-              <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12.5 }}>
-                Results <input className="c-input" style={{ width: 64 }} inputMode="numeric" value={s.results ?? ''} placeholder="200" onChange={(e) => set(i, { results: e.target.value ? Math.min(250, Number(e.target.value)) : undefined })} />
-              </label>
+          <div key={i} className={`c-searchcard${open === i ? ' open' : ''}`} style={{ opacity: s.active === false ? 0.6 : 1 }}>
+            <div className="head" onClick={() => setOpen(open === i ? null : i)}>
+              <button type="button" className="c-icon-btn" aria-expanded={open === i} aria-label={`${open === i ? 'Close' : 'Edit'} search ${i + 1}`} style={{ border: 0, background: 'transparent' }}>
+                {open === i ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              <strong style={{ fontVariantNumeric: 'tabular-nums', width: 18 }}>{i + 1}</strong>
+              {open === i ? (
+                <select aria-label={`Search ${i + 1} profile`} className="c-select" style={{ width: 'auto' }} value={s.profile} onClick={(e) => e.stopPropagation()} onChange={(e) => set(i, { profile: e.target.value })}>
+                  {!prof && <option value={s.profile}>{s.profile} (not set up)</option>}
+                  {profiles.map((p) => <option key={p.key} value={p.key}>{p.key} · {p.name}</option>)}
+                </select>
+              ) : <SourceTag profile={s.profile} system={prof?.system} />}
+              {open === i ? (
+                <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12.5 }} onClick={(e) => e.stopPropagation()}>
+                  Results <input className="c-input" style={{ width: 64 }} inputMode="numeric" value={s.results ?? ''} placeholder="200" onChange={(e) => set(i, { results: e.target.value ? Math.min(250, Number(e.target.value)) : undefined })} />
+                </label>
+              ) : (
+                <span style={{ fontSize: 12.5, color: 'var(--c-fg-soft)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <b style={{ color: 'var(--c-fg)', fontFamily: 'var(--c-mono)' }}>{s.results ?? 200}</b> · {searchFacts(s).join(' · ') || 'open search'}
+                </span>
+              )}
               <span style={{ flex: 1 }} />
-              <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12.5 }}>
-                <input type="checkbox" checked={s.active !== false} onChange={(e) => set(i, { active: e.target.checked ? undefined : false })} /> On
-              </label>
-              <button type="button" className="c-icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
-              <button type="button" className="c-icon-btn" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown size={13} /></button>
-              <button type="button" className="c-icon-btn" aria-label="Copy search" title="Copy" disabled={list.length >= MAX_SEARCHES} onClick={() => add(structuredClone(s))}><Copy size={13} /></button>
-              <button type="button" className="c-icon-btn c-btn-danger" aria-label="Delete search" onClick={() => onChange(list.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+              <span style={{ display: 'flex', gap: 4, alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
+                <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12.5, marginRight: 4 }}>
+                  <input type="checkbox" checked={s.active !== false} onChange={(e) => set(i, { active: e.target.checked ? undefined : false })} /> On
+                </label>
+                <button type="button" className="c-icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
+                <button type="button" className="c-icon-btn" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown size={13} /></button>
+                <button type="button" className="c-icon-btn" aria-label="Copy search" title="Copy" disabled={list.length >= MAX_SEARCHES} onClick={() => add(structuredClone(s))}><Copy size={13} /></button>
+                <button type="button" className="c-icon-btn c-btn-danger" aria-label="Delete search" onClick={() => { onChange(list.filter((_, j) => j !== i)); setOpen(null); }}><Trash2 size={13} /></button>
+              </span>
             </div>
+            {open === i && <div className="body">
             {prof?.carriers.length ? <div className="c-field-help" style={{ marginTop: -6, marginBottom: 8 }}>{prof.key} only returns {prof.carriers.join(' ')}.</div> : null}
             {prof?.system === 'google' ? <div className="c-field-help" style={{ marginTop: -6, marginBottom: 8 }}>Price guide only: shown beside our fares, never sold.</div> : null}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 10 }}>
@@ -142,7 +186,8 @@ export function SearchesEditor({ value, onChange }: { value: Search[]; onChange:
                 </div>
               ) : null}
             </div>
-          </fieldset>
+            </div>}
+          </div>
         );
       })}
       <button type="button" className="c-btn" disabled={list.length >= MAX_SEARCHES || !profiles.length} onClick={() => add({ profile: profiles.find((p) => p.key === 'AMA')?.key || profiles[0]?.key, results: 200 })} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>

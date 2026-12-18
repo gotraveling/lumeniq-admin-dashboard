@@ -7,14 +7,14 @@ import { requireConsoleUser, actorEmail } from '@/lib/apiAuth';
 const ENGINE = process.env.FLIGHT_API_URL || 'https://flight-engine-api-91901273027.australia-southeast1.run.app';
 const KEY = process.env.FLIGHT_API_KEY || '';
 
-const ALLOWED = /^(|search|coverage|audit|reorder|reference|groups(\/[A-Za-z0-9_]+)?|\d+)$/;
+const ALLOWED = /^(|search|coverage|audit|reorder|reference|groups(\/[A-Za-z0-9_]+)?|profiles(\/[A-Za-z0-9][A-Za-z0-9 _-]{1,19})?|\d+(\/copy)?)$/;
 
 async function proxy(request: NextRequest, method: string, path: string[] = []) {
   const auth = await requireConsoleUser(request);
   if ('response' in auth) return auth.response;
   const sub = path.join('/');
   if (!ALLOWED.test(sub)) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
-  const url = `${ENGINE}/api/flights/rules${sub ? `/${sub}` : ''}${request.nextUrl.search}`;
+  const url = `${ENGINE}/api/flights/rules${sub ? `/${path.map(encodeURIComponent).join('/')}` : ''}${request.nextUrl.search}`;
   try {
     const r = await fetch(url, {
       method,

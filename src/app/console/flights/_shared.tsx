@@ -1,5 +1,5 @@
 // Shared by Flight rules and Flight search.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import {
   Route, Network, Clock, Filter, GitCompareArrows, BadgePercent, ListOrdered, Eye, X, SlidersHorizontal,
 } from 'lucide-react';
@@ -59,11 +59,30 @@ export function Drawer({ title, subtitle, icon, actions, onClose, width = 640, c
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, []);
+  // Drag the left edge to resize; the width is remembered per drawer size.
+  const store = `fc-drawer-w-${width}`;
+  const [w, setW] = useState(width);
+  useEffect(() => { const v = Number(localStorage.getItem(store)); if (v >= 420) setW(v); }, [store]);
+  const startDrag = (e: RPointerEvent) => {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => setW(Math.max(420, Math.min(window.innerWidth - 40, window.innerWidth - ev.clientX)));
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      setW((cur) => { localStorage.setItem(store, String(Math.round(cur))); return cur; });
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  const nudge = (d: number) => setW((cur) => { const n = Math.max(420, Math.min(window.innerWidth - 40, cur + d)); localStorage.setItem(store, String(n)); return n; });
   return (
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.32)', zIndex: 99 }} />
+      <div role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} title="Drag to resize"
+        onPointerDown={startDrag}
+        onKeyDown={(e) => { if (e.key === 'ArrowLeft') nudge(40); if (e.key === 'ArrowRight') nudge(-40); }}
+        className="c-drawer-grip"
+        style={{ position: 'fixed', top: 0, bottom: 0, right: `min(${w}px, 100vw)`, width: 8, marginRight: -4, cursor: 'col-resize', zIndex: 101 }} />
       <div role="dialog" aria-modal="true" aria-labelledby="drawer-title" style={{
-        position: 'fixed', top: 0, right: 0, bottom: 0, width: `min(${width}px, 100vw)`,
+        position: 'fixed', top: 0, right: 0, bottom: 0, width: `min(${w}px, 100vw)`,
         background: 'var(--c-bg)', borderLeft: '1px solid var(--c-line)',
         boxShadow: '-12px 0 32px rgba(0,0,0,0.18)', zIndex: 100, overflowY: 'auto',
       }}>

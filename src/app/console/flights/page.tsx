@@ -373,7 +373,7 @@ export default function FlightRulesPage() {
                         {r.conditions?.validUntil && r.conditions.validUntil >= new Date().toISOString().slice(0, 10) && r.conditions.validUntil <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) && (
                           <span className="c-pill c-pill-warn" style={{ fontSize: 10.5, marginRight: 4 }}>Ends {r.conditions.validUntil}</span>
                         )}
-                        {r.note && <div className="c-field-help" style={{ marginTop: 2 }}>{r.note}</div>}
+                        {r.note && <div className="c-field-help c-clamp2" style={{ marginTop: 2 }} title={r.note}>{r.note}</div>}
                         {r.shadowedBy && (
                           <div style={{ marginTop: 4 }}>
                             <span className="c-pill c-pill-warn" style={{ fontSize: 11, fontWeight: 600 }}>
