@@ -1113,9 +1113,9 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
         </details>
         <details style={{ margin: '4px 0 8px' }}>
           <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--c-fg-soft)' }}>Interests tools</summary>
-          <BulkInterestSuggest hotels={value.hotels} onSaved={() => setInterestsReload((n) => n + 1)} />
+          <BulkInterestSuggest hotels={value.hotels} slug={originalSlug || undefined} onSaved={() => setInterestsReload((n) => n + 1)} />
         </details>
-        <InterestsReview hotels={value.hotels} reloadKey={reviewReload} onChanged={() => setInterestsReload((n) => n + 1)} />
+        <InterestsReview hotels={value.hotels} slug={originalSlug || undefined} reloadKey={reviewReload} onChanged={() => setInterestsReload((n) => n + 1)} />
         {pricesMsg && <div style={{ color: pricesMsg.ok ? 'var(--c-success)' : 'var(--c-warning, #b45309)', fontSize: 12, marginBottom: 8 }}>{pricesMsg.text}</div>}
         {reportNotice && <div style={{ color: 'var(--c-success)', fontSize: 12, marginBottom: 8 }}>{reportNotice}</div>}
         {reportError && <div style={{ color: 'var(--c-danger)', fontSize: 12, marginBottom: 8 }}>Report error: {reportError}</div>}

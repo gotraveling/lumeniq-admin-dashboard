@@ -43,7 +43,7 @@ export default function InterestsPage() {
   const [user] = useAuthState(auth);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [slug, setSlug] = useState('');
-  const [list, setList] = useState<'page' | 'more'>('page');
+  const [list, setList] = useState<'page' | 'more' | 'viewmore'>('page');
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [shown, setShown] = useState(PAGE);
   const [rows, setRows] = useState<Record<number, RowState>>({});
@@ -182,9 +182,10 @@ export default function InterestsPage() {
         </label>
         <label style={{ fontSize: 13 }}>
           Hotels{' '}
-          <select className="c-input" value={list} onChange={(e) => setList(e.target.value as 'page' | 'more')}>
+          <select className="c-input" value={list} onChange={(e) => setList(e.target.value as 'page' | 'more' | 'viewmore')}>
             <option value="page">On the page</option>
             {hasMore && <option value="more">Under Load More</option>}
+            <option value="viewmore">Under View More (all 4–5★ in the destination)</option>
           </select>
         </label>
         <form onSubmit={addHotel} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>

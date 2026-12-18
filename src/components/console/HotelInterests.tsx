@@ -196,21 +196,56 @@ export default function HotelInterests({ hotelId, reloadKey = 0, onSaved }: {
   );
 }
 
+type GroupedHotel = { hotelId: number; name?: string; group: string };
+const GROUPS = ['On the page', 'Load More', 'View More (4–5★ in the destination)'];
+
+/** The collection's hotels plus, when slug is given, its Load More hotels and
+ *  the destination's 4–5★ hotels the public View More list shows. */
+function useGroupedHotels(hotels: Array<{ hotelId?: number | null; name?: string }>, slug?: string) {
+  const [extra, setExtra] = useState<GroupedHotel[]>([]);
+  useEffect(() => {
+    if (!slug) { setExtra([]); return; }
+    let off = false;
+    Promise.all(['more', 'viewmore'].map((list, gi) =>
+      fetch(`/api/admin/interests?collection=${encodeURIComponent(slug)}&list=${list}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => ((d.hotels || []) as Array<{ hotelId: number; name?: string }>).map((h) => ({ hotelId: Number(h.hotelId), name: h.name, group: GROUPS[gi + 1] })))
+        .catch(() => [] as GroupedHotel[])))
+      .then((lists) => { if (!off) setExtra(lists.flat()); });
+    return () => { off = true; };
+  }, [slug]);
+  const out: GroupedHotel[] = [];
+  const seen = new Set<number>();
+  const own = hotels.map((h) => ({ hotelId: Number(h.hotelId), name: h.name, group: GROUPS[0] }));
+  for (const h of [...own, ...extra]) {
+    if (!Number.isFinite(h.hotelId) || h.hotelId <= 0 || seen.has(h.hotelId)) continue;
+    seen.add(h.hotelId); out.push(h);
+  }
+  return out;
+}
+
+const groupHeading = (g: string) => (
+  <div key={`g-${g}`} className="c-label" style={{ marginTop: 6 }}>{g}</div>
+);
+
 /** Collection editor: AI suggestions for every hotel with no interests yet. */
-export function BulkInterestSuggest({ hotels, onSaved }: {
+export function BulkInterestSuggest({ hotels, slug, onSaved }: {
   hotels: Array<{ hotelId?: number | null; name?: string }>;
+  slug?: string;
   onSaved?: () => void;
 }) {
+  const grouped = useGroupedHotels(hotels, slug);
   const [user] = useAuthState(auth);
-  const [rows, setRows] = useState<Array<Suggestion & { list: string[]; status?: string }> | null>(null);
+  const [rows, setRows] = useState<Array<Suggestion & { list: string[]; status?: string; group: string }> | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const ids = [...new Set(hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0))];
-  const nameOf = (id: number) => hotels.find((h) => Number(h.hotelId) === id)?.name;
+  const ids = grouped.map((h) => h.hotelId);
+  const nameOf = (id: number) => grouped.find((h) => h.hotelId === id)?.name;
+  const groupOf = (id: number) => grouped.find((h) => h.hotelId === id)?.group || GROUPS[0];
 
   const run = async () => {
     setErr(null); setRows(null);
-    const found: Array<Suggestion & { list: string[] }> = [];
+    const found: Array<Suggestion & { list: string[]; group: string }> = [];
     let skipped = 0;
     try {
       // Small batches: each hotel is one model call (~5s).
@@ -218,7 +253,7 @@ export function BulkInterestSuggest({ hotels, onSaved }: {
         setProgress(`Asking AI… ${Math.min(i + 4, ids.length)}/${ids.length}`);
         for (const r of await suggestInterests(ids.slice(i, i + 4), true)) {
           if (r.source === 'skipped') { skipped++; continue; }
-          if (r.suggested?.length) found.push({ ...r, name: nameOf(r.hotelId) || r.name, list: r.suggested });
+          if (r.suggested?.length) found.push({ ...r, name: nameOf(r.hotelId) || r.name, list: r.suggested, group: groupOf(r.hotelId) });
         }
       }
       setRows(found);
@@ -255,7 +290,7 @@ export function BulkInterestSuggest({ hotels, onSaved }: {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="c-btn" onClick={() => void run()} disabled={running || !ids.length}
           title="AI reads each hotel's own description. Hotels that already have interests are left alone. Never suggests Honeymoon.">
-          Suggest interests for hotels with none
+          Suggest interests for hotels with none ({ids.length} hotels: page, Load More, View More)
         </button>
         {rows && rows.length > 0 && (
           <button type="button" className="c-btn c-btn-primary" onClick={() => void saveAll()}
@@ -268,14 +303,17 @@ export function BulkInterestSuggest({ hotels, onSaved }: {
       {rows && rows.length > 0 && (
         <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
           <div style={{ fontSize: 11.5, color: '#92400e' }}>Amber = AI suggestion, not saved yet. Untick any that are wrong, then Save all.</div>
-          {rows.map((r) => (
+          {GROUPS.flatMap((g) => {
+            const inG = rows.filter((r) => r.group === g);
+            return inG.length ? [groupHeading(g), ...inG.map((r) => (
             <div key={r.hotelId} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13, minWidth: 220 }}>{r.name || `#${r.hotelId}`}</strong>
               <Chips value={r.list} highlight={r.status === 'Saved' ? [] : r.list} disabled={r.status === 'Saved' || r.status === 'Saving…'}
                 onToggle={(k) => toggle(r.hotelId, k)} />
               {r.status && <span style={{ fontSize: 11.5, color: r.status === 'Saved' ? 'var(--c-success, #047857)' : 'var(--c-fg-muted)' }}>{r.status}</span>}
             </div>
-          ))}
+          ))] : [];
+          })}
         </div>
       )}
     </div>
@@ -283,31 +321,38 @@ export function BulkInterestSuggest({ hotels, onSaved }: {
 }
 
 /** Collection editor: hotels whose interests the AI set and nobody confirmed. */
-export function InterestsReview({ hotels, reloadKey = 0, onChanged }: {
+export function InterestsReview({ hotels, slug, reloadKey = 0, onChanged }: {
   hotels: Array<{ hotelId?: number | null; name?: string }>;
+  slug?: string;
   reloadKey?: number;
   onChanged?: () => void;
 }) {
+  const grouped = useGroupedHotels(hotels, slug);
   const [user] = useAuthState(auth);
   const [data, setData] = useState<{ saved: Record<string, string[]>; ai: Record<string, string[]> } | null>(null);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Record<number, string>>({});
-  const ids = [...new Set(hotels.map((h) => Number(h.hotelId)).filter((n) => Number.isFinite(n) && n > 0))];
+  const ids = grouped.map((h) => h.hotelId);
   const idsKey = ids.join(',');
 
   useEffect(() => {
     if (!idsKey) { setData({ saved: {}, ai: {} }); return; }
     let off = false;
-    fetch(`/api/admin/interests?ids=${idsKey}`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((d) => { if (!off) setData({ saved: d.hotels || {}, ai: d.unconfirmed || {} }); })
-      .catch(() => { if (!off) setData({ saved: {}, ai: {} }); });
+    (async () => {
+      const all = idsKey.split(',');
+      const saved: Record<string, string[]> = {}; const ai: Record<string, string[]> = {};
+      for (let i = 0; i < all.length; i += 200) {
+        const d = await fetch(`/api/admin/interests?ids=${all.slice(i, i + 200).join(',')}`, { cache: 'no-store' }).then((r) => r.json());
+        Object.assign(saved, d.hotels || {}); Object.assign(ai, d.unconfirmed || {});
+      }
+      if (!off) setData({ saved, ai });
+    })().catch(() => { if (!off) setData({ saved: {}, ai: {} }); });
     return () => { off = true; };
   }, [idsKey, reloadKey]);
 
   if (!data) return null;
   const waiting = ids.filter((id) => (data.ai[String(id)] || []).length && status[id] !== 'Confirmed');
-  const nameOf = (id: number) => hotels.find((h) => Number(h.hotelId) === id)?.name || `#${id}`;
+  const nameOf = (id: number) => grouped.find((h) => h.hotelId === id)?.name || `#${id}`;
 
   const confirm = async (id: number) => {
     setStatus((s) => ({ ...s, [id]: 'Confirming…' }));
@@ -339,7 +384,9 @@ export function InterestsReview({ hotels, reloadKey = 0, onChanged }: {
       </div>
       {open && (
         <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-          {ids.filter((id) => (data.ai[String(id)] || []).length).map((id) => (
+          {GROUPS.flatMap((g) => {
+            const inG = grouped.filter((h) => h.group === g && (data.ai[String(h.hotelId)] || []).length).map((h) => h.hotelId);
+            return inG.length ? [groupHeading(`${g} · ${inG.filter((id) => status[id] !== 'Confirmed').length} to review`), ...inG.map((id) => (
             <div key={id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13, minWidth: 220 }}>{nameOf(id)}</strong>
               <Chips value={data.saved[String(id)] || []} aiTag={status[id] === 'Confirmed' ? [] : data.ai[String(id)]} disabled onToggle={() => {}} />
@@ -349,8 +396,9 @@ export function InterestsReview({ hotels, reloadKey = 0, onChanged }: {
                     disabled={status[id] === 'Confirming…'}>{status[id] === 'Confirming…' ? 'Confirming…' : 'Confirm'}</button>}
               {status[id] && !['Confirmed', 'Confirming…'].includes(status[id]) && <span style={{ fontSize: 11.5, color: 'var(--c-danger, #b91c1c)' }}>{status[id]}</span>}
             </div>
-          ))}
-          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>To change one, open the hotel below and tick or untick; that confirms it too.</div>
+          ))] : [];
+          })}
+          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>To change one, open it in Manage hotel (or below, for hotels on the page) and tick or untick; that confirms it too.</div>
         </div>
       )}
     </div>

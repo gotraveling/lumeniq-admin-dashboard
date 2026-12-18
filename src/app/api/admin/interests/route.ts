@@ -10,6 +10,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
  * GET  ?ids=1,2,3                      → { hotels: { id: [keys] }, unconfirmed: { id: [keys] } }
  * GET  ?collection=<slug>&list=page    → the collection's hotels { hotels: [{ hotelId, name }] }
  * GET  ?collection=<slug>&list=more    → its Load More hotels
+ * GET  ?collection=<slug>&list=viewmore → the destination's 4-5★ hotels the public View More shows
  * PUT  ?hotelId=123  { interests, updatedBy }
  * POST { hotelIds, onlyEmpty }       → AI suggestions per hotel (nothing saved)
  */
@@ -26,6 +27,29 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   try {
     const slug = sp.get('collection');
+    if (slug && sp.get('list') === 'viewmore') {
+      // The public "View More" list: the destination's 4-5★ hotels that are
+      // not already on the page or under Load More (same rule as the website).
+      const [pageRes, moreRes] = await Promise.all([
+        fetch(`${HOTEL_API_URL}/api/collections/${encodeURIComponent(slug)}?includeHidden=true`, { cache: 'no-store' }),
+        fetch(`${HOTEL_API_URL}/api/collections/${encodeURIComponent(slug)}/more`, { cache: 'no-store' }),
+      ]);
+      if (!pageRes.ok) return NextResponse.json({ hotels: [] });
+      const page = await pageRes.json();
+      const more = moreRes.ok ? await moreRes.json() : { hotels: [] };
+      const dest = String(page.searchDestination || '').trim();
+      if (!dest) return NextResponse.json({ hotels: [], note: 'This collection has no search destination' });
+      const own: H[] = [...(page.hotels || []), ...(more.hotels || [])];
+      const qs = new URLSearchParams({
+        dest,
+        exclude: own.map((h) => h.hotelId).filter(Boolean).join(','),
+        excludeNames: own.map((h) => h.name || '').join('|'),
+      });
+      const res = await fetch(`${HOTEL_API_URL}/api/interests/pool?${qs.toString()}`, { cache: 'no-store' });
+      const d = await res.json();
+      if (!res.ok) return NextResponse.json(d, { status: res.status });
+      return NextResponse.json({ hotels: (d.hotels || []).map((h: H) => ({ hotelId: Number(h.hotelId), name: h.name || `Hotel #${h.hotelId}` })) });
+    }
     if (slug) {
       const more = sp.get('list') === 'more';
       const res = await fetch(
