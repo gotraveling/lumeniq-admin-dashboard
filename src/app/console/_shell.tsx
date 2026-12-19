@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp} from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
 import { BellDot } from 'lucide-react';
@@ -101,6 +101,7 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
       { href: '/console/flights/search',   label: 'Flight search',     icon: PlaneTakeoff },
       { href: '/console/flights',          label: 'Flight rules',      icon: Plane },
       { href: '/console/flights/insights', label: 'Fare insights',     icon: TrendingUp },
+      { href: '/console/flights/fares',    label: 'All fares',         icon: ReceiptText },
     ],
   },
   {

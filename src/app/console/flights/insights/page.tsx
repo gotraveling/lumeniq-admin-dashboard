@@ -8,6 +8,7 @@
  * Data: GET /api/flights/insights (flight-engine-api src/insights, weekly run).
  */
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList, Legend } from 'recharts';
 import { Sparkles, Plane, Receipt, MapPin, Clock, CalendarDays, Layers } from 'lucide-react';
 import { AirlineLogo } from '../search/_fare';
@@ -56,6 +57,7 @@ export default function FareInsightsPage() {
           <p className="c-page-sub" style={{ maxWidth: '78ch' }}>
             Fares FirstClass has booked, from our VTO invoices and Odoo: which airlines, which connections, when clients travel and book. Our own sales only.
             {d?.updated && <> Updated {day(new Date(d.updated).toLocaleDateString('en-CA'))}, then every Monday.</>}
+            {' '}<Link href="/console/flights/fares">See all fares</Link>
           </p>
         </div>
       </div>
