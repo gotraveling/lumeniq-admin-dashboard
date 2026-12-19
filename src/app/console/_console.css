@@ -652,6 +652,8 @@ button.c-label-tag.on { background: #7a5a12; color: #fff; border-color: #7a5a12;
 .c-ins-card h3 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; text-wrap: balance; }
 .c-ins-card p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--c-fg-soft); }
 .c-ins-card .act { color: var(--c-fg); font-weight: 500; }
+.c-ins-card .go { display: flex; gap: 8px; flex-wrap: wrap; }
+.c-ins-card .go:empty { display: none; }
 .c-ins-card details { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--c-line-soft); font-size: 12px; }
 .c-ins-card summary { cursor: pointer; color: var(--c-fg-soft); }
 .c-ins-card details p { font-size: 12px; margin-top: 6px; }

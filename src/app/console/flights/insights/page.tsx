@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * Fare insights: what we sold, which airline mixes gave the best prices, and
- * what the AI noticed this week. Our own data only: VTO invoices and Amadeus
+ * Fare insights: what we sold on each route, on which airlines, and what our
+ * fare search should also look for. Prices are what WE sold, so nothing here
+ * is called the cheapest. Our own data only: VTO invoices and Amadeus
  * lookups out of Odoo. Prices typed into consultant notes are not used.
  * Data: GET /api/flights/insights (flight-engine-api src/insights, weekly run).
  */
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import Link from 'next/link';
 import { Sparkles, Plane, Receipt, MapPin, Clock, CalendarDays, Layers } from 'lucide-react';
 import { AirlineLogo } from '../search/_fare';
 
@@ -18,12 +20,12 @@ const monthName = (m: string) => new Date(2000, Number(m) - 1, 1).toLocaleDateSt
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`;
 const cabinLabel = (c: string) => (c === 'Mix' ? 'First + Business' : c);
 
-type Insight = { title: string; detail: string; action: string; group: string | null; cabin: string | null; sales: number; about: 'sales' | 'enquiries'; isNew?: boolean; evidence: { key: string; text: string; dates: { from: string; to: string } }[] };
+type Insight = { title: string; detail: string; search: string; group: string | null; cabin: string | null; route: { from: string; to: string } | null; sales: number; isNew?: boolean; evidence: { key: string; text: string; dates: { from: string; to: string } }[] };
 type Slice = { label: string; sold: number; typical: number; cheapest: number };
 type Combo = { combo: string; carriers: string[]; name: string; sold: number; typical: number; cheapest: number; cheapestRoute: string; cheapestOn: string; last: string; via: string[]; gap: number | null; amadeus: { typical: number; fares: number } | null };
 
 export default function FareInsightsPage() {
-  const [q, setQ] = useState({ group: 'Europe', cabin: 'Business', from: '' });
+  const [q, setQ] = useState({ group: 'Europe', cabin: 'Business', from: '', to: '' });
   const [d, setD] = useState<any>(undefined);
   const [busy, setBusy] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export default function FareInsightsPage() {
         <div>
           <h1 className="c-page-title">Fare insights</h1>
           <p className="c-page-sub" style={{ maxWidth: '78ch' }}>
-            What we sold, which airline combinations gave the best price, and what AI found in our own fares.
+            What we sold on each route, on which airlines, and what our fare search should also look for. Our own sales only.
             {d?.updated && <> Updated {day(new Date(d.updated).toLocaleDateString('en-CA'))}, then every Monday.</>}
           </p>
         </div>
@@ -65,15 +67,15 @@ export default function FareInsightsPage() {
 
       {d && (<>
         <section aria-labelledby="ins-ai" style={{ marginBottom: 22 }}>
-          <h2 id="ins-ai" className="c-ins-h"><Sparkles size={16} />AI insights this week</h2>
+          <h2 id="ins-ai" className="c-ins-h"><Sparkles size={16} />AI insights by route</h2>
           <div className="c-ins-cards">
-            {(allInsights ? insights : insights.slice(0, FIRST_SHOWN)).map((i) => <InsightCard key={i.title} i={i} />)}
+            {(allInsights ? insights : insights.slice(0, FIRST_SHOWN)).map((i) => <InsightCard key={i.title} i={i} onRoute={(x) => { setQ(x); document.getElementById('ins-pick')?.scrollIntoView({ behavior: 'smooth' }); }} />)}
           </div>
           {insights.length > FIRST_SHOWN && (
             <button type="button" className="c-btn" style={{ marginTop: 12 }} onClick={() => setAllInsights(!allInsights)}>{allInsights ? 'Show fewer' : `Show all ${insights.length}`}</button>
           )}
           <p className="c-field-help" style={{ margin: '10px 0 0', maxWidth: '90ch' }}>
-            AI picks and words these. Every figure is worked out from our sales first, and an insight with a figure that isn’t in the data is thrown away. They show what happened, not why, so check the fare before you quote.
+            AI picks and words these. Every figure is worked out from our sales first, and an insight with a figure or airline that isn’t in the data is thrown away. These are prices we sold at. Another airline may sell for less today.
           </p>
         </section>
 
@@ -87,7 +89,7 @@ export default function FareInsightsPage() {
                   const cell = r.cabins[c];
                   const on = q.group === r.group && q.cabin === c;
                   return <td key={c}>{cell ? (
-                    <button type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => setQ({ group: r.group, cabin: c, from: '' })}>
+                    <button type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => setQ({ group: r.group, cabin: c, from: '', to: '' })}>
                       <strong>{money(cell.typical)}</strong><span>{count(cell.sold, 'sale')}</span>
                     </button>) : <span className="none">—</span>}</td>;
                 })}</tr>
@@ -97,25 +99,31 @@ export default function FareInsightsPage() {
         </section>
 
         <div className={busy ? 'c-ins-busy' : ''} aria-busy={busy}>
-          <div className="c-ins-pick">
-            <div>
-              <h2>{d.query.group}, {cabinLabel(d.query.cabin)}</h2>
-              <div className="c-field-help">{d.summary.sold ? <>{count(d.summary.sold, 'sale')}, {day(d.summary.from)} to {day(d.summary.to)} · typically {money(d.summary.typical)} · cheapest {money(d.summary.cheapest)}</> : 'No sales here yet.'}</div>
+          <div className="c-ins-pick" id="ins-pick">
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <h2>{d.query.to ? `${d.query.from || 'Anywhere'} to ${d.query.to}` : d.query.group}, {cabinLabel(d.query.cabin)}</h2>
+              <div className="c-field-help">{d.summary.sold ? <>{count(d.summary.sold, 'sale')}, {day(d.summary.from)} to {day(d.summary.to)} · typically {money(d.summary.typical)} · lowest we sold {money(d.summary.cheapest)}</> : 'No sales here yet.'}</div>
             </div>
             <div><label className="c-label" htmlFor="i-from">Leaving from</label>
               <select id="i-from" className="c-select" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })}>
                 <option value="">All cities</option>
                 {d.cities.map((c: any) => <option key={c.city} value={c.city}>{c.city} ({c.sold})</option>)}
               </select></div>
+            <div><label className="c-label" htmlFor="i-to">Staying in</label>
+              <select id="i-to" className="c-select" value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value })}>
+                <option value="">Anywhere</option>
+                {q.to && !d.places.some((c: any) => c.city === q.to) && <option value={q.to}>{q.to} (0)</option>}
+                {d.places.map((c: any) => <option key={c.city} value={c.city}>{c.city} ({c.sold})</option>)}
+              </select></div>
           </div>
 
           <div className="c-ins-grid">
-            <Section icon={<Plane size={15} />} title="Best airline combinations" wide
-              source="Our VTO invoices: what clients paid per person. Combinations sold 3 times or more, cheapest first; the % is against the typical price above. Flights inside Australia are left out of the combination. “Amadeus priced” is what Amadeus quoted for enquiries, shown from 3 fares.">
+            <Section icon={<Plane size={15} />} title="Airline combinations we sold" wide
+              source="Our VTO invoices: what clients paid per person. Combinations sold 3 times or more, lowest typical price first; the % is against the typical price above. Flights inside Australia are left out of the combination. “Amadeus priced” is what Amadeus quoted for enquiries, shown from 3 fares.">
               {!combos.length ? <Empty /> : (<>
                 <div style={{ overflowX: 'auto' }}>
                   <table className="c-table c-ins-combos">
-                    <thead><tr><th>Airlines</th><th>Mostly via</th><th className="r">Sales</th><th className="r">Typical</th><th className="r">Cheapest</th><th>Cheapest routing</th><th className="r">Amadeus priced</th><th>Last sold</th></tr></thead>
+                    <thead><tr><th>Airlines</th><th>Mostly via</th><th className="r">Sales</th><th className="r">Typical</th><th className="r">Lowest sold</th><th>Its routing</th><th className="r">Amadeus priced</th><th>Last sold</th></tr></thead>
                     <tbody>{shown.map((c) => (
                       <tr key={c.combo}>
                         <td><div className="air">{c.carriers.slice(0, 4).map((x) => <AirlineLogo key={x} code={x} size={20} />)}<span>{c.name}</span></div></td>
@@ -131,7 +139,7 @@ export default function FareInsightsPage() {
                   </table>
                 </div>
                 {combos.length > 10 && (
-                  <button type="button" className="c-btn" style={{ marginTop: 10 }} onClick={() => setAllCombos(!allCombos)}>{allCombos ? 'Show the best 10' : `Show all ${combos.length}, including ones sold once or twice`}</button>
+                  <button type="button" className="c-btn" style={{ marginTop: 10 }} onClick={() => setAllCombos(!allCombos)}>{allCombos ? 'Show the first 10' : `Show all ${combos.length}, including ones sold once or twice`}</button>
                 )}
               </>)}
             </Section>
@@ -142,11 +150,11 @@ export default function FareInsightsPage() {
             <Section icon={<Clock size={15} />} title="How far ahead it was sold" source="Days between the invoice and the first flight.">
               <PriceBars rows={d.ahead} />
             </Section>
-            <Section icon={<MapPin size={15} />} title="Cheapest places to connect" source="Connections under 2 nights, with 3 sales or more.">
-              <MiniTable head={['Via', 'Sales', 'Typical', 'Cheapest']} rows={d.hubs} />
+            <Section icon={<MapPin size={15} />} title="Where they connected" source="Connections under 2 nights, with 3 sales or more, lowest typical price first.">
+              <MiniTable head={['Via', 'Sales', 'Typical', 'Lowest sold']} rows={d.hubs} />
             </Section>
             <Section icon={<MapPin size={15} />} title="Where clients stay" source="2 nights or more, with 3 sales or more. A trip counts once for each city.">
-              <MiniTable head={['City', 'Sales', 'Typical', 'Cheapest']} rows={d.stays} />
+              <MiniTable head={['City', 'Sales', 'Typical', 'Lowest sold']} rows={d.stays} />
             </Section>
 
             <Section icon={<Receipt size={15} />} title="Latest sales" source={`Our VTO invoices up to ${day(d.soldTo)}. No client details.`} wide>
@@ -168,17 +176,21 @@ export default function FareInsightsPage() {
   );
 }
 
-function InsightCard({ i }: { i: Insight }) {
+function InsightCard({ i, onRoute }: { i: Insight; onRoute: (q: { group: string; cabin: string; from: string; to: string }) => void }) {
   return (
     <article className="c-card c-ins-card">
       <div className="tags">
-        <span className="c-pill c-pill-muted">{i.group ? `${i.group}${i.cabin ? ` · ${cabinLabel(i.cabin)}` : ''}` : 'All trips'}</span>
-        <span className={`c-pill ${i.sales < 10 ? 'c-pill-warn' : 'c-pill-muted'}`}>{i.sales < 10 ? 'Only ' : ''}{count(i.sales, i.about === 'enquiries' ? 'enquiry' : 'sale', i.about)}</span>
+        <span className="c-pill c-pill-muted">{i.group}{i.cabin ? ` · ${cabinLabel(i.cabin)}` : ''}</span>
+        <span className={`c-pill ${i.sales < 10 ? 'c-pill-warn' : 'c-pill-muted'}`}>{i.sales < 10 ? 'Only ' : ''}{count(i.sales, 'sale')}{i.route ? ' on this route' : ''}</span>
         {i.isNew && <span className="c-pill c-pill-success">New</span>}
       </div>
       <h3>{i.title}</h3>
       <p>{i.detail}</p>
-      {i.action && <p className="act">{i.action}</p>}
+      {i.search && <p className="act">{i.search}</p>}
+      <div className="go">
+        {i.search && <Link className="c-btn" href={`/console/flights?ai=${encodeURIComponent(i.search)}`}>Make a search rule</Link>}
+        {i.route && i.group && i.cabin && <button type="button" className="c-btn" onClick={() => onRoute({ group: i.group!, cabin: i.cabin!, ...i.route! })}>See this route</button>}
+      </div>
       <details><summary>Where this comes from</summary>
         {i.evidence.map((e) => <p key={e.key}>{e.text}{e.dates?.from && <> Dates: {day(e.dates.from)} to {day(e.dates.to)}.</>}</p>)}
       </details>

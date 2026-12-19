@@ -226,6 +226,14 @@ export default function FlightRulesPage() {
   // "What do you want to do?" chooser: 'all', or one step's type.
   const [choosing, setChoosing] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
+  // Fare insights links here with a search it wants: /console/flights?ai=For Sydney to...
+  const [aiText, setAiText] = useState('');
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('ai');
+    if (!t) return;
+    setAiText(t.slice(0, 400)); setShowAi(true);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
   const startAdd = (type?: string) => {
     const options = INTENTS.filter((i) => !type || i.type === type);
     if (type && options.length === 1) setEditing({ type, intent: options[0] });
@@ -523,7 +531,7 @@ export default function FlightRulesPage() {
 
       {view === 'changes' && <AuditLog />}
 
-      {showAi && <AiRuleDrawer onClose={() => setShowAi(false)} onUse={(d) => { setShowAi(false); setEditing({ type: d.type, ai: d }); }}
+      {showAi && <AiRuleDrawer start={aiText} onClose={() => { setShowAi(false); setAiText(''); }} onUse={(d) => { setShowAi(false); setEditing({ type: d.type, ai: d }); }}
         onAdded={async (r) => {
           setShowAi(false); go(groupOf(r.type)); await load(); setOpenRule(r.id); setAdded({ id: r.id, name: r.name });
           setTimeout(() => document.querySelector(`[data-rule="${r.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);

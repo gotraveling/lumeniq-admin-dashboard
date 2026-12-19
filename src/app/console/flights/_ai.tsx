@@ -29,11 +29,11 @@ export const AI_EXAMPLES: { label: string; text: string }[] = [
 
 const REFINE_HINTS = ['make it 100 results', 'consultants only', 'add Singapore Airlines', 'only until the end of 2027'];
 
-export function AiRuleDrawer({ onClose, onUse, onAdded }: { onClose: () => void; onUse: (d: Draft) => void; onAdded: (r: Rule) => void }) {
+export function AiRuleDrawer({ start = '', onClose, onUse, onAdded }: { start?: string; onClose: () => void; onUse: (d: Draft) => void; onAdded: (r: Rule) => void }) {
   const namer = useNamer();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(start);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
