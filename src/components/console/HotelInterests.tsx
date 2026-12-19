@@ -20,6 +20,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
 
@@ -180,6 +181,7 @@ export default function HotelInterests({ hotelId, reloadKey = 0, onSaved }: {
           )}
           <button type="button" className="c-btn" disabled={!saved || !!busy} onClick={() => void suggest()}
             title="Reads the hotel's own description and amenities. Never suggests Honeymoon.">
+            <Sparkles size={13} style={{ marginRight: 5, verticalAlign: -2, color: '#7c3aed' }} />
             {busy === 'suggesting' ? 'Asking AI…' : 'Suggest with AI'}
           </button>
           </>
@@ -290,7 +292,8 @@ export function BulkInterestSuggest({ hotels, slug, onSaved }: {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="c-btn" onClick={() => void run()} disabled={running || !ids.length}
           title="AI reads each hotel's own description. Hotels that already have interests are left alone. Never suggests Honeymoon.">
-          Suggest interests for hotels with none ({ids.length} hotels: page, Load More, View More)
+          <Sparkles size={13} style={{ marginRight: 5, verticalAlign: -2, color: '#7c3aed' }} />
+          Suggest with AI for hotels with no interests (checks all {ids.length}: page, Load More, View More)
         </button>
         {rows && rows.length > 0 && (
           <button type="button" className="c-btn c-btn-primary" onClick={() => void saveAll()}
