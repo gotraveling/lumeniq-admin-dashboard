@@ -16,7 +16,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const res = await fetch(`${HOTEL_API_URL}/api/collections/${id}/hotels`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
-      body: JSON.stringify(body),
+      // Recorded against a new or changed "Why hidden" note.
+      body: JSON.stringify({ ...body, updatedBy: auth.user.email || auth.user.uid }),
     });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {

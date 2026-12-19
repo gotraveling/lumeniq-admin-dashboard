@@ -16,6 +16,7 @@ import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { KeyDatesCard, type KeyDate } from './KeyDatesCard';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
 import HotelInterests, { BulkInterestSuggest, InterestsReview } from '@/components/console/HotelInterests';
+import { STAR_OPTIONS } from '@/lib/starOptions';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -153,6 +154,36 @@ interface CollectionHotel {
   competitor?: CompetitorCheck | null;
   /** Set when the rank was changed here; saved to the hotel on Save. */
   rankDirty?: boolean;
+  /** Why it is hidden in this collection. Staff only: it comes from the
+   *  key-guarded admin read, never from the public one. */
+  hiddenReason?: string;
+  hiddenReasonBy?: string | null; hiddenReasonAt?: string | null;
+  /** Our rating (null = use the supplier's). Lives on the hotel, so it is the
+   *  same value as Manage hotel and applies wherever the hotel appears. */
+  starRating?: number | null;
+  starRatingOverride?: number | null;
+  supplierStarRating?: number | null;
+  /** Set when the stars were changed here; saved to the hotel on Save. */
+  starsDirty?: boolean;
+}
+/** A saved "Why hidden" note, from GET /api/collections/:id/admin. */
+interface HiddenReason {
+  hotelId: number | null; name: string; sectionId: number | null;
+  reason: string; by: string | null; at: string | null;
+}
+/** "tina, 20 Dec 2026" under a saved note. */
+function hiddenBy(h: CollectionHotel): string {
+  if (!h.hiddenReason || !h.hiddenReasonAt) return '';
+  const when = new Date(h.hiddenReasonAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `Last saved ${h.hiddenReasonBy ? `by ${h.hiddenReasonBy.split('@')[0]}, ` : ''}${when}`;
+}
+function withHiddenReasons(hotels: CollectionHotel[], reasons: HiddenReason[]): CollectionHotel[] {
+  if (!reasons.length) return hotels;
+  return hotels.map((h) => {
+    const r = reasons.find((x) => (x.hotelId != null ? x.hotelId === h.hotelId : !h.hotelId && x.name === (h.name || ''))
+      && (x.sectionId ?? null) === (h.sectionId ?? null));
+    return r ? { ...h, hiddenReason: r.reason, hiddenReasonBy: r.by, hiddenReasonAt: r.at } : h;
+  });
 }
 interface NearPlace { id: number; name: string; city?: string | null; kind?: string }
 interface CollectionFull {
@@ -388,8 +419,9 @@ export default function CollectionsPage() {
       const adm = d.id
         ? await fetch(`/api/admin/collections/${d.id}/admin`, { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}))
         : {};
+      const hotels = withHiddenReasons(d.hotels || [], Array.isArray(adm?.hiddenReasons) ? adm.hiddenReasons : []);
       const notes = adm && 'internalNotes' in adm ? { internalNotes: adm.internalNotes ?? '' } : {};
-      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(d.hotels || [], d.sections)), tags: d.tags || [] });
+      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(hotels, d.sections)), tags: d.tags || [] });
       setOriginalSlug(d.slug || slug);
       syncUrl(d.slug || slug);
     } catch (e) {
@@ -415,6 +447,15 @@ export default function CollectionsPage() {
   }, [openEditor]);
 
   const closeEditor = useCallback(() => { setEditing(null); syncUrl(null); }, [syncUrl]);
+
+  /** Save a few fields on the hotel itself (hotel_control), nothing else. */
+  async function saveControl(h: CollectionHotel, fields: Record<string, unknown>, what: string) {
+    const r = await fetch(`/api/admin/control?hotelId=${h.hotelId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, updated_by: 'console:collections' }),
+    });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(`${what} for ${h.name}: ${d.error || `HTTP ${r.status}`}`); }
+  }
 
   async function saveAll() {
     if (!editing) return;
@@ -493,13 +534,16 @@ export default function CollectionsPage() {
       // changed one is saved to the hotel. Partial save: only recommend_rank.
       const rankChanges = editing.hotels.filter((h) => h.rankDirty && h.hotelId);
       for (const h of rankChanges) {
-        const r = await fetch(`/api/admin/control?hotelId=${h.hotelId}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ recommend_rank: Number(h.marketing?.recommend_rank || 0), updated_by: 'console:collections' }),
-        });
-        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(`Rank for ${h.name}: ${d.error || `HTTP ${r.status}`}`); }
+        await saveControl(h, { recommend_rank: Number(h.marketing?.recommend_rank || 0) }, 'Rank');
       }
-      setNotice(`Saved "${editing.title}" (${editing.hotels.length} hotels${rankChanges.length ? `, ${rankChanges.length} rank change${rankChanges.length === 1 ? '' : 's'}` : ''}).`
+      // Stars too: the same hotel_control field the hotel page writes. A hotel
+      // in two lists has two rows carrying the same change, saved once.
+      const starChanges = editing.hotels.filter((h, i, all) => h.starsDirty && h.hotelId
+        && all.findIndex((x) => x.hotelId === h.hotelId) === i);
+      for (const h of starChanges) {
+        await saveControl(h, { star_rating_override: h.starRatingOverride ?? null }, 'Star rating');
+      }
+      setNotice(`Saved "${editing.title}" (${editing.hotels.length} hotels${rankChanges.length ? `, ${rankChanges.length} rank change${rankChanges.length === 1 ? '' : 's'}` : ''}${starChanges.length ? `, ${starChanges.length} star rating change${starChanges.length === 1 ? '' : 's'}` : ''}).`
         + (renamed ? ` New address: /${slugify(editing.slug)} — the old one still works.` : ''));
       // Stay in the collection after Save: reload it so the ids and order are
       // the saved ones. Closing it made Tina reopen it after every save (Dec 2026).
@@ -736,6 +780,18 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
     // Switching Main/Secondary or the section moves the card to its group straight away.
     set({ hotels: ('tier' in patch || 'sectionId' in patch) ? inPageOrder(hotels, value.sections) : hotels });
   };
+  // The rating is the hotel's, so every card of that hotel here changes with it.
+  const setStars = (hotelId: number, v: string) => {
+    const override = v === '' ? null : Number(v);
+    set({ hotels: value.hotels.map((h) => (h.hotelId === hotelId
+      ? { ...h, starRatingOverride: override, starRating: override ?? h.supplierStarRating ?? null, starsDirty: true } : h)) });
+  };
+  const starOptions = (h: CollectionHotel) => (
+    <>
+      <option value="">{h.supplierStarRating != null ? `${h.supplierStarRating} ★ supplier` : 'Supplier’s stars'}</option>
+      {STAR_OPTIONS.map((v) => <option key={v} value={v}>{v} ★</option>)}
+    </>
+  );
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir; if (j < 0 || j >= value.hotels.length) return;
     const next = [...value.hotels]; [next[i], next[j]] = [next[j], next[i]]; set({ hotels: next });
@@ -1191,6 +1247,17 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                       ? <span className="c-mono" style={{ flex: 'none', fontSize: 11, color: 'var(--c-fg-muted)' }}>#{h.hotelId}</span>
                       : <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>enquiry-only</span>}
                     {h.hidden ? <span className="c-pill c-pill-warn" style={{ flex: 'none' }}>hidden</span> : null}
+                    {h.hotelId ? (
+                      <select className="c-select" aria-label={`Star rating for ${h.name || 'hotel'}`}
+                        title="Our star rating. Same as on the hotel page, so it applies everywhere this hotel appears."
+                        style={{ flex: 'none', width: 'auto', padding: '1px 6px', fontSize: 12, height: 24 }}
+                        value={h.starRatingOverride != null ? String(h.starRatingOverride) : ''}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        onChange={(e) => setStars(Number(h.hotelId), e.target.value)}>
+                        {starOptions(h)}
+                      </select>
+                    ) : null}
                     {/* Card size, changeable right here like the list menu next
                         to it, so it is not one drawer per hotel (Tina, Dec 2026). */}
                     <select className="c-select" aria-label={`Card size for ${h.name || 'hotel'}`}
@@ -1226,6 +1293,16 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     )}
                     {rankOf(h) > 0 ? <span className="c-pill c-pill-muted" style={{ flex: 'none' }}>Order {rankOf(h)}</span> : null}
                   </div>
+                  {h.hidden ? (
+                    <input className="c-input" aria-label={`Why ${h.name || 'this hotel'} is hidden`}
+                      placeholder="Why hidden? Usually the rate is no good"
+                      title={hiddenBy(h) || 'Staff only, never on the website'}
+                      style={{ maxWidth: 420, padding: '2px 8px', fontSize: 12, height: 26 }} maxLength={500}
+                      value={h.hiddenReason || ''}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onChange={(e) => setHotel(i, { hiddenReason: e.target.value })} />
+                  ) : null}
                   <HotelFacts insight={h.hotelId ? insights[h.hotelId] : undefined} />
                   <div style={{ fontSize: 12, color: 'var(--c-fg-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {[h.atoll, h.offer].filter(Boolean).join(' · ') || 'No location or offer text yet'}
@@ -1322,6 +1399,22 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     <input type="checkbox" checked={!!h.hidden} onChange={(e) => setHotel(i, { hidden: e.target.checked })} /> hidden / check rates later
                   </label>
                 </Field>
+                {h.hidden && (
+                  <Field label="Why hidden (staff only)">
+                    <textarea className="c-input" rows={2} maxLength={500} value={h.hiddenReason || ''}
+                      placeholder="Usually because the rate is no good"
+                      onChange={(e) => setHotel(i, { hiddenReason: e.target.value })} />
+                    {hiddenBy(h) && <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>{hiddenBy(h)}</div>}
+                  </Field>
+                )}
+                {h.hotelId ? (
+                  <Field label="Star rating (same as the hotel page)">
+                    <select className="c-input" value={h.starRatingOverride != null ? String(h.starRatingOverride) : ''}
+                      onChange={(e) => setStars(Number(h.hotelId), e.target.value)}>
+                      {starOptions(h)}
+                    </select>
+                  </Field>
+                ) : null}
                 <Field label="Editorial blurb"><textarea className="c-input" rows={2} value={h.editorial || ''} onChange={(e) => setHotel(i, { editorial: e.target.value })} /></Field>
                 <Field label="Why this hotel (optional — shown on the card only when filled)"><textarea className="c-input" rows={3} value={h.whyThisHotel || ''} onChange={(e) => setHotel(i, { whyThisHotel: e.target.value })} /></Field>
                 {h.hotelId && (

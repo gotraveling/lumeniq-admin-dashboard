@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
+import { STAR_OPTIONS } from '@/lib/starOptions';
 import { auth } from '@/lib/firebase';
 import { Search, Star, MapPin, Loader2, ArrowLeft, Filter, Pencil, CheckCircle2, AlertTriangle, X, Plus, Maximize2, Minimize2, Image as ImageIcon, StickyNote, Ban,
   Bath, ShowerHead, Lock, Snowflake, Tv, Wind, Refrigerator, Wine, Shirt, Phone, Coffee, Sparkles, Ruler } from 'lucide-react';
@@ -4345,7 +4346,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                       <option value="">
                         Use supplier{supplierStars != null ? ` (${supplierStars}★)` : ''}
                       </option>
-                      {['6','5.5','5','4.5','4','3.5','3','2.5','2','1.5','1'].map((v) => (
+                      {STAR_OPTIONS.map((v) => (
                         <option key={v} value={v}>{v} ★</option>
                       ))}
                     </select>
