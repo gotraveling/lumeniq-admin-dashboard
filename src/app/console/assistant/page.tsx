@@ -57,7 +57,7 @@ export default function AssistantAccessPage() {
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Muli access</h1>
-          <p className="c-page-sub">Who can use the assistant, and what they can look up. It can’t change anything yet. Changes work within a minute.</p>
+          <p className="c-page-sub">Who can use the assistant, and what they can look up. It can’t change anything yet. Changes work within a minute. When someone leaves, turn them off here as well as closing their console login.</p>
         </div>
       </div>
 
@@ -100,7 +100,7 @@ export default function AssistantAccessPage() {
 
       <div className="c-card" style={{ marginTop: 16, padding: 16 }}>
         <h2 className="c-card-title" style={{ marginBottom: 8 }}>How they connect</h2>
-        <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow.</p>
+        <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow. They sign in again every 30 days.</p>
         <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}><code className="c-mono">{ADDRESS}</code></p>
       </div>
     </div>
