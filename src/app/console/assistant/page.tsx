@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 type Person = { email: string; name: string | null; areas: Record<string, string>; markup: boolean; active: boolean; updatedAt?: string; updatedBy?: string | null };
-const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }];
+const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }, { key: 'crm', label: 'Odoo', canEdit: false }];
 const ADDRESS = 'https://mcp.firstclass.com.au/mcp';
 
 async function call(path: string, init?: RequestInit) {
@@ -70,8 +70,8 @@ export default function AssistantAccessPage() {
             <tr><th>Person</th>{AREAS.map((a) => <th key={a.key}>{a.label}</th>)}<th>Markup</th><th>Access</th><th>Last changed</th><th><span className="sr-only">Sign out</span></th></tr>
           </thead>
           <tbody>
-            {!people && !error && <tr><td colSpan={7}><Loader2 size={14} className="animate-spin" style={{ display: 'inline' }} /> Loading…</td></tr>}
-            {people?.length === 0 && <tr><td colSpan={7}>Nobody has access yet. Add someone below.</td></tr>}
+            {!people && !error && <tr><td colSpan={8}><Loader2 size={14} className="animate-spin" style={{ display: 'inline' }} /> Loading…</td></tr>}
+            {people?.length === 0 && <tr><td colSpan={8}>Nobody has access yet. Add someone below.</td></tr>}
             {people?.map((p) => (
               <tr key={p.email} style={{ opacity: busy === p.email ? 0.6 : 1 }}>
                 <td><strong>{p.name || p.email}</strong>{p.name && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{p.email}</div>}</td>
@@ -103,6 +103,7 @@ export default function AssistantAccessPage() {
       <div className="c-card" style={{ marginTop: 16, padding: 16 }}>
         <h2 className="c-card-title" style={{ marginBottom: 8 }}>How they connect</h2>
         <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow. They sign in again every 30 days.</p>
+        <p style={{ marginTop: 8 }}>For Odoo, each person also adds their own key once at <a className="c-link" href="/assistant/keys">Connect Odoo</a>. They see what their Odoo login can see, including client names.</p>
         <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}><code className="c-mono">{ADDRESS}</code></p>
       </div>
     </div>

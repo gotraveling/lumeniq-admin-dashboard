@@ -7,7 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 
 type Info = { app: string; email: string; areas: string[]; edit?: string[]; markup: boolean };
-const AREA: Record<string, string> = { hotels: 'Hotels and collections', flights: 'Flight rules and past fares' };
+const AREA: Record<string, string> = { hotels: 'Hotels and collections', flights: 'Flight rules and past fares', crm: 'Odoo enquiries, with client names' };
 const signInPath = () => `/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
 export default function ConnectPage() {
@@ -54,7 +54,8 @@ export default function ConnectPage() {
               {info.areas.map((a) => <li key={a}>{AREA[a] || a}{info.edit?.includes(a) ? ': look up and change' : ''}</li>)}
               {info.markup && <li>Markup</li>}
             </ul>
-            <p className="c-page-sub" style={{ marginBottom: 16 }}>{info.edit?.length ? 'It shows you each change and saves after you say yes. It can’t book, delete or see client names.' : 'It can’t change anything, book or see client names.'} What it finds goes to the app you are connecting.</p>
+            <p className="c-page-sub" style={{ marginBottom: 16 }}>{info.edit?.length ? 'It shows you each change and saves after you say yes. It can’t book or delete.' : 'It can’t change anything or book.'}{info.areas.includes('crm') ? '' : ' It can’t see client names.'} What it finds goes to the app you are connecting.</p>
+            {info.areas.includes('crm') && <p className="c-page-sub" style={{ marginBottom: 16 }}>For Odoo, add your own key once: <a className="c-link" href="/assistant/keys" target="_blank" rel="noreferrer">Connect Odoo</a>.</p>}
             <button type="button" className="c-btn c-btn-primary" style={{ width: '100%', justifyContent: 'center', minHeight: 44 }} onClick={allow} disabled={busy}>
               {busy ? 'Connecting…' : 'Allow'}
             </button>
