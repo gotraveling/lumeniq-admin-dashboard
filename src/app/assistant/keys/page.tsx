@@ -40,7 +40,7 @@ export default function KeysPage() {
   };
 
   return (
-    <div className="console-shell" style={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', padding: 16 }}>
+    <div className="console-shell" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', placeItems: 'center', minHeight: '100dvh', padding: 16 }}>
       <main className="c-card" style={{ width: '100%', maxWidth: 460, padding: 24 }}>
         <h1 className="c-page-title" style={{ marginBottom: 12 }}>Connect Odoo</h1>
         {!info && !error && <p role="status"><Loader2 size={14} className="animate-spin" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />Loading…</p>}
@@ -64,6 +64,7 @@ export default function KeysPage() {
         )}
         <div role="status" style={{ marginTop: 12, color: 'var(--c-success)' }}>{done}</div>
         {error && <div className="c-error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
+        {user && (info || error) && <button type="button" className="c-link-btn" style={{ marginTop: 12 }} onClick={async () => { await auth.signOut(); window.location.replace(`/auth/login?next=${encodeURIComponent(window.location.pathname)}`); }}>Use a different login</button>}
       </main>
     </div>
   );

@@ -42,7 +42,7 @@ export default function ConnectPage() {
   const switchLogin = async () => { const to = signInPath(); await auth.signOut(); window.location.replace(to); };
 
   return (
-    <div className="console-shell" style={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', padding: 16 }}>
+    <div className="console-shell" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', placeItems: 'center', minHeight: '100dvh', padding: 16 }}>
       <main className="c-card" style={{ width: '100%', maxWidth: 420, padding: 24 }}>
         <h1 className="c-page-title" style={{ marginBottom: 12 }}>Connect Muli</h1>
         {!info && !error && <p role="status"><Loader2 size={14} className="animate-spin" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />Checking sign-in…</p>}
