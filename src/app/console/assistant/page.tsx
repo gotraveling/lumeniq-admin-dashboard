@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 
 type Person = { email: string; name: string | null; areas: Record<string, string>; markup: boolean; active: boolean; updatedAt?: string; updatedBy?: string | null };
 const AREAS = [{ key: 'hotels', label: 'Hotels' }, { key: 'flights', label: 'Flights' }];
-const ADDRESS = 'https://staff-mcp-91901273027.australia-southeast1.run.app/mcp';
+const ADDRESS = 'https://mcp.firstclass.com.au/mcp';
 
 async function call(path: string, init?: RequestInit) {
   const r = await fetch(`/api/admin/assistant-access${path}`, { cache: 'no-store', ...init });

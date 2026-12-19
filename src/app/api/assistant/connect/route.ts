@@ -3,7 +3,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 import { accessFetch } from '@/lib/assistantAccess';
 import { makeGrant, readRequest } from '@/lib/assistantTokens';
 
-const ASSISTANT_URL = process.env.ASSISTANT_URL || 'https://staff-mcp-91901273027.australia-southeast1.run.app';
+const ASSISTANT_URL = process.env.ASSISTANT_URL || 'https://mcp.firstclass.com.au';
 
 /** Name the app by where it returns to, never by what it calls itself. */
 function appName(uri: string): string {
