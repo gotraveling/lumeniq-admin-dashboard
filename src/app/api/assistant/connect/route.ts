@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     if (!access?.active || !areas.length) {
       return NextResponse.json({ message: `${email} is not set up for Muli yet. Ask an admin to turn it on.` }, { status: 403 });
     }
-    if (body.allow !== true) return NextResponse.json({ app: appName(request.uri), email, areas, markup: access.markup === true });
+    if (body.allow !== true) return NextResponse.json({ app: appName(request.uri), email, areas, edit: areas.filter((a) => access.areas[a] === 'edit'), markup: access.markup === true });
     return NextResponse.json({ redirect: `${ASSISTANT_URL}/authorize/complete?grant=${encodeURIComponent(makeGrant(body.request, email))}` });
   } catch (e) {
     console.error('[assistant/connect]', (e as Error).message);

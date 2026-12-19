@@ -6,7 +6,7 @@ import { useAuthState } from 'react-firebase-hooks/auth';
 import { Loader2 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 
-type Info = { app: string; email: string; areas: string[]; markup: boolean };
+type Info = { app: string; email: string; areas: string[]; edit?: string[]; markup: boolean };
 const AREA: Record<string, string> = { hotels: 'Hotels and collections', flights: 'Flight rules and past fares' };
 const signInPath = () => `/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
@@ -49,12 +49,12 @@ export default function ConnectPage() {
         {info && (
           <>
             <p style={{ marginBottom: 12 }}>Let <strong>{info.app}</strong> use Muli as {info.email}?</p>
-            <p className="c-label">It can look up</p>
+            <p className="c-label">It can use</p>
             <ul style={{ margin: '4px 0 12px', paddingLeft: 18, listStyle: 'disc' }}>
-              {info.areas.map((a) => <li key={a}>{AREA[a] || a}</li>)}
+              {info.areas.map((a) => <li key={a}>{AREA[a] || a}{info.edit?.includes(a) ? ': look up and change' : ''}</li>)}
               {info.markup && <li>Markup</li>}
             </ul>
-            <p className="c-page-sub" style={{ marginBottom: 16 }}>It can’t change anything, book or see client names. What it finds goes to the app you are connecting.</p>
+            <p className="c-page-sub" style={{ marginBottom: 16 }}>{info.edit?.length ? 'It shows you each change and saves after you say yes. It can’t book, delete or see client names.' : 'It can’t change anything, book or see client names.'} What it finds goes to the app you are connecting.</p>
             <button type="button" className="c-btn c-btn-primary" style={{ width: '100%', justifyContent: 'center', minHeight: 44 }} onClick={allow} disabled={busy}>
               {busy ? 'Connecting…' : 'Allow'}
             </button>

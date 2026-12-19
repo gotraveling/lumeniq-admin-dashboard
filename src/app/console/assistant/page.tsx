@@ -1,11 +1,11 @@
 'use client';
 
-/** /console/assistant — who may use Muli, and what each person can look up. */
+/** /console/assistant — who may use Muli, and what each person can look up or edit. */
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 type Person = { email: string; name: string | null; areas: Record<string, string>; markup: boolean; active: boolean; updatedAt?: string; updatedBy?: string | null };
-const AREAS = [{ key: 'hotels', label: 'Hotels' }, { key: 'flights', label: 'Flights' }];
+const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }];
 const ADDRESS = 'https://mcp.firstclass.com.au/mcp';
 
 async function call(path: string, init?: RequestInit) {
@@ -43,12 +43,12 @@ export default function AssistantAccessPage() {
     e.preventDefault();
     const address = email.trim().toLowerCase();
     if (people?.some((p) => p.email === address)) { setError(`${address} is already on the list.`); return; }
-    if (await save({ email: address, name: name.trim() || null, areas: {}, markup: false, active: true }, `${address} added. Tick what they can look up.`)) { setEmail(''); setName(''); }
+    if (await save({ email: address, name: name.trim() || null, areas: {}, markup: false, active: true }, `${address} added. Choose what they can use.`)) { setEmail(''); setName(''); }
   };
 
-  const toggleArea = (p: Person, key: string) => {
+  const setArea = (p: Person, key: string, level: string) => {
     const areas = { ...p.areas };
-    if (areas[key]) delete areas[key]; else areas[key] = 'look';
+    if (level === 'none') delete areas[key]; else areas[key] = level;
     void save({ ...p, areas }, `Saved for ${p.email}.`);
   };
 
@@ -57,7 +57,7 @@ export default function AssistantAccessPage() {
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Muli access</h1>
-          <p className="c-page-sub">Who can use the assistant, and what they can look up. It can’t change anything yet. Changes work within a minute. When someone leaves, turn them off here as well as closing their console login.</p>
+          <p className="c-page-sub">Who can use the assistant, and what they can look up or edit. Edit lets them change hotel settings by chat; Markup lets them see it, and change it if they can edit hotels. Changes work within a minute. When someone leaves, turn them off here as well as closing their console login.</p>
         </div>
       </div>
 
@@ -76,7 +76,9 @@ export default function AssistantAccessPage() {
               <tr key={p.email} style={{ opacity: busy === p.email ? 0.6 : 1 }}>
                 <td><strong>{p.name || p.email}</strong>{p.name && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{p.email}</div>}</td>
                 {AREAS.map((a) => (
-                  <td key={a.key}><input type="checkbox" aria-label={`${a.label} for ${p.email}`} checked={!!p.areas[a.key]} disabled={!!busy || !p.active} onChange={() => toggleArea(p, a.key)} /></td>
+                  <td key={a.key}><select className="c-input" style={{ width: 'auto', minWidth: 104 }} aria-label={`${a.label} for ${p.email}`} value={p.areas[a.key] || 'none'} disabled={!!busy || !p.active} onChange={(e) => setArea(p, a.key, e.target.value)}>
+                      <option value="none">None</option><option value="look">Look up</option>{a.canEdit && <option value="edit">Edit</option>}
+                    </select></td>
                 ))}
                 <td><input type="checkbox" aria-label={`Markup for ${p.email}`} checked={p.markup} disabled={!!busy || !p.active} onChange={() => save({ ...p, markup: !p.markup }, `Saved for ${p.email}.`)} /></td>
                 <td>
