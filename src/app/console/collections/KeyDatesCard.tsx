@@ -16,7 +16,8 @@ export interface KeyDate {
   name: string;
   from: string;
   to: string;
-  minNights: number;
+  /** null = the collection's usual package length. */
+  minNights: number | null;
   maxNights: number | null;
   mustInclude: string | null;
 }
@@ -28,8 +29,8 @@ export function keyDateProblem(k: KeyDate): string | null {
   if (!k.name.trim()) return 'Add a name.';
   if (!k.from || !k.to) return 'Pick the stay from and to dates.';
   if (k.from > k.to) return 'Stay from is after stay to.';
-  if (!(k.minNights >= 1 && k.minNights <= 30)) return 'Min nights must be 1 to 30.';
-  if (k.maxNights != null && (k.maxNights < k.minNights || k.maxNights > 30)) return `Max nights must be ${k.minNights} to 30.`;
+  if (k.minNights != null && !(k.minNights >= 1 && k.minNights <= 30)) return 'Min nights must be 1 to 30.';
+  if (k.maxNights != null && (k.maxNights < (k.minNights ?? 1) || k.maxNights > 30)) return `Max nights must be ${k.minNights ?? 1} to 30.`;
   if (k.mustInclude && (k.mustInclude < k.from || k.mustInclude >= k.to)) return 'The “must include” night has to fall inside the stay dates.';
   return null;
 }
@@ -38,9 +39,10 @@ export function KeyDatesCard({ value, onChange }: { value: KeyDate[]; onChange: 
   const [open, setOpen] = useState(false);
   const edit = (i: number, patch: Partial<KeyDate>) => onChange(value.map((k, j) => (j === i ? { ...k, ...patch } : k)));
   const add = (kind: KeyDate['kind']) => {
-    onChange([...value, { id: newId(), kind, name: '', from: '', to: '', minNights: kind === 'conference' ? 2 : 1, maxNights: null, mustInclude: null }]);
+    onChange([...value, { id: newId(), kind, name: '', from: '', to: '', minNights: kind === 'conference' ? 2 : null, maxNights: null, mustInclude: null }]);
     setOpen(true);
   };
+  const today = new Date().toISOString().slice(0, 10);
   const important = value.filter((k) => k.kind !== 'conference').length;
   const conference = value.length - important;
   const num = (s: string) => (s === '' ? null : Math.round(Number(s)));
@@ -68,9 +70,11 @@ export function KeyDatesCard({ value, onChange }: { value: KeyDate[]; onChange: 
       {open && (
         <div style={{ padding: 12, display: 'grid', gap: 12 }}>
           <p className="c-field-help" style={{ margin: 0 }}>
-            A guest clicks one and every hotel shows its best stay for it. Examples: Valentine’s Day — stay 11–18 Feb,
-            must include the night of 14 Feb, 1 to 4 nights. Granada festival — stay 22–29 May, 2 nights.
-            No max nights = exactly the min. Past dates drop off the website by themselves. Save the collection to publish.
+            A guest clicks one and every hotel shows its best stay inside those dates; hotels with nothing to book are left out.
+            Leave min nights empty to use this page’s usual package length (Maldives: 4 nights). Examples: Christmas &amp; New Year,
+            stay 15 Dec to 31 Jan. Valentine’s Day, stay 11–18 Feb, must include the night of 14 Feb. Granada festival, stay
+            22–29 May, 2 nights. With min nights set, no max means exactly that many. Past dates drop off the website by
+            themselves, so put in the new year’s dates when one passes. Save the collection to publish.
           </p>
 
           {value.map((k, i) => {
@@ -105,13 +109,13 @@ export function KeyDatesCard({ value, onChange }: { value: KeyDate[]; onChange: 
                     <input className="c-input" type="date" value={k.to} min={k.from || undefined} onChange={(e) => edit(i, { to: e.target.value })} />
                   </label>
                   <label style={{ display: 'grid', gap: 3 }}>
-                    <span style={small}>Min nights</span>
-                    <input className="c-input" type="number" min={1} max={30} value={k.minNights}
-                      onChange={(e) => edit(i, { minNights: num(e.target.value) ?? 1 })} />
+                    <span style={small}>Min nights (empty = usual)</span>
+                    <input className="c-input" type="number" min={1} max={30} value={k.minNights ?? ''} placeholder="Usual"
+                      onChange={(e) => edit(i, { minNights: num(e.target.value) })} />
                   </label>
                   <label style={{ display: 'grid', gap: 3 }}>
                     <span style={small}>Max nights (optional)</span>
-                    <input className="c-input" type="number" min={k.minNights} max={30} value={k.maxNights ?? ''}
+                    <input className="c-input" type="number" min={k.minNights ?? 1} max={30} value={k.maxNights ?? ''}
                       onChange={(e) => edit(i, { maxNights: num(e.target.value) })} />
                   </label>
                   <label style={{ display: 'grid', gap: 3 }}>
@@ -120,6 +124,9 @@ export function KeyDatesCard({ value, onChange }: { value: KeyDate[]; onChange: 
                       onChange={(e) => edit(i, { mustInclude: e.target.value || null })} />
                   </label>
                 </div>
+                {!problem && k.to < today && (
+                  <span style={small}>These dates have passed, so the website no longer shows them. Put in the next dates to bring it back.</span>
+                )}
                 {problem && <span style={{ fontSize: 12, color: 'var(--c-danger, #b42318)' }}>{problem}</span>}
               </div>
             );
