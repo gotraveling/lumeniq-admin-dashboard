@@ -28,7 +28,9 @@ export default function LoginPage() {
 
       // Land on the new console (B2B search / bookings / pricing).
       // Legacy /admin/* pages are reachable from the sidebar footer.
-      router.push('/console');
+      // Back to the assistant's connect page when the sign-in started there; that page only.
+      const next = new URLSearchParams(window.location.search).get('next') || '';
+      router.push(next.startsWith('/assistant/connect?') ? next : '/console');
 
     } catch (error: any) {
       console.error('Login error:', error);

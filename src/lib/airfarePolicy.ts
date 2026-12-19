@@ -15,7 +15,8 @@ export function isAirfareRole(role: unknown): boolean {
 
 /** The only API paths an airfare login may call. */
 export function airfareMayCall(pathname: string): boolean {
-  return pathname === '/api/console/me' || pathname === '/api/flights' || pathname.startsWith('/api/flights/');
+  // /api/assistant/connect signs them in to the assistant; their own access row decides what it shows.
+  return pathname === '/api/console/me' || pathname === '/api/assistant/connect' || pathname === '/api/flights' || pathname.startsWith('/api/flights/');
 }
 
 /** The only console pages an airfare login may open. */
