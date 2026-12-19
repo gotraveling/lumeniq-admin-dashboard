@@ -67,8 +67,8 @@ export default function DisplayOverridesPage() {
 
       const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
       const url = editingOverride
-        ? `${apiUrl}/api/pricing/overrides/${editingOverride.id}`
-        : `${apiUrl}/api/pricing/overrides`;
+        ? `/api/admin/hotel-content/pricing/overrides/${editingOverride.id}`
+        : `/api/admin/hotel-content/pricing/overrides`;
       const method = editingOverride ? 'PUT' : 'POST';
 
       const response = await fetch(url, {
@@ -98,7 +98,7 @@ export default function DisplayOverridesPage() {
     if (window.confirm('Are you sure you want to delete this price override?')) {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
-        const response = await fetch(`${apiUrl}/api/pricing/overrides/${overrideId}`, {
+        const response = await fetch(`/api/admin/hotel-content/pricing/overrides/${overrideId}`, {
           method: 'DELETE',
         });
 

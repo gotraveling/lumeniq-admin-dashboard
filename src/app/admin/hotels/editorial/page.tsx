@@ -207,7 +207,7 @@ export default function HotelEditorialPage() {
     if (!selectedHotel || !newMedia.media_url) return;
 
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/media`, {
+      const response = await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/media`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -231,7 +231,7 @@ export default function HotelEditorialPage() {
     if (!confirm('Delete this media?')) return;
 
     try {
-      await fetch(`${HOTEL_API_URL}/api/editorial/media/${mediaId}`, {
+      await fetch(`/api/admin/hotel-content/editorial/media/${mediaId}`, {
         method: 'DELETE'
       });
       if (selectedHotel) {
@@ -247,7 +247,7 @@ export default function HotelEditorialPage() {
     if (!selectedHotel || !overrides) return;
 
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/overrides`, {
+      const response = await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/overrides`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -269,7 +269,7 @@ export default function HotelEditorialPage() {
   const handleSaveSpecialCapacity = async () => {
     if (!selectedHotel) return;
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/special-capacity`, {
+      const response = await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/special-capacity`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: specialCapacity, updated_by: 'admin@firstclass.com.au' }),
@@ -322,11 +322,11 @@ export default function HotelEditorialPage() {
 
     try {
       if (isCurrentlyTagged) {
-        await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/tags/${tagId}`, {
+        await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/tags/${tagId}`, {
           method: 'DELETE'
         });
       } else {
-        await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${selectedHotel.hotel_id}/tags`, {
+        await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/tags`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

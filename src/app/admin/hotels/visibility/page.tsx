@@ -107,7 +107,7 @@ export default function HotelVisibilityPage() {
 
   const handleToggleRule = async (ruleId: number, currentActive: boolean) => {
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/rules/${ruleId}`, {
+      const response = await fetch(`/api/admin/hotel-content/visibility/rules/${ruleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_active: !currentActive })
@@ -127,7 +127,7 @@ export default function HotelVisibilityPage() {
     if (!confirm('Are you sure you want to delete this rule?')) return;
 
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/rules/${ruleId}`, {
+      const response = await fetch(`/api/admin/hotel-content/visibility/rules/${ruleId}`, {
         method: 'DELETE'
       });
 
@@ -144,7 +144,7 @@ export default function HotelVisibilityPage() {
   const handlePreviewRule = async () => {
     try {
       const condition = buildRuleCondition();
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/rules/preview`, {
+      const response = await fetch(`/api/admin/hotel-content/visibility/rules/preview`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -198,8 +198,8 @@ export default function HotelVisibilityPage() {
       };
 
       const url = editingRule
-        ? `${HOTEL_API_URL}/api/visibility/rules/${editingRule.id}`
-        : `${HOTEL_API_URL}/api/visibility/rules`;
+        ? `/api/admin/hotel-content/visibility/rules/${editingRule.id}`
+        : `/api/admin/hotel-content/visibility/rules`;
 
       const response = await fetch(url, {
         method: editingRule ? 'PUT' : 'POST',
@@ -225,7 +225,7 @@ export default function HotelVisibilityPage() {
     const reason = newVisibility === false ? 'Manually hidden via admin' : 'Reset to use global rules';
 
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/hotels/${hotelId}`, {
+      const response = await fetch(`/api/admin/hotel-content/visibility/hotels/${hotelId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

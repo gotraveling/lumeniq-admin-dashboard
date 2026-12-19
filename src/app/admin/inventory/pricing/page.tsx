@@ -90,8 +90,8 @@ export default function PricingRulesPage() {
 
       const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
       const url = editingRule
-        ? `${apiUrl}/api/pricing/rules/${editingRule.id}`
-        : `${apiUrl}/api/pricing/rules`;
+        ? `/api/admin/hotel-content/pricing/rules/${editingRule.id}`
+        : `/api/admin/hotel-content/pricing/rules`;
       const method = editingRule ? 'PUT' : 'POST';
 
       const response = await fetch(url, {
@@ -121,7 +121,7 @@ export default function PricingRulesPage() {
     if (window.confirm('Are you sure you want to delete this pricing rule?')) {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
-        const response = await fetch(`${apiUrl}/api/pricing/rules/${ruleId}`, {
+        const response = await fetch(`/api/admin/hotel-content/pricing/rules/${ruleId}`, {
           method: 'DELETE',
         });
 

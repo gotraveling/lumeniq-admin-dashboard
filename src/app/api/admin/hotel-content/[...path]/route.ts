@@ -1,0 +1,38 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireConsoleUser } from '@/lib/apiAuth';
+
+/**
+ * Saves to hotel-api's editorial, visibility and old pricing endpoints, for
+ * pages that used to call it straight from the browser. The login is checked
+ * here and the admin key added on the server, so hotel-api can refuse anyone
+ * without it. Saves only; reads still go direct.
+ */
+const HOTEL_API_URL = process.env.HOTEL_API_URL || process.env.NEXT_PUBLIC_HOTEL_API_URL || 'https://hotel-api-91901273027.australia-southeast1.run.app';
+const AREAS = new Set(['editorial', 'visibility', 'pricing']);
+
+async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  const auth = await requireConsoleUser(req);
+  if ('response' in auth) return auth.response;
+  const { path } = await ctx.params;
+  if (!AREAS.has(path[0]) || path.some((p) => !/^[\w-]+$/.test(p))) {
+    return NextResponse.json({ success: false, error: 'not found' }, { status: 404 });
+  }
+  try {
+    const body = await req.text();
+    const r = await fetch(`${HOTEL_API_URL}/api/${path.join('/')}`, {
+      method: req.method,
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.COLLECTIONS_ADMIN_KEY || '' },
+      body: body || undefined,
+      cache: 'no-store',
+    });
+    const text = await r.text();
+    return new NextResponse(text, { status: r.status, headers: { 'Content-Type': r.headers.get('content-type') || 'application/json' } });
+  } catch (e) {
+    console.error('[hotel-content]', (e as Error).message);
+    return NextResponse.json({ success: false, error: 'Could not save. Try again.' }, { status: 502 });
+  }
+}
+
+export const POST = forward;
+export const PUT = forward;
+export const DELETE = forward;
