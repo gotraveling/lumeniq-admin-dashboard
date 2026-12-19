@@ -108,7 +108,7 @@ export default function AllFaresPage() {
           <h1 className="c-page-title">All fares</h1>
           <p className="c-page-sub" style={{ maxWidth: '78ch' }}>
             Every fare we hold a price for, per person in AUD. Booked is what the client paid on a VTO invoice. Ticketed is the fare on the ticket in Odoo. Quoted is what Amadeus priced for an enquiry. It isn’t our selling price.
-            {' '}<Link href="/console/flights/insights">See Fare insights</Link>
+            {' '}<Link className="c-allfares-link" href="/console/flights/insights">See Fare insights</Link>
           </p>
         </div>
         {!!rows.length && <button type="button" className="c-btn" onClick={() => csv(rows)}><Download size={14} />Download {rows.length.toLocaleString('en-AU')}</button>}
@@ -118,14 +118,14 @@ export default function AllFaresPage() {
       {!all && !err && <div className="c-loading">Loading…</div>}
 
       {all && (<>
-        <div className="c-fares-bar">
+        <div className="c-allfares-bar">
           <div className="search"><label className="c-label" htmlFor="fa-q">Search</label>
             <input id="fa-q" type="search" className="c-input" placeholder="City, airport code, airline, connection" value={f.q} onChange={(e) => set({ q: e.target.value })} /></div>
           {pick('from', 'From', 'Anywhere')}{pick('to', 'To', 'Anywhere')}{pick('region', 'Region', 'All regions')}{pick('airline', 'Airline', 'All airlines')}{pick('cabin', 'Cabin', 'All cabins')}
           <div><label className="c-label" htmlFor="fa-since">Dated from</label><input id="fa-since" type="date" className="c-input" value={f.since} onChange={(e) => set({ since: e.target.value })} /></div>
           <div><label className="c-label" htmlFor="fa-until">Dated to</label><input id="fa-until" type="date" className="c-input" value={f.until} onChange={(e) => set({ until: e.target.value })} /></div>
         </div>
-        <div className="c-fares-sum">
+        <div className="c-allfares-sum">
           <div className="c-seg" role="group" aria-label="Type">
             {([['', 'All'], ['booked', 'Booked'], ['ticketed', 'Ticketed'], ['quoted', 'Quoted']] as const).map(([v, label]) => (
               <button key={v} type="button" aria-pressed={f.type === v} className={f.type === v ? 'on' : ''} onClick={() => set({ type: v })}>{label} {(v ? matched.filter((x) => x.type === v).length : matched.length).toLocaleString('en-AU')}</button>
@@ -135,7 +135,7 @@ export default function AllFaresPage() {
         </div>
 
         <div className="c-card" style={{ overflowX: 'auto' }}>
-          <table className="c-table c-fares">
+          <table className="c-table c-allfares">
             <thead><tr>
               {COLS.map((c) => (
                 <th key={c.key} className={c.num ? 'num' : undefined} aria-sort={sort.key === c.key ? (sort.up ? 'ascending' : 'descending') : undefined}>

@@ -685,16 +685,18 @@ button.c-label-tag.on { background: #7a5a12; color: #fff; border-color: #7a5a12;
 @media (max-width: 1000px) { .c-ins-grid { grid-template-columns: 1fr; } }
 
 /* All fares table */
-.c-fares-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 14px; }
-.c-fares-bar .search { grid-column: span 2; }
-.c-fares-bar .c-input, .c-fares-bar .c-select { width: 100%; }
-.c-fares-sum { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.c-fares thead th { padding: 9px 12px; }
-.c-fares thead th button { display: inline-flex; gap: 4px; align-items: center; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
-.c-fares thead th[aria-sort] { color: var(--c-fg); }
-.c-fares tbody td { padding: 9px 12px; font-size: 13px; }
-.c-fares .nw { white-space: nowrap; }
-.c-fares .route { font-family: var(--c-mono); font-size: 11.5px; color: var(--c-fg-soft); margin-top: 2px; overflow-wrap: anywhere; }
-.c-fares .air { display: flex; gap: 5px; align-items: center; min-width: 150px; }
-@media (max-width: 560px) { .c-fares-bar { grid-template-columns: 1fr 1fr; } }
-.c-fares .c-pill-info { color: #1d4f73; background: #eaf3f9; border-color: #bcd8e8; }
+.c-allfares-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 14px; }
+.c-allfares-bar .search { grid-column: span 2; }
+.c-allfares-bar .c-input, .c-allfares-bar .c-select { width: 100%; }
+.c-allfares-sum { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.c-allfares thead th { padding: 9px 12px; }
+.c-allfares thead th button { display: inline-flex; gap: 4px; align-items: center; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.c-allfares thead th[aria-sort] { color: var(--c-fg); }
+.c-allfares tbody td { padding: 9px 12px; font-size: 13px; }
+.c-allfares .nw { white-space: nowrap; }
+.c-allfares .route { font-family: var(--c-mono); font-size: 11.5px; color: var(--c-fg-soft); margin-top: 2px; overflow-wrap: anywhere; }
+.c-allfares .air { display: flex; gap: 5px; align-items: center; min-width: 150px; }
+@media (max-width: 560px) { .c-allfares-bar { grid-template-columns: 1fr 1fr; } }
+.c-allfares .c-pill-info { color: #1d4f73; background: #eaf3f9; border-color: #bcd8e8; }
+.c-content:has(.c-allfares) { max-width: 1680px; }
+.c-allfares-link { color: var(--c-accent); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
