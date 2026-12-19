@@ -45,7 +45,7 @@ export default function FareInsightsPage() {
   const combos: Combo[] = d?.combos || [];
   // Three sales or more is a pattern; under that it is one client's fare.
   const proven = combos.filter((c) => c.sold >= 3);
-  const shown = allCombos || !proven.length ? combos : proven;
+  const shown = allCombos ? combos : (proven.length ? proven : combos).slice(0, 10);
 
   return (
     <div>
@@ -111,7 +111,7 @@ export default function FareInsightsPage() {
 
           <div className="c-ins-grid">
             <Section icon={<Plane size={15} />} title="Best airline combinations" wide
-              source="Our VTO invoices: what clients paid per person, typical first. Flights inside Australia are left out of the combination. “Amadeus priced” is what Amadeus quoted for enquiries, shown from 3 fares.">
+              source="Our VTO invoices: what clients paid per person. Combinations sold 3 times or more, cheapest first; the % is against the typical price above. Flights inside Australia are left out of the combination. “Amadeus priced” is what Amadeus quoted for enquiries, shown from 3 fares.">
               {!combos.length ? <Empty /> : (<>
                 <div style={{ overflowX: 'auto' }}>
                   <table className="c-table c-ins-combos">
@@ -130,8 +130,8 @@ export default function FareInsightsPage() {
                     ))}</tbody>
                   </table>
                 </div>
-                {proven.length > 0 && proven.length < combos.length && (
-                  <button type="button" className="c-btn" style={{ marginTop: 10 }} onClick={() => setAllCombos(!allCombos)}>{allCombos ? 'Only combinations sold 3 times or more' : `Show ${combos.length - proven.length} more sold once or twice`}</button>
+                {combos.length > 10 && (
+                  <button type="button" className="c-btn" style={{ marginTop: 10 }} onClick={() => setAllCombos(!allCombos)}>{allCombos ? 'Show the best 10' : `Show all ${combos.length}, including ones sold once or twice`}</button>
                 )}
               </>)}
             </Section>
