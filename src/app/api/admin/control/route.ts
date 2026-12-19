@@ -5,7 +5,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
  * Server-side proxy for the per-hotel "Manage" controls (/console/search drawer).
  *
  * Control rows live on the hotel-api (hotel_data DB), NOT the booking-engine.
- * Writes there are guarded by an x-admin-key; we attach COLLECTIONS_ADMIN_KEY
+ * Reads and writes there are guarded by an x-admin-key; we attach COLLECTIONS_ADMIN_KEY
  * here so the secret never reaches the browser bundle. Reads are proxied too so
  * the page only ever talks to its own origin.
  *
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const url = ids
       ? `${HOTEL_API_URL}/api/control?ids=${encodeURIComponent(ids)}`
       : `${HOTEL_API_URL}/api/control/${encodeURIComponent(hotelId || '')}`;
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-store', headers: { 'x-admin-key': ADMIN_KEY } });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {
     console.error('[admin/control GET] error:', err);
