@@ -363,6 +363,22 @@ export function InterestsReview({ hotels, slug, reloadKey = 0, onChanged }: {
       setStatus((s) => ({ ...s, [id]: (e as Error).message }));
     }
   };
+  // A tick or untick here saves straight away and confirms the hotel.
+  const toggle = async (id: number, key: string) => {
+    const cur = data.saved[String(id)] || [];
+    const next = cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key];
+    setData((d) => d && { ...d, saved: { ...d.saved, [String(id)]: next } });
+    setStatus((s) => ({ ...s, [id]: 'Confirming…' }));
+    try {
+      const out = await saveInterests(id, next, user?.email || 'console');
+      setData((d) => d && { ...d, saved: { ...d.saved, [String(id)]: out } });
+      setStatus((s) => ({ ...s, [id]: 'Confirmed' }));
+      onChanged?.();
+    } catch (e) {
+      setData((d) => d && { ...d, saved: { ...d.saved, [String(id)]: cur } });
+      setStatus((s) => ({ ...s, [id]: (e as Error).message }));
+    }
+  };
   const confirmAll = async () => {
     for (const id of waiting) await confirm(id);
     onChanged?.();
@@ -389,7 +405,8 @@ export function InterestsReview({ hotels, slug, reloadKey = 0, onChanged }: {
             return inG.length ? [groupHeading(`${g} · ${inG.filter((id) => status[id] !== 'Confirmed').length} to review`), ...inG.map((id) => (
             <div key={id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13, minWidth: 220 }}>{nameOf(id)}</strong>
-              <Chips value={data.saved[String(id)] || []} aiTag={status[id] === 'Confirmed' ? [] : data.ai[String(id)]} disabled onToggle={() => {}} />
+              <Chips value={data.saved[String(id)] || []} aiTag={status[id] === 'Confirmed' ? [] : data.ai[String(id)]}
+                disabled={status[id] === 'Confirming…'} onToggle={(k) => void toggle(id, k)} />
               {status[id] === 'Confirmed'
                 ? <span style={{ fontSize: 11.5, color: 'var(--c-success, #047857)' }}>Confirmed</span>
                 : <button type="button" className="c-btn" onClick={() => void confirm(id).then(() => onChanged?.())}
@@ -398,7 +415,7 @@ export function InterestsReview({ hotels, slug, reloadKey = 0, onChanged }: {
             </div>
           ))] : [];
           })}
-          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>To change one, open it in Manage hotel (or below, for hotels on the page) and tick or untick; that confirms it too.</div>
+          <div style={{ fontSize: 11.5, color: 'var(--c-fg-muted)' }}>Tick or untick right here: it saves at once and confirms that hotel.</div>
         </div>
       )}
     </div>
