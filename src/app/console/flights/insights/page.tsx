@@ -8,8 +8,7 @@
  * Data: GET /api/flights/insights (flight-engine-api src/insights, weekly run).
  */
 import { useEffect, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import Link from 'next/link';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList, Legend } from 'recharts';
 import { Sparkles, Plane, Receipt, MapPin, Clock, CalendarDays, Layers } from 'lucide-react';
 import { AirlineLogo } from '../search/_fare';
 
@@ -55,7 +54,7 @@ export default function FareInsightsPage() {
         <div>
           <h1 className="c-page-title">Fare insights</h1>
           <p className="c-page-sub" style={{ maxWidth: '78ch' }}>
-            What we sold on each route, on which airlines, and what our fare search should also look for. Our own sales only.
+            Fares FirstClass has booked, from our VTO invoices and Odoo: which airlines, which connections, when clients travel and book. Our own sales only.
             {d?.updated && <> Updated {day(new Date(d.updated).toLocaleDateString('en-CA'))}, then every Monday.</>}
           </p>
         </div>
@@ -67,7 +66,7 @@ export default function FareInsightsPage() {
 
       {d && (<>
         <section aria-labelledby="ins-ai" style={{ marginBottom: 22 }}>
-          <h2 id="ins-ai" className="c-ins-h"><Sparkles size={16} />AI insights by route</h2>
+          <h2 id="ins-ai" className="c-ins-h"><Sparkles size={16} />AI insights: routes, connections and travel patterns</h2>
           <div className="c-ins-cards">
             {(allInsights ? insights : insights.slice(0, FIRST_SHOWN)).map((i) => <InsightCard key={i.title} i={i} onRoute={(x) => { setQ(x); document.getElementById('ins-pick')?.scrollIntoView({ behavior: 'smooth' }); }} />)}
           </div>
@@ -144,14 +143,17 @@ export default function FareInsightsPage() {
               </>)}
             </Section>
 
-            <Section icon={<CalendarDays size={15} />} title="By month of departure" source="Typical price sold, all years. Hover for the number of sales.">
+            <Section icon={<CalendarDays size={15} />} title="Price by month of departure" source="Typical price sold, all years. The number above each bar is how many we sold.">
               <PriceBars rows={(d.months as Slice[]).map((m) => ({ ...m, label: monthName(m.label) }))} />
             </Section>
-            <Section icon={<Clock size={15} />} title="How far ahead it was sold" source="Days between the invoice and the first flight.">
+            <Section icon={<Clock size={15} />} title="Price by how far ahead it was sold" source="Days between the invoice and the first flight. The number above each bar is how many we sold.">
               <PriceBars rows={d.ahead} />
             </Section>
+            {d.pattern && <Section icon={<CalendarDays size={15} />} title="When clients book and travel" source="Number of sales in the last 24 months, by the month booked and the month of departure." wide>
+              <PatternBars rows={(d.pattern as { label: string; booked: number; left: number }[]).map((m) => ({ ...m, label: monthName(m.label) }))} />
+            </Section>}
             <Section icon={<MapPin size={15} />} title="Where they connected" source="Connections under 2 nights, with 3 sales or more, lowest typical price first.">
-              <MiniTable head={['Via', 'Sales', 'Typical', 'Lowest sold']} rows={d.hubs} />
+              <MiniTable head={['Via', 'Sales', 'Typical', 'Lowest sold']} rows={d.hubs} note />
             </Section>
             <Section icon={<MapPin size={15} />} title="Where clients stay" source="2 nights or more, with 3 sales or more. A trip counts once for each city.">
               <MiniTable head={['City', 'Sales', 'Typical', 'Lowest sold']} rows={d.stays} />
@@ -188,7 +190,6 @@ function InsightCard({ i, onRoute }: { i: Insight; onRoute: (q: { group: string;
       <p>{i.detail}</p>
       {i.search && <p className="act">{i.search}</p>}
       <div className="go">
-        {i.search && <Link className="c-btn" href={`/console/flights?ai=${encodeURIComponent(i.search)}`}>Make a search rule</Link>}
         {i.route && i.group && i.cabin && <button type="button" className="c-btn" onClick={() => onRoute({ group: i.group!, cabin: i.cabin!, ...i.route! })}>See this route</button>}
       </div>
       <details><summary>Where this comes from</summary>
@@ -212,23 +213,40 @@ function PriceBars({ rows }: { rows: Slice[] }) {
   if (!rows.length) return <Empty />;
   return (
     <ResponsiveContainer width="100%" height={230}>
-      <BarChart data={rows} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+      <BarChart data={rows} margin={{ top: 18, right: 8, left: 8, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke="#eee" />
         <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
         <YAxis tickFormatter={(v) => `$${Math.round(v / 1000)}k`} tick={{ fontSize: 12 }} width={44} />
         <Tooltip formatter={(v: number, _n: string, p: any) => [`${money(v)} (${count(p.payload.sold, 'sale')})`, 'Typical']} />
-        <Bar dataKey="typical" fill="#8a6a28" radius={[3, 3, 0, 0]} maxBarSize={46} />
+        <Bar dataKey="typical" fill="#8a6a28" radius={[3, 3, 0, 0]} maxBarSize={46}><LabelList dataKey="sold" position="top" style={{ fontSize: 11, fill: '#555' }} /></Bar>
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-function MiniTable({ head, rows }: { head: string[]; rows: Slice[] }) {
+function PatternBars({ rows }: { rows: { label: string; booked: number; left: number }[] }) {
+  if (!rows.some((r) => r.booked || r.left)) return <Empty />;
+  return (
+    <ResponsiveContainer width="100%" height={230}>
+      <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
+        <CartesianGrid vertical={false} stroke="#eee" />
+        <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} width={34} />
+        <Tooltip formatter={(v: number, n: string) => [count(v, 'sale'), n]} />
+        <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
+        <Bar dataKey="booked" name="Booked" fill="#8a6a28" radius={[3, 3, 0, 0]} maxBarSize={22} />
+        <Bar dataKey="left" name="Left Australia" fill="#2f6f8f" radius={[3, 3, 0, 0]} maxBarSize={22} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+function MiniTable({ head, rows, note }: { head: string[]; rows: (Slice & { with?: string })[]; note?: boolean }) {
   if (!rows.length) return <Empty />;
   return (
     <table className="c-table c-ins-mini">
       <thead><tr>{head.map((h, i) => <th key={h} className={i ? 'r' : undefined}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.label}><td style={{ fontWeight: 500 }}>{r.label}</td><td className="r">{r.sold}</td><td className="r">{money(r.typical)}</td><td className="r">{money(r.cheapest)}</td></tr>)}</tbody>
+      <tbody>{rows.map((r) => <tr key={r.label}><td style={{ fontWeight: 500 }}>{r.label}{note && r.with && <div className="c-field-help" style={{ fontWeight: 400 }}>{r.with}</div>}</td><td className="r">{r.sold}</td><td className="r">{money(r.typical)}</td><td className="r">{money(r.cheapest)}</td></tr>)}</tbody>
     </table>
   );
 }
