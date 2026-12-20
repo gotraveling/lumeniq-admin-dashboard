@@ -150,3 +150,13 @@ export function certifierForbidden(): NextResponse {
 export function actorEmail(user: ConsoleUser, fallback?: string | null): string {
   return user.email || fallback || user.uid;
 }
+
+const ADMIN_ROLES = new Set(['super_admin', 'admin', 'firstclass_admin']);
+
+/** requireConsoleUser, and a console admin (the roles in useConsoleRole). */
+export async function requireConsoleAdmin(request: NextRequest): Promise<{ user: ConsoleUser } | { response: NextResponse }> {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth;
+  if (auth.user.admin || ADMIN_ROLES.has(auth.user.role || '')) return auth;
+  return { response: NextResponse.json({ success: false, error: 'Only an admin can use this page.' }, { status: 403 }) };
+}

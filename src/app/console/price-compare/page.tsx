@@ -1,0 +1,307 @@
+'use client';
+
+/**
+ * Price compare: which hotels on a collection page are dearer with us than on a
+ * competitor's site, so Tina can decide which to hide. With nothing entered it
+ * is still the list of what our cards sell and for how much.
+ *
+ * Our side is the price and stay the website card shows, read from saved prices
+ * by the booking engine (services/priceCompareBoard.js). Their side is only what
+ * a person read and entered here; nothing opens or reads a competitor's site.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ClipboardPaste, Download, ExternalLink, EyeOff, History as HistoryIcon, Pencil } from 'lucide-react';
+import {
+  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, guests, includes, nightsText, oursNote, quoted, toCsv, when, who, yesNo,
+  type Board, type HiddenHotel, type Row, type Status,
+} from '@/lib/priceCompare';
+import EntryForm from './_entry';
+import History from './_history';
+import Paste from './_paste';
+import './price-compare.css';
+
+const DEFAULT = 'maldives-finest-luxury-resorts';
+type Filter = keyof Board['counts'];
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'dearer', label: 'Dearer' }, { key: 'cheaper', label: 'Cheaper' }, { key: 'same', label: 'Same' },
+  { key: 'not_comparable', label: 'Not comparable' }, { key: 'to_check', label: 'To check' },
+];
+const isToCheck = (s: Status) => s === 'check_again' || s === 'no_entry';
+const matches = (r: Row, f: Filter) => f === 'all' || (f === 'to_check' ? isToCheck(r.result.status) : r.result.status === f);
+const PILL: Record<Status, string> = {
+  dearer: 'c-pill-danger', cheaper: 'c-pill-success', same: 'c-pill-muted', not_comparable: 'c-pill-muted', check_again: 'c-pill-warn', no_entry: 'c-pill-muted',
+};
+const OTHER = '+';
+
+export default function PriceComparePage() {
+  const [slug, setSlug] = useState(DEFAULT);
+  const [competitor, setCompetitor] = useState(COMPETITOR);
+  const [naming, setNaming] = useState(false);
+  const [collections, setCollections] = useState<{ slug: string; title: string; status: string }[]>([]);
+  const [board, setBoard] = useState<Board | null>(null);
+  const [err, setErr] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [pasting, setPasting] = useState(false);
+  const [undo, setUndo] = useState<HiddenHotel | null>(null);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await fetch('/api/admin/collections', { cache: 'no-store' });
+        const j = await r.json();
+        setCollections([...(j.collections || [])].sort((a, b) => Number(b.status === 'published') - Number(a.status === 'published') || a.title.localeCompare(b.title)));
+      } catch { /* the picker keeps the collection on screen */ }
+    })();
+  }, []);
+
+  const load = useCallback(async () => {
+    setErr('');
+    try {
+      const r = await fetch(`/api/admin/price-compare?${new URLSearchParams({ collection: slug, competitor })}`, { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok || !j.success) throw new Error(j.error);
+      setBoard(j.data);
+    } catch (e) { setErr((e instanceof Error && e.message) || 'Could not load the prices. Try again.'); }
+  }, [slug, competitor]);
+  useEffect(() => { void load(); }, [load]);
+
+  const reset = () => { setFilter('all'); setUndo(null); setNotice(''); setPasting(false); setBoard(null); };
+
+  /** The collection editor's own hide: one change to this hotel's rows here. */
+  async function setHidden(h: HiddenHotel, hidden: boolean) {
+    if (!board) return;
+    setNotice('');
+    const r = await fetch(`/api/admin/collections/${board.collection.id}/changes`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actions: h.rowIds.map((rowId) => ({
+          do: 'hotel.update', rowId, name: h.name, was: { hidden: !hidden },
+          set: hidden ? { hidden: true, hiddenReason: `Hidden from Price compare (${board.competitor})` } : { hidden: false },
+        })),
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error('Could not save. Try again.');
+    if (j.conflicts?.length) throw new Error('Somebody else changed this hotel. Reload the page and try again.');
+    await load();
+    setUndo(hidden ? { hotelId: h.hotelId, name: h.name, rowIds: h.rowIds } : null);
+    if (!hidden) setNotice(`${h.name} is showing again.`);
+  }
+  const show = (h: HiddenHotel) => setHidden(h, false).catch((e) => setNotice(e.message));
+
+  const rows = useMemo(() => (board ? board.rows.filter((r) => matches(r, filter)) : []), [board, filter]);
+  const none = !!board && board.rows.every((r) => !r.theirs);
+
+  function download() {
+    if (!board) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff', toCsv(board)], { type: 'text/csv;charset=utf-8' }));
+    a.download = `price-compare-${board.collection.slug}-${board.day}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <div className="pc">
+      <div className="c-page-head">
+        <div>
+          <h1 className="c-page-title">Price compare</h1>
+          <p className="c-page-sub">What our website cards charge, next to the competitor prices you enter.</p>
+        </div>
+        <div className="pc-actions">
+          <button className="c-btn c-btn-primary" onClick={() => { setPasting(true); setNotice(''); }} disabled={!board || pasting}><ClipboardPaste size={14} /> Paste a page</button>
+          <button className="c-btn" onClick={download} disabled={!board}><Download size={14} /> Download CSV</button>
+        </div>
+      </div>
+
+      <div className="pc-bar">
+        <label className="pc-field">
+          <span className="c-label">Collection</span>
+          <select className="c-select" value={slug} onChange={(e) => { setSlug(e.target.value); reset(); }}>
+            {!collections.some((c) => c.slug === slug) && <option value={slug}>{board?.collection.title || 'Loading…'}</option>}
+            {collections.map((c) => <option key={c.slug} value={c.slug}>{c.title}{c.status === 'published' ? '' : ' (draft)'}</option>)}
+          </select>
+        </label>
+        {naming ? (
+          <form className="pc-field" onSubmit={(e) => {
+            e.preventDefault();
+            const n = String(new FormData(e.currentTarget).get('name') || '').trim();
+            setNaming(false);
+            if (n && n !== competitor) { setCompetitor(n); reset(); }
+          }}>
+            <label className="c-label" htmlFor="pc-competitor">Competitor name</label>
+            <div className="pc-name-row"><input id="pc-competitor" name="name" className="c-input" maxLength={80} autoFocus /><button className="c-btn">Use</button></div>
+          </form>
+        ) : (
+          <label className="pc-field">
+            <span className="c-label">Compared with</span>
+            <select className="c-select" value={board?.competitor || competitor} onChange={(e) => { if (e.target.value === OTHER) setNaming(true); else { setCompetitor(e.target.value); reset(); } }}>
+              {[...new Set([...(board?.competitors || [COMPETITOR]), board?.competitor || competitor])].map((c) => <option key={c}>{c}</option>)}
+              <option value={OTHER}>Another site…</option>
+            </select>
+          </label>
+        )}
+      </div>
+
+      {undo && (
+        <div className="pc-notice" role="status">
+          <span><strong>{undo.name}</strong> is hidden from {board?.collection.title || 'this collection'}.</span>
+          <button className="c-btn" onClick={() => show(undo)}>Undo</button>
+        </div>
+      )}
+      {notice && <div className="pc-notice" role="status">{notice}</div>}
+      {err && <div className="c-error" role="alert">{err} <button className="c-btn" onClick={load}>Try again</button></div>}
+      {!board && !err && <div className="c-loading">Loading prices…</div>}
+
+      {board && pasting && (
+        <Paste hotels={board.hotels} competitor={board.competitor} onClose={() => setPasting(false)}
+          onSaved={async (n) => { await load(); setPasting(false); setNotice(`${n} ${board.competitor} price${n === 1 ? '' : 's'} saved.`); window.scrollTo(0, 0); }} />
+      )}
+
+      {board && !pasting && <>
+        {none ? (
+          <div className="pc-notice">
+            <span><strong>No {board.competitor} prices yet.</strong> Below is what our cards charge today. Paste a page, or enter a price on a hotel, to see who is dearer.</span>
+          </div>
+        ) : (
+          <div className="pc-filters" role="group" aria-label="Show">
+            {FILTERS.map(({ key, label }) => (
+              <button key={key} className="c-btn" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <strong>{board.counts[key]}</strong></button>
+            ))}
+          </div>
+        )}
+        {!rows.length && <div className="c-card c-empty"><div className="c-empty-title">No hotels here</div>{filter === 'all' ? 'This collection has no hotels.' : 'Choose All to see the rest.'}</div>}
+        <div className="pc-list">
+          {rows.map((r) => <HotelCard key={r.hotelId} r={r} board={board} quiet={none} onSaved={load} onHide={() => setHidden(r, true)} />)}
+        </div>
+        <p className="c-field-help pc-foot">
+          {board.total > board.rows.length ? `The first ${board.rows.length} of ${board.total} hotels. ` : ''}
+          {none ? 'In the website’s order. ' : 'Dearest first. '}
+          Our prices are for 2 adults without flights, and include the transfer and any tax paid at the hotel. A record is kept each day, so you can see if a gap grows.
+          {!board.collection.pinned && ' The hotels here are chosen by a rule, so there is no Hide button. Change the rule under Collections.'}
+        </p>
+        {board.hidden.length > 0 && (
+          <section className="c-card">
+            <div className="c-card-head"><h2 className="c-card-title">Hidden from this collection ({board.hidden.length})</h2></div>
+            <ul className="pc-hidden">
+              {board.hidden.map((h) => <li key={h.hotelId}><span>{h.name}</span><button className="c-btn c-btn-ghost" onClick={() => show(h)}>Show again</button></li>)}
+            </ul>
+          </section>
+        )}
+      </>}
+    </div>
+  );
+}
+
+function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board; quiet: boolean; onSaved: () => Promise<void>; onHide: () => Promise<void> }) {
+  const [open, setOpen] = useState<'' | 'details' | 'enter' | 'history' | 'hide'>('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toggle = (k: typeof open) => setOpen((o) => (o === k ? '' : k));
+  const { ours, theirs, result } = r;
+  const shown = theirs && (theirs.priceTotal ?? theirs.memberPrice);
+
+  async function hide() {
+    setBusy(true); setErr('');
+    try { await onHide(); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save. Try again.'); setBusy(false); }
+  }
+
+  return (
+    <article className="c-card pc-card">
+      <div className="pc-head">
+        <div>
+          <h2 className="pc-name">{r.name}</h2>
+          <span className="c-field-help">Number {r.place} on the website</span>
+        </div>
+        {!quiet && <div className="pc-result">
+          <span className={`c-pill ${PILL[result.status]}`}>{result.status === 'not_comparable' ? 'Not comparable' : result.headline}</span>
+          {r.trend && <span className="c-field-help">{r.trend.text} since {new Date(`${r.trend.day}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>}
+          {result.last && <span className="c-field-help">Entered over 7 days ago. It said: {result.last.headline}</span>}
+        </div>}
+      </div>
+      {result.status === 'not_comparable' && <p className="pc-why">{result.headline}.</p>}
+
+      <div className={`pc-two${theirs ? '' : ' is-one'}`}>
+        <div>
+          <span className="c-label">First Class</span>
+          {ours ? <>
+            <div className="pc-price">{aud(ours.totalAud)} <span>{aud(result.oursPerNight)} a night</span></div>
+            <div>{[nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ')}</div>
+            <div>{[ours.room, includes(ours)].filter(Boolean).join('. ')}</div>
+            <div className="c-field-help">{oursNote(r)}{ours.basis !== 'card' && r.card ? `. The card shows ${aud(r.card.totalAud)} for ${nightsText(r.card.nights)}` : ''}</div>
+          </> : <div className="c-field-help">{oursNote(r)}</div>}
+        </div>
+        {theirs && <div>
+          <span className="c-label">{board.competitor}</span>
+          <div className="pc-price">{quoted(shown, theirs.currency)} <span>{theirs.priceTotal == null ? 'members only' : theirs.basis === 'per_room' && result.theirsPerNight != null ? `${aud(result.theirsPerNight)} a night` : theirs.basis ? BASES[theirs.basis] : 'per room or per person not stated'}</span></div>
+          {theirs.priceTotal != null && theirs.memberPrice != null && <div>Members {quoted(theirs.memberPrice, theirs.currency)}</div>}
+          {theirs.currency !== 'AUD' && theirs.priceAud != null && <div>{aud(result.theirsTotalAud)} in Australian dollars</div>}
+          <div>{nightsText(theirs.nights) || 'Nights not stated'}, {dates(theirs) || 'dates not stated'}</div>
+          <div>{[theirs.room, includes(theirs)].filter(Boolean).join('. ')}</div>
+          <div className="c-field-help">{who(theirs.enteredBy)}, {when(theirs.enteredAt)}{theirs.feesAtHotel == null ? '. Fees paid at the hotel not stated; ours are included' : theirs.feesAtHotel ? `. Plus ${quoted(theirs.feesAtHotel, theirs.currency)} paid at the hotel` : ''}</div>
+        </div>}
+      </div>
+
+      <div className="pc-actions">
+        <button className="c-btn" aria-expanded={open === 'enter'} onClick={() => toggle('enter')}><Pencil size={13} /> {theirs ? 'New price' : 'Enter price'}</button>
+        <button className="c-btn" aria-expanded={open === 'details'} onClick={() => toggle('details')}><ChevronDown size={13} /> Details</button>
+        <button className="c-btn" aria-expanded={open === 'history'} onClick={() => toggle('history')}><HistoryIcon size={13} /> History</button>
+        {theirs?.link && <a className="c-btn" href={theirs.link} target="_blank" rel="noopener noreferrer nofollow"><ExternalLink size={13} /> Open deal</a>}
+        {r.rowIds.length > 0 && <button className="c-btn c-btn-danger pc-hide" aria-expanded={open === 'hide'} onClick={() => toggle('hide')}><EyeOff size={13} /> Hide</button>}
+      </div>
+
+      {open === 'details' && <Details r={r} competitor={board.competitor} />}
+      {open === 'enter' && <EntryForm row={r} competitor={board.competitor} onClose={() => setOpen('')} onSaved={async () => { await onSaved(); setOpen(''); }} />}
+      {open === 'history' && <History row={r} slug={board.collection.slug} competitor={board.competitor} />}
+      {open === 'hide' && (
+        <div className="pc-confirm" role="alertdialog" aria-label={`Hide ${r.name}`}>
+          <strong>Hide {r.name} from {board.collection.title}?</strong>
+          <p>It leaves this collection everywhere on the website: the collection page, its row on the luxury hotels homepage, and offers taken from it. Its own hotel page, search and other collections do not change. You can undo this.</p>
+          {err && <div className="c-error" role="alert">{err}</div>}
+          <div className="pc-actions">
+            <button className="c-btn c-btn-danger" disabled={busy} onClick={hide}>{busy ? 'Hiding…' : 'Yes, hide it'}</button>
+            <button className="c-btn" disabled={busy} onClick={() => setOpen('')}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function Details({ r, competitor }: { r: Row; competitor: string }) {
+  const o = r.ours; const t = r.theirs;
+  const inc = (v: boolean | null | undefined, kind?: string | null) => (v == null ? '' : v ? `Included${kind ? ` (${kind.replace(/^return /, '')})` : ''}` : 'Not included');
+  const lines: [string, string | null | undefined, string | null | undefined][] = [
+    ['Price is', o && BASES.per_room, t?.basis && BASES[t.basis]],
+    ['Nights', o && nightsText(o.nights), t && nightsText(t.nights)],
+    ['Dates', o && dates(o), t && dates(t)],
+    ['Guests', o && guests(o), t && guests(t)],
+    ['Room', o?.room, t?.room],
+    ['Meals', o?.meals && MEALS[o.meals], t?.meals && MEALS[t.meals]],
+    ['Transfer', o && inc(o.transfer, o.transferType), t && inc(t.transfer, t.transferType)],
+    ['Flights', inc(o?.flights), inc(t?.flights)],
+    ['Paid at the hotel', o && (o.feesAtHotelAud ? `${aud(o.feesAtHotelAud)}, in the price above` : 'Nothing'), t && (t.feesAtHotel == null ? '' : t.feesAtHotel ? quoted(t.feesAtHotel, t.currency) : 'Nothing')],
+    ['Refundable', yesNo(o?.refundable), yesNo(t?.refundable)],
+    ['Also includes', o?.offer && `Offer: ${o.offer}`, t?.inclusions],
+    ['Note', '', t?.note],
+    ['Read', when(o?.readAt), t && [`${when(t.enteredAt)}, ${SOURCES[t.source]}`, t.fxNote].filter(Boolean).join('. ')],
+  ];
+  const differs = new Set(r.result.differs.map((d) => (d.field === 'basis' ? 'price is' : d.label)));
+  return (
+    <div className="pc-details-wrap">
+      <table className="pc-details">
+        <thead><tr><th /><th>First Class</th>{t && <th>{competitor}</th>}</tr></thead>
+        <tbody>
+          {lines.filter(([k, a, b]) => a || b || !['Also includes', 'Note'].includes(k)).map(([k, a, b]) => (
+            <tr key={k} className={differs.has(k.toLowerCase()) ? 'differs' : undefined}>
+              <th>{k}</th><td>{a || (['Also includes', 'Note'].includes(k) ? '' : 'Not stated')}</td>{t && <td>{b || (['Also includes', 'Note'].includes(k) ? '' : 'Not stated')}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {r.stays.length > 1 && <p className="pc-why">Our other stays: {r.stays.map((s) => `${nightsText(s.nights)} ${aud(s.totalAud)}`).join(', ')}.</p>}
+    </div>
+  );
+}

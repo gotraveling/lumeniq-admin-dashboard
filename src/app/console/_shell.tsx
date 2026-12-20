@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
 import { useConsoleRole } from '@/lib/useConsoleRole';
-import { MessageCircle,
+import { ArrowLeftRight, MessageCircle,
   Calendar,
   Receipt,
   ClipboardList,
@@ -93,6 +93,7 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
     section: 'Pricing',
     items: [
       { href: '/console/rules',            label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
+      { href: '/console/price-compare',    label: 'Price compare',     icon: ArrowLeftRight, adminOnly: true },
     ],
   },
   {

@@ -12,6 +12,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest } from 'next/server';
 import { streamText, convertToModelMessages, stepCountIs } from 'ai';
 import { agentTools } from '@/lib/agent/tools';
+import { vertexModel } from '@/lib/agent/vertex';
 
 const SYSTEM = `You are a senior travel agent assistant working alongside FirstClass Travel consultants. The consultant is researching options for a customer and needs you to move fast.
 
@@ -82,14 +83,6 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const auth = await requireConsoleUser(req);
   if ('response' in auth) return auth.response;
-  // Vertex provider is lazy-loaded so the build doesn't require creds
-  // to be present at compile time.
-  const { createVertex } = await import('@ai-sdk/google-vertex');
-  const vertex = createVertex({
-    project:  process.env.GOOGLE_VERTEX_PROJECT  || 'travelx-451306',
-    location: process.env.GOOGLE_VERTEX_LOCATION || 'us-central1'
-  });
-
   const { messages } = await req.json();
 
   // Inject today's date so the agent doesn't fall back to its training
@@ -107,7 +100,7 @@ export async function POST(req: NextRequest) {
   const useProModel = userMessageCount <= 1;
   const modelName = useProModel ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
   console.log(`[agent] turn=${userMessageCount} model=${modelName}`);
-  const model = vertex(modelName);
+  const model = await vertexModel(modelName);
 
   const modelMessages = await convertToModelMessages(messages);
   const result = await streamText({
