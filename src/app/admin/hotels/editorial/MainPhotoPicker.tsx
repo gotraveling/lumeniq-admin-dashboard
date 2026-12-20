@@ -121,6 +121,10 @@ export default function MainPhotoPicker({
 
   async function toggleHidden(url: string) {
     const isHidden = hidden.has(imageKey(url));
+    if (!isHidden && photos.filter((p) => !hidden.has(imageKey(p))).length <= 1) {
+      setError('this is the only photo showing for this hotel. Show another one first.');
+      return;
+    }
     setBusy(true); setError(null);
     try {
       const r = isHidden
@@ -221,6 +225,7 @@ export default function MainPhotoPicker({
         <p className="text-sm text-gray-500">This hotel has no photos of its own. Upload one or paste a link below.</p>
       ) : (
         <>
+          <p className="mb-2 text-xs text-gray-500">These are the hotel&apos;s own photos. Room photos are separate and hiding here does not affect them.</p>
           {hiddenCount > 0 && (
             <p className="mb-2 text-xs text-gray-500">{hiddenCount} of {photos.length} photos hidden.</p>
           )}

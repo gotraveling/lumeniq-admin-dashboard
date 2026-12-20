@@ -1378,7 +1378,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 {h.hotelId ? (
                   <Field label="Order on the page">
                     <select className="c-input" value={rankOf(h)}
-                      title="Higher comes first and overrides markup. Applies wherever this hotel appears."
+                      title="Higher comes first and overrides specials and markup. Without a rank: hotels with a special first, then highest markup. Applies wherever this hotel appears."
                       onChange={(e) => setHotel(i, {
                         rankDirty: true,
                         marketing: { ...(h.marketing || {}), recommend_rank: Number(e.target.value) },
@@ -2044,6 +2044,7 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
 
   const toggleHidden = async (url: string) => {
     const hide = !isHidden(url);
+    if (hide && visible.length <= 1) { setError('This is the only photo showing for this hotel, so it cannot be hidden. Show another one first.'); return; }
     setWorking(url); setError('');
     try {
       const r = hide
@@ -2079,7 +2080,7 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
       </div>
       {open && gallery && gallery.length > 0 && (
         <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
-          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back.
+          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back. These are the hotel's own photos: room photos are separate and are not affected.
         </div>
       )}
       {open && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading photos…</div>}
