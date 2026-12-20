@@ -80,7 +80,7 @@ const SOURCES: Source[] = [
       if (!n) return null;
       return { key: 'reviews.pending', icon: 'review', title: 'Reviews to approve', count: n,
         why: `${plural(n, 'review')} added outside the console, not on the site until approved.`,
-        href: '/console/reviews?status=pending' };
+        href: '/console/hotels/reviews?status=pending' };
     },
   },
   {
@@ -91,7 +91,7 @@ const SOURCES: Source[] = [
       if (!c || !c.n) return null;   // null = table not there yet
       return { key: 'reviews.summary-suggestions', icon: 'sparkles', title: 'Review summaries to update', count: c.n,
         why: 'New reviews came in for summaries someone edited. Use the suggestion or keep yours.',
-        href: '/console/reviews' };
+        href: '/console/hotels/reviews' };
     },
   },
   {
@@ -102,7 +102,7 @@ const SOURCES: Source[] = [
       if (!c || !c.n) return null;
       return { key: 'room-mappings.unsure', icon: 'link', title: 'Room mappings marked Not sure', count: c.n,
         why: `Across ${plural(c.hotels ?? 0, 'hotel')}. Kept apart in search until someone decides.`,
-        href: '/console/room-mappings' };
+        href: '/console/hotels/room-mappings' };
     },
   },
   {
@@ -113,7 +113,7 @@ const SOURCES: Source[] = [
       if (!c || !c.n) return null;
       return { key: 'room-mappings.review-low', icon: 'link', title: 'Room mappings to check', count: c.n,
         why: `Low-confidence matches across ${plural(c.hotels ?? 0, 'hotel')}.`,
-        href: '/console/room-mappings' };
+        href: '/console/hotels/room-mappings' };
     },
   },
   {
@@ -134,13 +134,13 @@ const SOURCES: Source[] = [
             why: `card ${aud(r.card_aud)} ${supplierLabel(r.card_supplier)}, page ${aud(r.page_aud)} ${supplierLabel(r.page_supplier)}`,
             // Stays dismissed until the suppliers involved change.
             fp: `${r.card_supplier}>${r.page_supplier}`,
-            href: `/console/search?hotelId=${r.hotel_id}${stay}`,
+            href: `/console/hotels/search?hotelId=${r.hotel_id}${stay}`,
           };
         });
       if (!items.length) return null;
       return { key: 'card-checks', icon: 'activity', title: 'Card vs hotel page: another supplier is cheaper', count: items.length,
         why: 'The card quotes one supplier and the hotel page has a cheaper one. Price moves and sold-out cards are fixed automatically.',
-        href: '/console/card-checks', items };
+        href: '/console/hotels/card-checks', items };
     },
   },
   {

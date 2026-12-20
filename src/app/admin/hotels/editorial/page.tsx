@@ -861,7 +861,7 @@ export default function HotelEditorialPage() {
                     Reviews for this hotel (travel team notes, client feedback and guest reviews) are managed on the Reviews page.
                   </p>
                   <a
-                    href={`/console/reviews?hotel=${selectedHotel?.hotel_id ?? ''}`}
+                    href={`/console/hotels/reviews?hotel=${selectedHotel?.hotel_id ?? ''}`}
                     className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
                   >
                     Open Reviews

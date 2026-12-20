@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The block editor for one page. Rendered by /console/pages/[slug] so the
+ * The block editor for one page. Rendered by /console/hotels/pages/[slug] so the
  * editor has its own URL — deep-linkable, back-button-safe, and shareable.
  * See ./page.tsx for the list.
  */
@@ -54,7 +54,7 @@ interface CollectionListRow {
 
 export default function PageEditor({ slug }: { slug: string }) {
   const router = useRouter();
-  const onClose = () => router.push('/console/pages');
+  const onClose = () => router.push('/console/hotels/pages');
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [title, setTitle] = useState('');
   const [collections, setCollections] = useState<CollectionListRow[]>([]);

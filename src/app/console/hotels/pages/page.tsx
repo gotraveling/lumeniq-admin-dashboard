@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * /console/pages — the list of composable pages.
+ * /console/hotels/pages — the list of composable pages.
  *
  * v1 ships ONE page (the luxury-hotels homepage) and ONE block type (a
  * collection row). Before this existed, a collection appeared on the homepage
  * only if someone hand-wrote a `homepage_position` in a SQL migration — nothing
  * in the console could show or change it.
  *
- * Editing happens at /console/pages/[slug], a real route rather than swapped-in
+ * Editing happens at /console/hotels/pages/[slug], a real route rather than swapped-in
  * state, so it deep-links and the back button behaves.
  */
 import Link from 'next/link';
@@ -42,12 +42,12 @@ export default function PagesPage() {
           {PAGES.map((p) => (
             <tr key={p.slug}>
               <td>
-                <Link href={`/console/pages/${p.slug}`} style={{ fontWeight: 600 }}>{p.title}</Link>
+                <Link href={`/console/hotels/pages/${p.slug}`} style={{ fontWeight: 600 }}>{p.title}</Link>
                 <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{p.description}</div>
               </td>
               <td className="c-mono">{p.slug}</td>
               <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                <Link className="c-btn" href={`/console/pages/${p.slug}`}>Edit</Link>{' '}
+                <Link className="c-btn" href={`/console/hotels/pages/${p.slug}`}>Edit</Link>{' '}
                 <a className="c-btn" href={p.viewHref} target="_blank" rel="noreferrer">View</a>
               </td>
             </tr>

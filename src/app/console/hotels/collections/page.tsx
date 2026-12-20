@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/collections — create & curate the editorial hotel collections that
+ * /console/hotels/collections — create & curate the editorial hotel collections that
  * render at firstclass.com.au/luxury-hotels/collections/[slug].
  *
  * Reads hit the public hotel-api directly (collections reads are unauthenticated,
@@ -390,7 +390,7 @@ export default function CollectionsPage() {
   const [originalSlug, setOriginalSlug] = useState<string | null>(null);
 
   // The editor is a mode of this page, not its own route, so the URL never
-  // moved off /console/collections -- you could not link anyone to the
+  // moved off /console/hotels/collections -- you could not link anyone to the
   // collection you were editing, and a refresh dumped you back on the list.
   // Mirror the open collection into ?slug= and restore from it on load.
   // history.replaceState rather than the router: this is a URL bookmark, not a
@@ -758,7 +758,7 @@ export default function CollectionsPage() {
                         <a className="c-btn" href={`https://www.firstclass.com.au/luxury-hotels/collections/${c.slug}?access=firstclass2025`}
                           target="_blank" rel="noreferrer" aria-label={`View ${c.title} on the site`}>View</a>
                         {' '}
-                        <a className="c-btn" href={`/console/rate-sheet?slug=${encodeURIComponent(c.slug)}`}
+                        <a className="c-btn" href={`/console/hotels/rate-sheet?slug=${encodeURIComponent(c.slug)}`}
                           aria-label={`Rate sheet for ${c.title}`}>
                           <Activity size={13} /> Rate sheet
                         </a>

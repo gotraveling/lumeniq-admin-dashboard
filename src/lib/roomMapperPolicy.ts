@@ -14,4 +14,4 @@ export function isRoomMapperEmail(email: string | null | undefined): boolean {
   return set.has(String(email).trim().toLowerCase());
 }
 
-export const ROOM_MAPPINGS_PATH = '/console/room-mappings';
+export const ROOM_MAPPINGS_PATH = '/console/hotels/room-mappings';

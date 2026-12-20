@@ -2,8 +2,8 @@
 
 /**
  * A hotel's interests (diving, wellness, family ...) as tick chips. One
- * component, used in Manage hotel (/console/search) and on each hotel in the
- * collection editor (/console/collections), so both edit the same saved list
+ * component, used in Manage hotel (/console/hotels/search) and on each hotel in the
+ * collection editor (/console/hotels/collections), so both edit the same saved list
  * (hotel-api hotel_interests, stored per property). A tick saves at once.
  *
  * "Suggest with AI" asks hotel-api (Gemini, from the hotel's own text) and

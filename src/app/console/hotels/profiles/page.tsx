@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/profiles — create & curate "Search Profiles": saved sets of search
+ * /console/hotels/profiles — create & curate "Search Profiles": saved sets of search
  * filters that scope a brand/curation surface (e.g. firstclass = 5★ only,
  * honeymoon, transit-hotel microsite).
  *

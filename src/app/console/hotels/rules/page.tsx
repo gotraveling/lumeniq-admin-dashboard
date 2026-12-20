@@ -5,7 +5,7 @@ import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers } from 'lucide-
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
 import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY } from '@/lib/pricingRulesMap';
 import Link from 'next/link';
-import { MembersSection } from '../_members';
+import { MembersSection } from '../../_members';
 
 // Same-origin proxy -> authoritative booking-engine pricing_rules (the table
 // pricingService.js actually applies). Server route injects the API key.

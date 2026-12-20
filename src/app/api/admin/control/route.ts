@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
- * Server-side proxy for the per-hotel "Manage" controls (/console/search drawer).
+ * Server-side proxy for the per-hotel "Manage" controls (/console/hotels/search drawer).
  *
  * Control rows live on the hotel-api (hotel_data DB), NOT the booking-engine.
  * Reads and writes there are guarded by an x-admin-key; we attach COLLECTIONS_ADMIN_KEY

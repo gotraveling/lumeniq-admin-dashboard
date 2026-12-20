@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
- * Server-side proxy for the collections editor (/console/collections).
+ * Server-side proxy for the collections editor (/console/hotels/collections).
  *
  * Collections live on the hotel-api (hotel_data DB), NOT the booking-engine.
  * Writes are guarded there by an x-admin-key; we attach COLLECTIONS_ADMIN_KEY

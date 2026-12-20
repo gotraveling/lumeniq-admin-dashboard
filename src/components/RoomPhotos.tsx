@@ -189,7 +189,7 @@ export default function RoomPhotos({ hotelId, room, onChange }: {
       <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
         These show first wherever this room appears. Each change is saved straight away; an open hotel page can take up to an hour to show it.
         {now.also.length > 0 && ` The other supplier calls this room “${now.also.join('”, “')}”; it shows the same photos.`}
-        {state.linked && !now.linked && <> The other supplier of this hotel has no room linked to this one, so these photos do not show on its rooms. Link them in <a href="/console/room-mappings" target="_blank" rel="noreferrer">Room Mappings</a> if they are the same room.</>}
+        {state.linked && !now.linked && <> The other supplier of this hotel has no room linked to this one, so these photos do not show on its rooms. Link them in <a href="/console/hotels/room-mappings" target="_blank" rel="noreferrer">Room Mappings</a> if they are the same room.</>}
         {now.lastChange && ` Last change${now.lastChange.by ? ` by ${now.lastChange.by.split('@')[0]}` : ''}, ${new Date(now.lastChange.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.`}
       </div>
     </div>

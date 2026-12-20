@@ -1,4 +1,4 @@
-/* /console/price-compare. Colours and controls come from _console.css. */
+/* /console/hotels/price-compare. Colours and controls come from _console.css. */
 .pc { display: grid; gap: 14px; max-width: 980px; }
 .pc .c-page-head { margin-bottom: 0; }
 .pc-field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }

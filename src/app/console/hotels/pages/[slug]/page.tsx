@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/pages/[slug] — edit one page's blocks.
+ * /console/hotels/pages/[slug] — edit one page's blocks.
  *
  * The editor lives at its own URL rather than being swapped in as state on the
  * list page, so it deep-links, survives a refresh, and the browser back button

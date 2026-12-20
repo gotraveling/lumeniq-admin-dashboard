@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
- * Server-side proxy for the search-profiles editor (/console/profiles).
+ * Server-side proxy for the search-profiles editor (/console/hotels/profiles).
  *
  * Profiles (saved brand/curation search-filter sets) live on the hotel-api
  * (hotel_data DB), NOT the booking-engine. Writes are guarded there by an

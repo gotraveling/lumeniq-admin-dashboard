@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/photos-to-improve — rooms that need new photos.
+ * /console/hotels/photos-to-improve — rooms that need new photos.
  *
  * Hiding a hotel photo also hides it on the rooms, except where it is a room's
  * only photo: that room would have none. Those rooms land here (Tina, 20 Dec

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/reviews — every review for a hotel in one place (hotel-api
+ * /console/hotels/reviews — every review for a hotel in one place (hotel-api
  * `reviews` table, any source):
  *   client    our own client feedback (added here, or by the MCP add_review tool)
  *   team      travel team notes (shown as "From our travel team" on the hotel page)

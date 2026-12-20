@@ -194,7 +194,7 @@ export default function HotelPhotos({ hotelId, startOpen = false, onChange }: {
         <>
           <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
             {s.gallery.length
-              ? <>Click a photo to add it to the card or take it off. Hide takes a photo off this hotel everywhere; Show brings it back. The rooms hide it too, but a room&apos;s only photo stays and the room goes on the <a href="/console/photos-to-improve" target="_blank" rel="noreferrer">Photos to improve</a> list.</>
+              ? <>Click a photo to add it to the card or take it off. Hide takes a photo off this hotel everywhere; Show brings it back. The rooms hide it too, but a room&apos;s only photo stays and the room goes on the <a href="/console/hotels/photos-to-improve" target="_blank" rel="noreferrer">Photos to improve</a> list.</>
               : 'This hotel has no photos of its own. Upload one or paste a link.'}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', maxWidth: 640 }}>

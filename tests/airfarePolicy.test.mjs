@@ -17,5 +17,5 @@ test('airfare login reaches flight routes only', () => {
 
 test('airfare login opens the flights page only', () => {
   assert.equal(airfareMayOpen('/console/flights'), true);
-  for (const p of ['/console', '/console/search', '/console/bookings', '/console/flightsx', '/admin/dashboard']) assert.equal(airfareMayOpen(p), false, p);
+  for (const p of ['/console', '/console/hotels/search', '/console/bookings', '/console/flightsx', '/admin/dashboard']) assert.equal(airfareMayOpen(p), false, p);
 });

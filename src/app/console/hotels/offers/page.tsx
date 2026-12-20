@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/offers — Offer discovery reports.
+ * /console/hotels/offers — Offer discovery reports.
  *
  * Finding deals across a region is otherwise a manual slog through supplier
  * sheets. This page runs a MATRIX of live queries — the selected hotels ×
@@ -17,7 +17,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Tag, Loader2, Search, Trash2, ArrowLeft, RefreshCw, Link as LinkIcon } from 'lucide-react';
-import { useHotelAddresses } from '../_hotelIdentity';
+import { useHotelAddresses } from '../../_hotelIdentity';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type Hotel = { id: number; name: string; city?: string; country?: string };

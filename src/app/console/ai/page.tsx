@@ -12,5 +12,5 @@
 import { redirect } from 'next/navigation';
 
 export default function ConsoleAIPage() {
-  redirect('/console/search');
+  redirect('/console/hotels/search');
 }

@@ -119,7 +119,7 @@ function hotelSearchHref(b: any): string | null {
     const kids = (g.children || []).map((c: any) => (typeof c === 'object' ? c?.age : c)).filter((n: any) => Number.isFinite(Number(n)));
     q.append('r', `${g.adults || 2}${kids.length ? '|' + kids.join(',') : ''}`);
   }
-  return `/console/search?${q}`;
+  return `/console/hotels/search?${q}`;
 }
 
 function refundTerms(b: Pick<Booking, 'bookingDetails'>): { text: string; nonRefundable: boolean } | null {

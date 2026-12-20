@@ -3,7 +3,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
  * Server-side proxy for the cross-supplier room-mapping review console
- * (/console/room-mappings).
+ * (/console/hotels/room-mappings).
  *
  * Mapping rows live on the hotel-api (hotel_data DB, room_mappings table), NOT
  * the booking-engine. Reads are open there but we proxy them so the page only

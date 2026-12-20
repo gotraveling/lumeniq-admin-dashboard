@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
- * Server-side proxy for /console/interests (hotel interests: diving, wellness,
+ * Server-side proxy for /console/hotels/interests (hotel interests: diving, wellness,
  * food ...). They live on the hotel-api (hotel_data, table hotel_interests).
  * Writes need the x-admin-key, attached here so it never reaches the browser.
  *

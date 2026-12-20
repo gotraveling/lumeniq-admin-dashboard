@@ -2,7 +2,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Same-origin proxy to booking-engine /api/admin/search/rates/compare
-// so the admin key stays server-side. Used by /console/search to
+// so the admin key stays server-side. Used by /console/hotels/search to
 // enrich the hotel result cards with "From $X" badges after the
 // initial text search returns.
 

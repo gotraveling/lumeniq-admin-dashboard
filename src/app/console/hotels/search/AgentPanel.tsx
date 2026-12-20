@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Right-side agent chat for /console/search.
+ * Right-side agent chat for /console/hotels/search.
  *
  * Streams Vertex Gemini 2.5 Flash via /api/console/agent/stream using
  * the Vercel AI SDK's useChat hook. Tool calls (search_hotels,
@@ -25,7 +25,7 @@ type Props = {
   /** Click-to-open a specific hotel directly from inside an agent tool result. */
   onHotelClick?:  (hotel: { id: number; name?: string; city?: string; country?: string; image?: string | null }) => void;
   /**
-   * 'compact' — bordered card used in /console/search sidebar (default).
+   * 'compact' — bordered card used in /console/hotels/search sidebar (default).
    * 'page'    — Perplexity-style full page: no outer frame, document
    *             flow, sticky input pinned to the bottom of the viewport.
    */

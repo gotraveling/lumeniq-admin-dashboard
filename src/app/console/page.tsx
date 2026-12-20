@@ -13,13 +13,13 @@ const TILES = [
     body: 'View, filter, and inspect every booking across both suppliers.',
   },
   {
-    href: '/console/search',
+    href: '/console/hotels/search',
     icon: Search,
     title: 'B2B Search',
     body: 'Search hotels, compare RateHawk + Hummingbird side-by-side, and book on behalf of a customer.',
   },
   {
-    href: '/console/rules',
+    href: '/console/hotels/rules',
     icon: Sparkles,
     title: 'Pricing rules',
     body: 'Markup rules per supplier, destination, and rate type.',

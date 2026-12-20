@@ -1,6 +1,6 @@
 import { requireConsoleUser } from '@/lib/apiAuth';
 /**
- * Streaming chat endpoint for the /console/search agent panel.
+ * Streaming chat endpoint for the /console/hotels/search agent panel.
  *
  * Stack: Vercel AI SDK v6 + @ai-sdk/google-vertex + Gemini 2.5 Flash.
  * Same pattern as enquiry-copilot/src/lib/draft.ts.

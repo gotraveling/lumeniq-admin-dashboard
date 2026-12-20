@@ -15,8 +15,8 @@ import DateRangePicker from '@/components/console/DateRangePicker';
 import GuestSelector, { type RoomGuests } from '@/components/console/GuestSelector';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { viaResizer } from '@/lib/imageUrl';
-import { useHotelIdentity, LookalikeNotice } from '../_hotelIdentity';
-import { HotelMemberDiscounts, MemberPriceLines } from '../_members';
+import { useHotelIdentity, LookalikeNotice } from '../../_hotelIdentity';
+import { HotelMemberDiscounts, MemberPriceLines } from '../../_members';
 import HotelInterests from '@/components/console/HotelInterests';
 
 type HotelHit = {
@@ -583,7 +583,7 @@ export default function ConsoleSearchPage() {
     // top. Opening the detail drawer calls syncUrl({ hotelId }), which would
     // otherwise jump the left results list back to the top. Keep the scroll
     // position so the consultant can bounce between hotels.
-    router.replace(next.toString() ? `/console/search?${next}` : '/console/search', { scroll: false });
+    router.replace(next.toString() ? `/console/hotels/search?${next}` : '/console/hotels/search', { scroll: false });
   };
 
   // ─── Form state ─────────────────────────────────────────────
@@ -906,7 +906,7 @@ export default function ConsoleSearchPage() {
     next.set('checkOut', useCheckOut);
     next.set('citizenship', citizenship);
     next.delete('hotelId');
-    router.replace(`/console/search?${next.toString()}`);
+    router.replace(`/console/hotels/search?${next.toString()}`);
     setSearching(true);
     if (!norm.snapped) setSearchErr(null);
     setHits([]);
@@ -980,7 +980,7 @@ export default function ConsoleSearchPage() {
     next.set('checkOut', norm.checkOut);
     next.set('citizenship', citizenship);
     next.delete('hotelId');
-    router.replace(`/console/search?${next.toString()}`);
+    router.replace(`/console/hotels/search?${next.toString()}`);
     // Price the exact id (compare resolves canonical + all suppliers server-side).
     void enrichPrices([p.id], { checkIn: norm.checkIn, checkOut: norm.checkOut });
   }
@@ -1997,7 +1997,7 @@ export default function ConsoleSearchPage() {
   // and available. While compare() is enriching, pending hits stay
   // hidden and we render N skeleton rows for them instead — avoids
   // the "list pops in with junk, then prices dribble in" effect the
-  // user flagged on /console/search.
+  // user flagged on /console/hotels/search.
   const filteredHits = useMemo(() => {
     const minStarsN = minStars === 'any' ? 0 : Number(minStars);
     const kept = hits.filter(h => {
@@ -3267,7 +3267,7 @@ type CompetitorFormRow = {
 };
 
 // ── Editorial overrides (subset surfaced in the ManagePanel) ──
-// Full media/reviews live on /console/editorial; here we expose the
+// Full media/reviews live on /console/hotels/editorial; here we expose the
 // high-value override fields. Saved via POST /api/admin/editorial.
 type EditorialForm = {
   title_override: string;
@@ -4728,7 +4728,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                 </div>
               </ManageGroup>
 
-              {/* ── Editorial (high-value overrides; full media on /console/editorial) ── */}
+              {/* ── Editorial (high-value overrides; full media on /console/hotels/editorial) ── */}
               <ManageGroup title="Editorial">
                 {edLoading && <div style={{ fontSize: 12.5, color: 'var(--c-fg-muted)', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Loader2 size={12} className="animate-spin" /> Loading editorial…</div>}
                 {!edLoading && (
@@ -4754,7 +4754,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                       <label style={checkLabelStyle}>
                         <input type="checkbox" checked={edForm.is_featured} onChange={(e) => setEd('is_featured', e.target.checked)} /> Featured
                       </label>
-                      <a href="/console/editorial" target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: 'var(--c-accent)', fontWeight: 600 }}>Open full editorial →</a>
+                      <a href="/console/hotels/editorial" target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: 'var(--c-accent)', fontWeight: 600 }}>Open full editorial →</a>
                     </div>
                     {edErr && <div style={{ fontSize: 12.5, color: 'var(--c-danger)', marginTop: 8 }}>Error: {edErr}</div>}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
@@ -4801,7 +4801,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                         );
                       })}
                     </div>
-                    <a href="/console/collections" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, fontSize: 12.5, color: 'var(--c-accent)', fontWeight: 600 }}>Open collections editor →</a>
+                    <a href="/console/hotels/collections" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, fontSize: 12.5, color: 'var(--c-accent)', fontWeight: 600 }}>Open collections editor →</a>
                   </>
                 )}
               </ManageGroup>
@@ -4851,7 +4851,7 @@ const checkLabelStyle: React.CSSProperties = {
 // GDS terminal (no Amadeus contract yet), Booking.com, Expedia, the hotel's own
 // site. Logged against the stay the drawer's rates were priced for, with our
 // own cheapest net and sell at that moment, so the gap stays a dated fact.
-// Report: /console/rate-checks. Records only; it never changes pricing.
+// Report: /console/hotels/rate-checks. Records only; it never changes pricing.
 const OUTSIDE_SOURCES: Array<{ key: string; label: string }> = [
   { key: 'amadeus',      label: 'Amadeus' },
   { key: 'booking_com',  label: 'Booking.com' },
@@ -5137,7 +5137,7 @@ function OutsideRates({ hotelId, hotelName, city, country, stay, rates }: {
       )}
       {err && <div style={{ fontSize: 11.5, color: 'var(--c-danger, #c33)', marginTop: 8 }}>{err}</div>}
       <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 6 }}>
-        All checks: <a href="/console/rate-checks" style={{ color: 'inherit', textDecoration: 'underline' }}>Rate checks</a>. Records only; it does not change pricing.
+        All checks: <a href="/console/hotels/rate-checks" style={{ color: 'inherit', textDecoration: 'underline' }}>Rate checks</a>. Records only; it does not change pricing.
       </div>
     </div>
   );

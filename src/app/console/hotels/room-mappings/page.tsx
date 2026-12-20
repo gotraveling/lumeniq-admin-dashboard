@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /console/room-mappings — match the same room across Hummingbird and RateHawk
+ * /console/hotels/room-mappings — match the same room across Hummingbird and RateHawk
  * for each hotel both sell (room_mappings table, hotel_data DB).
  *
  * Reads + writes both go through /api/admin/room-mappings/* so the
@@ -269,7 +269,7 @@ export default function RoomMappingsPage() {
                       {hotel?.suppliers?.length ? ` · sold by ${hotel.suppliers.map((s) => SUPPLIER_LABEL[s] || s).join(' and ')}` : ''}
                     </div>
                   </div>
-                  <Link className="c-btn" href={`/console/search?hotelId=${selected}`}>
+                  <Link className="c-btn" href={`/console/hotels/search?hotelId=${selected}`}>
                     <ExternalLink size={13} /> Open in B2B Search
                   </Link>
                 </div>

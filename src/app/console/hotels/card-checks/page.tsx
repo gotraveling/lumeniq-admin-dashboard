@@ -92,7 +92,7 @@ export default function CardChecksPage() {
       <div style={{ fontSize: 13, color: 'var(--c-fg-muted)', marginTop: 2, maxWidth: 820 }}>
         Collection cards show a price saved every 6 hours. The hotel page asks the suppliers live. After every
         refresh we open each card’s hotel page for the same dates and compare. When they differ, this says why.
-        The season calendar and how prices moved are on <Link href="/console/season-calendar">Season calendar</Link>.
+        The season calendar and how prices moved are on <Link href="/console/hotels/season-calendar">Season calendar</Link>.
       </div>
 
       {err && <div className="c-error" style={{ marginTop: 12 }}>{err}</div>}

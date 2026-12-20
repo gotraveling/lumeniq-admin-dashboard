@@ -24,7 +24,7 @@ import { ArrowLeftRight, MessageCircle,
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus } from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
 import { BellDot } from 'lucide-react';
@@ -48,52 +48,33 @@ import { TaskCountBadge } from './_needsAttention';
 // Consultants keep: Bookings + B2B Search (their job — search, book, notes).
 const NAV: Array<{ section: string; items: Array<{ href: string; label: string; icon: any; adminOnly?: boolean }> }> = [
   {
-    section: 'Operations',
+    section: 'Today',
     items: [
       { href: '/console/bookings',         label: 'Bookings',        icon: ClipboardList },
-      { href: '/console/search',           label: 'B2B Search',      icon: Search },
-      { href: '/console/rebook',           label: 'Rebook watch',    icon: TrendingDown },
       { href: '/console/approvals',        label: 'Approvals',       icon: ShieldCheck },
+      { href: '/console/rebook',           label: 'Rebook watch',    icon: TrendingDown },
       { href: '/console/supplier-payments', label: 'Supplier payments', icon: Receipt, adminOnly: true },
-      { href: '/console/card-checks',      label: 'Card vs page',    icon: Activity },
-      { href: '/console/season-calendar',  label: 'Season calendar', icon: CalendarDays },
-      { href: '/console/supplier-calls',   label: 'Supplier calls',  icon: CircleGauge, adminOnly: true },
-      { href: '/console/search-insights',  label: 'Search insights', icon: ScanSearch, adminOnly: true },
-      { href: '/console/rate-checks',      label: 'Rate checks',     icon: Scale, adminOnly: true },
-      { href: '/console/offers',           label: 'Offers',          icon: Tag, adminOnly: true },
-      // AI Agent search disabled — driven via MCP now (2026-06-28)
-      { href: '/console/search-activity',  label: 'Search Activity', icon: BarChart3, adminOnly: true },
     ],
   },
   {
-    // Hotelbeds certification. Its own section so nobody mistakes it for live
-    // inventory: every call goes to the Hotelbeds TEST environment and every
-    // booking is a test row. A certifier login sees this item and nothing else.
-    section: 'Hotelbeds · test env',
+    section: 'Hotels',
     items: [
-      { href: '/console/hotelbeds',        label: 'Hotelbeds (TEST)', icon: FlaskConical, adminOnly: true },
-    ],
-  },
-  {
-    section: 'Catalog',
-    items: [
-      { href: '/console/pages',            label: 'Pages',             icon: LayoutList, adminOnly: true },
-      { href: '/console/collections',      label: 'Collections',       icon: FolderOpen, adminOnly: true },
-      { href: '/console/interests',        label: 'Hotel Interests',   icon: Heart, adminOnly: true },
-      { href: '/console/room-mappings',    label: 'Room Mappings',     icon: Link2, adminOnly: true },
-      { href: '/console/profiles',         label: 'Profiles',          icon: SlidersHorizontal, adminOnly: true },
-      { href: '/console/editorial',        label: 'Editorial Content', icon: Sparkles, adminOnly: true },
-      { href: '/console/photos-to-improve', label: 'Photos to improve', icon: ImagePlus, adminOnly: true },
-      { href: '/console/reviews',          label: 'Reviews',           icon: MessageSquareQuote, adminOnly: true },
-      { href: '/console/hotels/visibility', label: 'Hotel Visibility', icon: EyeOff, adminOnly: true },
-      { href: '/console/near',             label: 'Near a place (test)', icon: MapPin, adminOnly: true },
-    ],
-  },
-  {
-    section: 'Pricing',
-    items: [
-      { href: '/console/rules',            label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
-      { href: '/console/price-compare',    label: 'Price compare',     icon: ArrowLeftRight, adminOnly: true },
+      { href: '/console/hotels/search',            label: 'B2B Search',        icon: Search },
+      { href: '/console/hotels/season-calendar',   label: 'Season calendar',   icon: CalendarDays },
+      { href: '/console/hotels/offers',            label: 'Offers',            icon: Tag, adminOnly: true },
+      { href: '/console/hotels/rules',             label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
+      { href: '/console/hotels/price-compare',     label: 'Price compare',     icon: ArrowLeftRight, adminOnly: true },
+      { href: '/console/hotels/collections',       label: 'Collections',       icon: FolderOpen, adminOnly: true },
+      { href: '/console/hotels/pages',             label: 'Pages',             icon: LayoutList, adminOnly: true },
+      { href: '/console/hotels/interests',         label: 'Hotel Interests',   icon: Heart, adminOnly: true },
+      { href: '/console/hotels/profiles',          label: 'Profiles',          icon: SlidersHorizontal, adminOnly: true },
+      { href: '/console/hotels/editorial',         label: 'Editorial Content', icon: Sparkles, adminOnly: true },
+      { href: '/console/hotels/reviews',           label: 'Reviews',           icon: MessageSquareQuote, adminOnly: true },
+      { href: '/console/hotels/photos-to-improve', label: 'Photos to improve', icon: ImagePlus, adminOnly: true },
+      { href: '/console/hotels/room-mappings',     label: 'Room Mappings',     icon: Link2, adminOnly: true },
+      { href: '/console/hotels/visibility',        label: 'Hotel Visibility',  icon: EyeOff, adminOnly: true },
+      { href: '/console/hotels/card-checks',       label: 'Card vs page',      icon: Activity },
+      { href: '/console/hotels/rate-checks',       label: 'Rate checks',       icon: Scale, adminOnly: true },
     ],
   },
   {
@@ -107,23 +88,43 @@ const NAV: Array<{ section: string; items: Array<{ href: string; label: string; 
     ],
   },
   {
+    section: 'Honeymoon app',
+    items: [
+      { href: '/console/honeymoon',        label: 'Honeymoon app',     icon: Smartphone, adminOnly: true },
+    ],
+  },
+  {
+    section: 'Reports',
+    items: [
+      { href: '/console/search-insights',  label: 'Search insights', icon: ScanSearch, adminOnly: true },
+      // AI Agent search disabled — driven via MCP now (2026-06-28)
+      { href: '/console/search-activity',  label: 'Search Activity', icon: BarChart3, adminOnly: true },
+      { href: '/console/supplier-calls',   label: 'Supplier calls',  icon: CircleGauge, adminOnly: true },
+    ],
+  },
+  {
     section: 'Setup',
     items: [
       { href: '/console/suppliers',        label: 'Suppliers', icon: Globe, adminOnly: true },
       { href: '/console/assistant',        label: 'Muli access', icon: MessageCircle, adminOnly: true },
       { href: '/console/settings',         label: 'Settings',  icon: Settings, adminOnly: true },
+      // Hotelbeds certification: every call goes to the Hotelbeds TEST
+      // environment and every booking is a test row, so nobody should mistake
+      // it for live inventory. A certifier login sees this item and nothing else.
+      { href: '/console/hotelbeds',        label: 'Hotelbeds (TEST)', icon: FlaskConical, adminOnly: true },
+      { href: '/console/near',             label: 'Near a place (test)', icon: MapPin, adminOnly: true },
     ],
   },
 ];
 
 // A consultant may only reach the overview, bookings, and B2B search (+ its
 // sub-routes). Everything else under /console is admin-only. Kept as a function
-// (not a prefix list) so "/console/search" is allowed but "/console/search-activity"
-// is NOT, despite the shared prefix.
+// (not a prefix list) so "/console/hotels/search" is allowed but a sibling like
+// "/console/hotels/search-x" is NOT, despite the shared prefix.
 function consultantMayAccess(pathname: string): boolean {
   if (pathname === '/console' || pathname === '/console/') return true;
   if (pathname === '/console/bookings' || pathname.startsWith('/console/bookings/')) return true;
-  if (pathname === '/console/search' || pathname.startsWith('/console/search/')) return true;
+  if (pathname === '/console/hotels/search' || pathname.startsWith('/console/hotels/search/')) return true;
   return false;
 }
 
@@ -166,9 +167,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       if (!scopedOpen(pathname)) router.replace(scopedHome);
       return;
     }
-    const mapperPage = isRoomMapper && pathname.startsWith('/console/room-mappings');
+    const mapperPage = isRoomMapper && pathname.startsWith('/console/hotels/room-mappings');
     if (!isAdmin && !mapperPage && !consultantMayAccess(pathname)) {
-      router.replace('/console/search');
+      router.replace('/console/hotels/search');
     }
   }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, isAirfare, pathname, router]);
 
@@ -233,7 +234,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             // consultants. A certifier sees the Hotelbeds item only.
             const items = section.items.filter((it) =>
               scopedOpen ? scopedOpen(it.href)
-                : (isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/room-mappings')));
+                : (isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/hotels/room-mappings')));
             if (items.length === 0) return null;
             return (
             <div key={section.section}>

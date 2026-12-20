@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleAdmin } from '@/lib/apiAuth';
 import { engine } from './engine';
 
-// Price compare (/console/price-compare), admins only.
+// Price compare (/console/hotels/price-compare), admins only.
 // GET  ?collection&competitor  our website card prices beside the competitor prices staff entered
 // POST { entries }             save prices somebody read; who saved them comes from the signed-in session
 export async function GET(request: NextRequest) {

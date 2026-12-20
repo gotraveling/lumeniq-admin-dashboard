@@ -2,7 +2,7 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
- * Server-side proxy for the manual rate-comparison log (/console/search drawer).
+ * Server-side proxy for the manual rate-comparison log (/console/hotels/search drawer).
  *
  * Mirrors /api/admin/control: the rows live on the hotel-api (hotel_data DB) and
  * writes there need an x-admin-key, which we attach here so the secret never
