@@ -32,8 +32,7 @@ export default function DisplayOverridesPage() {
   const loadOverrides = async () => {
     setLoading(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
-      const response = await fetch(`${apiUrl}/api/pricing/overrides`);
+      const response = await fetch('/api/admin/hotel-content/pricing/overrides');
       if (!response.ok) throw new Error('Failed to fetch overrides');
       const data = await response.json();
       setOverrides(data);

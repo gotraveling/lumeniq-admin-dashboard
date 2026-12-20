@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   try {
     const res = await fetch(
       `${HOTEL_API_URL}/api/rate-observations?hotelId=${encodeURIComponent(hotelId)}`,
-      { cache: 'no-store' }
+      { cache: 'no-store', headers: { 'x-admin-key': ADMIN_KEY } }
     );
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {

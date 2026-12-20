@@ -3,8 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Eye, EyeOff, Plus, Trash2, Edit, RefreshCw, AlertTriangle, CheckCircle } from 'lucide-react';
 
-const HOTEL_API_URL = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'https://hotel-api-91901273027.australia-southeast1.run.app';
-
 interface VisibilityRule {
   id: number;
   rule_name: string;
@@ -73,7 +71,7 @@ export default function HotelVisibilityPage() {
 
   const loadRules = async () => {
     try {
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/rules`);
+      const response = await fetch('/api/admin/hotel-content/visibility/rules');
       const data = await response.json();
       if (data.success) {
         setRules(data.data);
@@ -93,7 +91,7 @@ export default function HotelVisibilityPage() {
       }
       params.set('limit', '100');
 
-      const response = await fetch(`${HOTEL_API_URL}/api/visibility/hotels?${params}`);
+      const response = await fetch(`/api/admin/hotel-content/visibility/hotels?${params}`);
       const data = await response.json();
       if (data.success) {
         setHotels(data.data.hotels);

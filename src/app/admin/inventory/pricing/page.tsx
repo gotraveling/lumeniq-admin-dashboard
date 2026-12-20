@@ -45,8 +45,7 @@ export default function PricingRulesPage() {
   const loadPricingRules = async () => {
     setLoading(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'http://localhost:8080';
-      const response = await fetch(`${apiUrl}/api/pricing/rules`);
+      const response = await fetch('/api/admin/hotel-content/pricing/rules');
       if (!response.ok) throw new Error('Failed to fetch rules');
       const data = await response.json();
       setRules(data);

@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const auth = await requireConsoleUser(request);
   if ('response' in auth) return auth.response;
   try {
-    const res = await fetch(`${HOTEL_API_URL}/api/rate-observations/providers`, { cache: 'no-store' });
+    const res = await fetch(`${HOTEL_API_URL}/api/rate-observations/providers`, { cache: 'no-store', headers: { 'x-admin-key': process.env.COLLECTIONS_ADMIN_KEY || '' } });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {
     console.error('[admin/rate-observations/providers] error:', err);
