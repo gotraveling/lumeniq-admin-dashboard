@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { viaResizer } from '@/lib/imageUrl';
 import { hideNote } from '@/lib/hideNote';
+import { smallNote, uploadPhotos, UPLOAD_TYPES } from '@/lib/photoUpload';
+import RoomPhotos from './RoomPhotos';
 
 /** hotel-api lib/hotelPhotos.js photoState */
 type Gallery = { url: string; hidden: boolean; uploaded?: boolean };
@@ -13,8 +15,6 @@ type State = {
 type Action = 'add' | 'remove' | 'main' | 'earlier' | 'later' | 'hide' | 'show' | 'reset' | 'undo';
 type Change = { id: number; action: Action; url?: string; historyId?: number };
 
-const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const UPLOAD_MAX_MB = 10;
 const WAS: Partial<Record<Action, string>> = {
   add: 'added', remove: 'removed', main: 'made the thumbnail', earlier: 'moved', later: 'moved', hide: 'hidden', show: 'showing again', reset: 'reset', undo: 'undone',
 };
@@ -67,6 +67,7 @@ export default function HotelPhotos({ hotelId, startOpen = false, onChange }: {
   const [note, setNote] = useState('');
   const [link, setLink] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [rooms, setRooms] = useState(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const nextId = useRef(0);
   const file = useRef<HTMLInputElement>(null);
@@ -109,17 +110,9 @@ export default function HotelPhotos({ hotelId, startOpen = false, onChange }: {
 
   const upload = async (files: File[]) => {
     setUploading(true); setError('');
-    const skipped: string[] = [];
-    for (const f of files) {
-      if (!UPLOAD_TYPES.includes(f.type)) { skipped.push(`${f.name} (not JPEG, PNG or WebP)`); continue; }
-      if (f.size > UPLOAD_MAX_MB * 1024 * 1024) { skipped.push(`${f.name} (over ${UPLOAD_MAX_MB} MB)`); continue; }
-      try {
-        const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d?.data?.url) skipped.push(`${f.name} (${d.error || `HTTP ${r.status}`})`);
-      } catch { skipped.push(`${f.name} (no connection)`); }
-    }
+    const { done, skipped } = await uploadPhotos(files, api);
     await load();
+    setNote(smallNote(done));
     if (skipped.length) setError(`Not uploaded: ${skipped.join(', ')}`);
     setUploading(false);
     if (file.current) file.current.value = '';
@@ -160,11 +153,13 @@ export default function HotelPhotos({ hotelId, startOpen = false, onChange }: {
         <span className="c-label" style={{ margin: 0 }}>Card photos ({s.photos.length} of {s.max})</span>
         <button type="button" className="c-btn" onClick={() => setOpen(!open)}>{open ? 'Close gallery' : 'Add or change photos'}</button>
         {s.picked && <button type="button" className="c-btn" disabled={!!pending.length} onClick={() => change('reset')}>Reset to default</button>}
+        <button type="button" className="c-btn" aria-expanded={rooms} onClick={() => setRooms(!rooms)}>{rooms ? 'Close room photos' : 'Room photos'}</button>
         <span role="status" style={{ fontSize: 12, color: pending.length ? 'var(--c-fg-muted)' : 'var(--c-success)' }}>{pending.length ? 'Saving…' : saved?.text}</span>
         {!pending.length && saved?.historyId && (
           <button type="button" className="c-btn" style={small} onClick={() => change('undo', undefined, saved.historyId!)}>Undo</button>
         )}
       </div>
+      {rooms && <div style={{ padding: 10, border: '1px solid var(--c-line)', borderRadius: 6 }}><RoomPhotos hotelId={hotelId} /></div>}
       {s.photos.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, padding: 10, background: 'var(--c-bg-soft, #faf8f3)', border: '1px solid var(--c-line)', borderRadius: 6 }}>
           {s.photos.map((url, i) => {
