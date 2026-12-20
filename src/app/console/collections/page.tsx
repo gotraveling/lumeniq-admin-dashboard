@@ -1378,7 +1378,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 {h.hotelId ? (
                   <Field label="Order on the page">
                     <select className="c-input" value={rankOf(h)}
-                      title="Higher comes first and overrides specials and markup. Applies wherever this hotel appears."
+                      title="Higher comes first and overrides markup. Applies wherever this hotel appears."
                       onChange={(e) => setHotel(i, {
                         rankDirty: true,
                         marketing: { ...(h.marketing || {}), recommend_rank: Number(e.target.value) },
@@ -2334,14 +2334,21 @@ function IntroEditor({ intro, onChange }: { intro: string[]; onChange: (v: strin
   );
 }
 
-/** Markup (only when not the standard 10%) and current specials, one line
+/** Markup (green, red when it is a markdown) and current specials, one line
  *  under the hotel name. Console-only — markup never reaches the public page. */
 function HotelFacts({ insight }: { insight?: HotelInsight }) {
   if (!insight) return null;
   const { markup, specials } = insight;
   const bits: React.ReactNode[] = [];
-  if (!markup.standard) {
-    bits.push(<span key="m" className="c-pill" title="Markup from Pricing Rules. A range means rate plans carry different markups.">Markup {markup.label}</span>);
+  if (markup.max < 0) {
+    bits.push(<span key="m" className="c-pill c-pill-danger" title="Markdown from Pricing Rules: sold below cost.">Markdown {markup.label}</span>);
+  } else {
+    bits.push(
+      <span key="m" className={`c-pill ${markup.min < 0 ? 'c-pill-danger' : 'c-pill-success'}`}
+        title={markup.standard ? 'The standard markup: this hotel has no rule of its own.' : 'Markup from Pricing Rules. A range means rate plans carry different markups.'}>
+        Markup {markup.label}
+      </span>
+    );
   }
   specials.slice(0, 3).forEach((s, k) => {
     const label = [s.name, s.discountPct ? `−${s.discountPct}%` : null].filter(Boolean).join(' ') || 'Discounted rate';
