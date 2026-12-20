@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ClipboardList, Search, Sparkles, ArrowRight } from 'lucide-react';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { NeedsAttention } from './_needsAttention';
+import { NAV, mayOpen } from './_shell';
 
 const TILES = [
   {
@@ -35,7 +36,7 @@ export default function ConsoleHome() {
         <div>
           <h1 className="c-page-title">Console</h1>
           <p className="c-page-sub">
-            B2B operations surface — pick a section to get started.
+            Everything in one place. Jump to any section below.
           </p>
         </div>
       </div>
@@ -69,6 +70,43 @@ export default function ConsoleHome() {
               <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{t.title}</div>
               <div style={{ fontSize: 13, color: 'var(--c-fg-soft)', lineHeight: 1.5 }}>{t.body}</div>
             </Link>
+          );
+        })}
+      </div>
+
+      {/* Shortcuts to every section, built from the menu so the two always match. */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+          gap: 14,
+          marginTop: 28,
+        }}
+      >
+        {NAV.map((section) => {
+          const items = section.items.filter((it) => mayOpen(it, isAdmin, isRoomMapper));
+          if (items.length === 0) return null;
+          return (
+            <div key={section.section} className="c-card" style={{ padding: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--c-fg-muted)', marginBottom: 10 }}>
+                {section.section}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {items.map((it) => {
+                  const Icon = it.icon;
+                  return (
+                    <Link
+                      key={it.href}
+                      href={it.href}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px', fontSize: 14, color: 'inherit', textDecoration: 'none', borderRadius: 6 }}
+                    >
+                      <Icon size={15} style={{ color: 'var(--c-accent)', flexShrink: 0 }} />
+                      {it.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </div>

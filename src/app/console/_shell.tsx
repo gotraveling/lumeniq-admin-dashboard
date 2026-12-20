@@ -46,7 +46,7 @@ import { TaskCountBadge } from './_needsAttention';
 // time and then the hrefs swap without consumers noticing.
 // adminOnly items are hidden from consultants (and the routes are guarded below).
 // Consultants keep: Bookings + B2B Search (their job — search, book, notes).
-const NAV: Array<{ section: string; items: Array<{ href: string; label: string; icon: any; adminOnly?: boolean }> }> = [
+export const NAV: Array<{ section: string; items: Array<{ href: string; label: string; icon: any; adminOnly?: boolean }> }> = [
   {
     section: 'Today',
     items: [
@@ -126,6 +126,11 @@ function consultantMayAccess(pathname: string): boolean {
   if (pathname === '/console/bookings' || pathname.startsWith('/console/bookings/')) return true;
   if (pathname === '/console/hotels/search' || pathname.startsWith('/console/hotels/search/')) return true;
   return false;
+}
+
+/** Whether a menu item is shown to this login (the menu and the home page shortcuts use it). */
+export function mayOpen(it: { href: string; adminOnly?: boolean }, isAdmin: boolean, isRoomMapper: boolean) {
+  return isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/hotels/room-mappings');
 }
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
@@ -233,8 +238,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             // Hide admin-only items (and any section left empty) from
             // consultants. A certifier sees the Hotelbeds item only.
             const items = section.items.filter((it) =>
-              scopedOpen ? scopedOpen(it.href)
-                : (isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/hotels/room-mappings')));
+              scopedOpen ? scopedOpen(it.href) : mayOpen(it, isAdmin, isRoomMapper));
             if (items.length === 0) return null;
             return (
             <div key={section.section}>
