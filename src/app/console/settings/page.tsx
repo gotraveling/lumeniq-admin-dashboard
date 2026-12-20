@@ -316,7 +316,8 @@ export default function ConsoleSettingsPage() {
                         const next = s.type === 'number' ? Number(raw) : raw;
                         if (String(next) !== String(s.value)) saveSetting(s.key, next);
                       }}
-                      style={{ maxWidth: 160, flexShrink: 0 }}
+                      aria-label={s.label}
+                      style={{ maxWidth: s.type === 'number' ? 160 : 260, flexShrink: 0 }}
                     />
                   )}
                 </div>
