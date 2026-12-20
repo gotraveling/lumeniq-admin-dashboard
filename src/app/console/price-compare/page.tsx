@@ -6,8 +6,9 @@
  * is still the list of what our cards sell and for how much.
  *
  * Our side is the price and stay the website card shows, read from saved prices
- * by the booking engine (services/priceCompareBoard.js). Their side is only what
- * a person read and entered here; nothing opens or reads a competitor's site.
+ * by the booking engine (services/priceCompareBoard.js). Their side is what staff
+ * entered here, or what the daily Luxury Escapes job saved (luxuryEscapesFeed.js).
+ * This page itself never opens a competitor's site.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -108,7 +109,7 @@ export default function PriceComparePage() {
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Price compare</h1>
-          <p className="c-page-sub">What our website cards charge, next to the competitor prices you enter.</p>
+          <p className="c-page-sub">What our website cards charge, next to competitor prices. Luxury Escapes prices for the Maldives are read every morning.</p>
         </div>
         <div className="pc-actions">
           <button className="c-btn c-btn-primary" onClick={() => { setPasting(true); setNotice(''); }} disabled={!board || pasting}><ClipboardPaste size={14} /> Paste a page</button>
@@ -218,7 +219,7 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
         {!quiet && <div className="pc-result">
           <span className={`c-pill ${PILL[result.status]}`}>{result.status === 'not_comparable' ? 'Not comparable' : result.headline}</span>
           {r.trend && <span className="c-field-help">{r.trend.text} since {new Date(`${r.trend.day}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>}
-          {result.last && <span className="c-field-help">Entered over 7 days ago. It said: {result.last.headline}</span>}
+          {result.last && <span className="c-field-help">Over 7 days old. It said: {result.last.headline}</span>}
         </div>}
       </div>
       {result.status === 'not_comparable' && <p className="pc-why">{result.headline}.</p>}

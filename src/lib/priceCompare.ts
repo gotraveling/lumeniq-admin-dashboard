@@ -36,7 +36,7 @@ export const MEALS: Record<Meals, string> = {
   room_only: 'Room only', breakfast: 'Breakfast', half_board: 'Half board', full_board: 'Full board', all_inclusive: 'All inclusive',
 };
 export const BASES: Record<Basis, string> = { per_room: 'per room, whole stay', per_person: 'per person', per_night: 'per night' };
-export const SOURCES: Record<Entry['source'], string> = { manual: 'typed in', paste: 'pasted text', feed: 'feed' };
+export const SOURCES: Record<Entry['source'], string> = { manual: 'typed in', paste: 'pasted text', feed: 'read automatically' };
 
 export const aud = (n: number | null | undefined) => (n == null ? '—' : `A$${Math.round(n).toLocaleString('en-AU')}`);
 /** A price as it was quoted: A$ for AUD, the code for the rest. */
