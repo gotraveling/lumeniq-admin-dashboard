@@ -191,6 +191,8 @@ interface CollectionFull {
   id: number; slug: string; title: string; subtitle?: string; heroImage?: string;
   /** Header video; heroImage is its poster (shown while it loads). */
   heroVideo?: string | null;
+  /** Part of the photo the banner shows: 0 top, 100 bottom. Null = middle. */
+  heroPosition?: number | null;
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
@@ -465,7 +467,7 @@ export default function CollectionsPage() {
     try {
       const meta = {
         slug: editing.slug, title: editing.title, subtitle: editing.subtitle,
-        heroImage: editing.heroImage, heroVideo: editing.heroVideo || null, intro: editing.intro, memberBenefit: editing.memberBenefit,
+        heroImage: editing.heroImage, heroVideo: editing.heroVideo || null, heroPosition: editing.heroPosition ?? null, intro: editing.intro, memberBenefit: editing.memberBenefit,
         quoteRef: editing.quoteRef, status: editing.status,
         searchDestination: editing.searchDestination, updatedBy: 'console',
         campaignMinStay: editing.campaignMinStay ?? null,
@@ -1643,7 +1645,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
 
         <SettingsGroup title="Hero">
           <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
-            onChange={(url) => set({ heroImage: url })} onVideoChange={(url) => set({ heroVideo: url || null })} />
+            title={value.title} position={value.heroPosition ?? null} onPositionChange={(n) => set({ heroPosition: n })}
+            onChange={(url) => set({ heroImage: url, heroPosition: null })} onVideoChange={(url) => set({ heroVideo: url || null })} />
         </SettingsGroup>
 
         <SettingsGroup title="Search & listing">
@@ -2133,8 +2136,9 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
  * in a folder named after the collection's slug, and the picker lists them by
  * folder with this collection's first.
  */
-function HeroImageField({ value, video, slug, onChange, onVideoChange }: {
-  value: string; video: string; slug: string;
+function HeroImageField({ value, video, slug, title, position, onPositionChange, onChange, onVideoChange }: {
+  value: string; video: string; slug: string; title: string;
+  position: number | null; onPositionChange: (n: number | null) => void;
   onChange: (url: string) => void; onVideoChange: (url: string) => void;
 }) {
   type Upload = { folder: string; url: string; kind?: 'image' | 'video' };
@@ -2190,7 +2194,6 @@ function HeroImageField({ value, video, slug, onChange, onVideoChange }: {
     <div style={{ display: 'grid', gap: 6 }}>
       <span className="c-label">Hero image &amp; video</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        {value && <img src={value} alt="" style={{ width: 80, height: 48, objectFit: 'cover', borderRadius: 4 }} />}
         <input className="c-input" style={{ flex: 1, minWidth: 200 }} value={value} onChange={(e) => onChange(e.target.value)}
           placeholder="Paste an image link, or upload" aria-label="Hero image link" />
         <button type="button" className="c-btn" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Working…' : 'Upload'}</button>
@@ -2202,6 +2205,26 @@ function HeroImageField({ value, video, slug, onChange, onVideoChange }: {
       <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
         Upload a photo (JPEG, PNG, WebP, 10 MB) or a video (MP4, WebM, 30 MB). With a video, the photo shows while it loads and for visitors who turn off motion.
       </span>
+      {value && (
+        <div style={{ display: 'grid', gap: 6, maxWidth: 720 }}>
+          {/* Same shape and shading as the banner on a laptop (1440 x 626), so a
+              photo can be tried here before it is saved (Tina, 20 Dec 2026). */}
+          <div style={{ position: 'relative', aspectRatio: '1440 / 626', borderRadius: 4, overflow: 'hidden', background: 'var(--c-line)' }}>
+            <img src={value} alt="Banner preview" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: `50% ${position ?? 50}%` }} />
+            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,.25), rgba(0,0,0,.15))' }} />
+            <div style={{ position: 'absolute', left: 16, right: 16, top: '26%', textAlign: 'center', color: '#fff', fontFamily: 'Georgia, serif', fontSize: 24, textShadow: '0 1px 3px rgba(0,0,0,.55)' }}>{title}</div>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--c-fg-muted)' }}>
+            <span>Show top</span>
+            <input type="range" min={0} max={100} step={5} value={position ?? 50} style={{ flex: 1 }} aria-label="Part of the photo the banner shows"
+              onChange={(e) => onPositionChange(Number(e.target.value))} />
+            <span>Show bottom</span>
+          </label>
+          <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
+            Preview of the banner on a laptop. Nothing changes on the site until you save.{video ? ' Visitors see the video over this photo.' : ''}
+          </span>
+        </div>
+      )}
       {video && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <video src={video} poster={value || undefined} muted loop autoPlay playsInline preload="metadata" aria-label="Hero video preview"
