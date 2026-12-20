@@ -18,6 +18,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Trash2, Upload } from 'lucide-react';
 import { viaResizer } from '@/lib/imageUrl';
+import { hideNote } from '@/lib/hideNote';
 
 const HOTEL_API_URL = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 // Changes go through the console's own server, which checks the login and adds
@@ -60,6 +61,7 @@ export default function MainPhotoPicker({
   const [busy, setBusy] = useState(false);
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadHidden = useCallback(async () => {
@@ -121,6 +123,7 @@ export default function MainPhotoPicker({
 
   async function toggleHidden(url: string) {
     const isHidden = hidden.has(imageKey(url));
+    setNote('');
     if (!isHidden && photos.filter((p) => !hidden.has(imageKey(p))).length <= 1) {
       setError('this is the only photo showing for this hotel. Show another one first.');
       return;
@@ -147,6 +150,7 @@ export default function MainPhotoPicker({
           if (next) await saveMain(next);
         }
       }
+      if (!isHidden) setNote(hideNote(d));
       await loadHidden();
       onChanged();
     } catch (e) { setError((e as Error).message); }
@@ -225,7 +229,7 @@ export default function MainPhotoPicker({
         <p className="text-sm text-gray-500">This hotel has no photos of its own. Upload one or paste a link below.</p>
       ) : (
         <>
-          <p className="mb-2 text-xs text-gray-500">These are the hotel&apos;s own photos. Room photos are separate and hiding here does not affect them.</p>
+          <p className="mb-2 text-xs text-gray-500">Hiding a photo also hides it on the rooms. A room&apos;s only photo stays.</p>
           {hiddenCount > 0 && (
             <p className="mb-2 text-xs text-gray-500">{hiddenCount} of {photos.length} photos hidden.</p>
           )}
@@ -328,6 +332,7 @@ export default function MainPhotoPicker({
         </button>
       </div>
       {busy && <p className="mt-2 text-sm text-gray-500">Saving…</p>}
+      {note && <p role="status" className="mt-2 text-sm text-gray-700">{note}</p>}
       {error && <p className="mt-2 text-sm text-red-600">Could not save: {error}</p>}
     </div>
   );

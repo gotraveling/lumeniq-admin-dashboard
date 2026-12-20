@@ -17,6 +17,7 @@ import { KeyDatesCard, type KeyDate } from './KeyDatesCard';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
 import HotelInterests, { BulkInterestSuggest, InterestsReview } from '@/components/console/HotelInterests';
 import { STAR_OPTIONS } from '@/lib/starOptions';
+import { hideNote } from '@/lib/hideNote';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -1979,6 +1980,7 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
 
   const loadHidden = async () => {
     const r = await fetch(`${HOTEL_API}/api/editorial/hotels/${hotelId}/hidden-images`, { cache: 'no-store' });
@@ -2044,6 +2046,7 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
 
   const toggleHidden = async (url: string) => {
     const hide = !isHidden(url);
+    setNote('');
     if (hide && visible.length <= 1) { setError('This is the only photo showing for this hotel, so it cannot be hidden. Show another one first.'); return; }
     setWorking(url); setError('');
     try {
@@ -2054,6 +2057,7 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
         : await fetch(`/api/admin/editorial/photos?hotelId=${hotelId}&kind=hidden&media_url=${encodeURIComponent(url)}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || d.success === false) throw new Error(d.error || `HTTP ${r.status}`);
+      if (hide) setNote(hideNote(d));
       await loadHidden();
       // Take it off this card too, so the card never leads with a hidden photo.
       if (hide && (image || images?.length)) {
@@ -2080,11 +2084,12 @@ function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
       </div>
       {open && gallery && gallery.length > 0 && (
         <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
-          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back. These are the hotel's own photos: room photos are separate and are not affected.
+          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back. The rooms hide it too, but a room's only photo stays.
         </div>
       )}
       {open && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading photos…</div>}
       {open && error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>{error}</div>}
+      {open && note && <div role="status" style={{ fontSize: 12 }}>{note}</div>}
       {open && !busy && gallery && gallery.length === 0 && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>No photos on this hotel record.</div>}
       {open && gallery && gallery.length > 0 && (
         // Big enough to judge a photo (Tina, 15 Dec 2026: "the photos are so small").
