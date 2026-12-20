@@ -16,7 +16,8 @@ import {
   Award,
   Sparkles
 } from 'lucide-react';
-import MainPhotoPicker from './MainPhotoPicker';
+import HotelPhotos from '@/components/HotelPhotos';
+import HotelText from '@/components/HotelText';
 
 const HOTEL_API_URL = process.env.NEXT_PUBLIC_HOTEL_API_URL || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 
@@ -116,9 +117,16 @@ export default function HotelEditorialPage() {
     }
   }, []);
 
+  // ?hotel=123 opens that hotel, so a link can point straight at it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('hotel');
+    if (id && /^\d+$/.test(id)) { setSearchTerm(id); void searchHotels(id); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Search hotels
-  const searchHotels = async () => {
-    const term = searchTerm.trim();
+  const searchHotels = async (open?: string) => {
+    const term = (open || searchTerm).trim();
     if (!term) return;
 
     setLoading(true);
@@ -130,13 +138,15 @@ export default function HotelEditorialPage() {
         if (response.ok) {
           const d = await response.json();
           const h = d.hotel || d;
-          setHotels(h && (h.hotel_id || h.id) ? [{
+          const found: Hotel[] = h && (h.hotel_id || h.id) ? [{
             hotel_id: Number(h.hotel_id ?? h.id),
             name: h.hotel_name || h.name || `Hotel ${term}`,
             city: h.city || '', country: h.country || '',
             star_rating: h.star_rating ?? h.cost_rating,
             supplier: h.supplier || (h.source_data && h.source_data.supplier),
-          }] : []);
+          }] : [];
+          setHotels(found);
+          if (open && found[0]) handleSelectHotel(found[0]);
         } else {
           setHotels([]);
         }
@@ -245,13 +255,15 @@ export default function HotelEditorialPage() {
   // Save overrides
   const handleSaveOverrides = async () => {
     if (!selectedHotel || !overrides) return;
+    // The two texts are saved by HotelText; this form must not send old copies.
+    const { subtitle: _s, description_override: _d, ...fields } = overrides;
 
     try {
       const response = await fetch(`/api/admin/hotel-content/editorial/hotels/${selectedHotel.hotel_id}/overrides`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...overrides,
+          ...fields,
           updated_by: 'admin@firstclass.com.au'
         })
       });
@@ -385,7 +397,7 @@ export default function HotelEditorialPage() {
                 />
               </div>
               <button
-                onClick={searchHotels}
+                onClick={() => searchHotels()}
                 disabled={loading}
                 className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
               >
@@ -505,6 +517,10 @@ export default function HotelEditorialPage() {
               {activeTab === 'overrides' && (
                 <div className="space-y-6">
                   <div className="rounded-lg border p-4">
+                    <HotelText hotelId={selectedHotel.hotel_id} />
+                  </div>
+
+                  <div className="rounded-lg border p-4">
                     <label className="block text-sm font-medium mb-1">Services</label>
                     <p className="text-xs text-gray-500 mb-3">
                       Extras the hotel offers, e.g. &quot;CIP Services available at an additional cost.&quot; The hotel
@@ -593,28 +609,6 @@ export default function HotelEditorialPage() {
                       value={overrides?.title_override || ''}
                       onChange={(e) => setOverrides({ ...overrides, hotel_id: selectedHotel.hotel_id, title_override: e.target.value, is_featured: overrides?.is_featured || false })}
                       placeholder="Custom hotel title..."
-                      className="w-full px-4 py-2 border rounded-lg"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Subtitle</label>
-                    <input
-                      type="text"
-                      value={overrides?.subtitle || ''}
-                      onChange={(e) => setOverrides({ ...overrides, hotel_id: selectedHotel.hotel_id, subtitle: e.target.value, is_featured: overrides?.is_featured || false })}
-                      placeholder="e.g., Paradise Awaits..."
-                      className="w-full px-4 py-2 border rounded-lg"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Description Override</label>
-                    <textarea
-                      value={overrides?.description_override || ''}
-                      onChange={(e) => setOverrides({ ...overrides, hotel_id: selectedHotel.hotel_id, description_override: e.target.value, is_featured: overrides?.is_featured || false })}
-                      placeholder="Enhanced description..."
-                      rows={4}
                       className="w-full px-4 py-2 border rounded-lg"
                     />
                   </div>
@@ -725,12 +719,10 @@ export default function HotelEditorialPage() {
               {/* Media Tab - Continued in next part due to length */}
               {activeTab === 'media' && (
                 <div>
-                  <MainPhotoPicker
-                    hotelId={selectedHotel.hotel_id}
-                    current={media.find(m => m.media_type === 'image' && m.is_featured)?.media_url || null}
-                    uploaded={media.filter(m => m.media_type === 'image' && m.title === 'Uploaded photo').map(m => m.media_url)}
-                    onChanged={() => loadEditorialContent(selectedHotel.hotel_id)}
-                  />
+                  <div className="mb-8 rounded-lg border border-gray-200 p-4">
+                    <h3 className="font-semibold mb-2">Hotel photos</h3>
+                    <HotelPhotos key={selectedHotel.hotel_id} hotelId={selectedHotel.hotel_id} startOpen />
+                  </div>
                   <div className="flex justify-between items-center mb-6">
                     <h3 className="font-semibold">Media Gallery</h3>
                     <button
@@ -792,6 +784,7 @@ export default function HotelEditorialPage() {
                         />
                       </div>
 
+                      {newMedia.media_type !== 'image' && (
                       <div className="flex items-center gap-4">
                         <label className="flex items-center gap-2">
                           <input
@@ -800,9 +793,10 @@ export default function HotelEditorialPage() {
                             onChange={(e) => setNewMedia({ ...newMedia, is_featured: e.target.checked })}
                             className="w-4 h-4"
                           />
-                          <span>Featured Media</span>
+                          <span>Show this video first</span>
                         </label>
                       </div>
+                      )}
 
                       <div className="flex gap-2">
                         <button
@@ -842,7 +836,7 @@ export default function HotelEditorialPage() {
                           <p className="text-sm text-gray-600 mb-2">{item.caption}</p>
                         )}
                         <div className="text-xs text-gray-500 truncate">{item.media_url}</div>
-                        {item.is_featured && (
+                        {item.is_featured && item.media_type !== 'image' && (
                           <span className="inline-block mt-2 px-2 py-1 bg-yellow-100 text-yellow-800 text-xs rounded">
                             Featured
                           </span>

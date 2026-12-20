@@ -38,7 +38,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const res = await fetch(`${HOTEL_API_URL}/api/collections/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
-      body: JSON.stringify(body),
+      // Who saved, shown to anyone whose save is then refused.
+      body: JSON.stringify({ ...body, updatedBy: auth.user.email || auth.user.uid }),
     });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {

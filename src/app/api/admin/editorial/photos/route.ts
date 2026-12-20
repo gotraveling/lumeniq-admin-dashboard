@@ -2,73 +2,60 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleUser } from '@/lib/apiAuth';
 
 /**
- * Hotel photo changes from the Main photo picker, passed on to hotel-api with
- * the admin key. hotel-api refuses these without it, so only a signed-in
- * console user can change, hide or upload a hotel's photos.
+ * A hotel's photos, for components/HotelPhotos.tsx. Passed on to hotel-api with
+ * the admin key and who is signed in, so only a console user can change them.
  *
- * PUT    ?hotelId=1&kind=main|hidden   body { media_url }
- * DELETE ?hotelId=1&kind=main|hidden|uploaded&media_url=…
- * POST   ?hotelId=1                    body = image bytes (upload)
+ * GET    ?hotelId=1                 the photos on the card and the hotel's gallery
+ * PUT    ?hotelId=1                 { action, url?, historyId? }, one change saved at once
+ * POST   ?hotelId=1                 body = image bytes (upload)
+ * DELETE ?hotelId=1&media_url=…     delete an uploaded photo
  */
 const HOTEL_API_URL = process.env.HOTEL_API_URL
   || process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
-const ADMIN_KEY = process.env.COLLECTIONS_ADMIN_KEY || '';
 
-const PATHS: Record<string, string> = { main: 'featured-photo', hidden: 'hidden-images', uploaded: 'photos' };
-
-function target(request: NextRequest, kind?: string): string | NextResponse {
+async function pass(request: NextRequest, path: string, init: (by: string) => { method: string; headers?: Record<string, string>; body?: BodyInit }) {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth.response;
   const hotelId = Number(request.nextUrl.searchParams.get('hotelId'));
   if (!Number.isInteger(hotelId) || hotelId <= 0) {
     return NextResponse.json({ success: false, error: 'hotelId required' }, { status: 400 });
   }
-  const base = `${HOTEL_API_URL}/api/editorial/hotels/${hotelId}`;
-  if (kind === undefined) return `${base}/photos`;
-  const path = PATHS[kind];
-  if (!path) return NextResponse.json({ success: false, error: 'kind must be main, hidden or uploaded' }, { status: 400 });
-  return `${base}/${path}`;
+  const { headers, ...rest } = init(auth.user.email || auth.user.uid);
+  try {
+    const res = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${hotelId}/${path}`, {
+      ...rest, cache: 'no-store', headers: { ...headers, 'x-admin-key': process.env.COLLECTIONS_ADMIN_KEY || '' },
+    });
+    return NextResponse.json(await res.json().catch(() => ({ success: false, error: `HTTP ${res.status}` })), { status: res.status });
+  } catch (err) {
+    console.error('[admin/editorial/photos] error:', err);
+    return NextResponse.json({ success: false, error: 'Could not reach the hotel service. Try again.' }, { status: 502 });
+  }
 }
 
-async function pass(res: Response) {
-  const body = await res.json().catch(() => ({ success: false, error: `HTTP ${res.status}` }));
-  return NextResponse.json(body, { status: res.status });
+export async function GET(request: NextRequest) {
+  return pass(request, 'card-photos', () => ({ method: 'GET' }));
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
-  if ('response' in auth) return auth.response;
-  const url = target(request, request.nextUrl.searchParams.get('kind') || '');
-  if (typeof url !== 'string') return url;
-  const body = await request.json().catch(() => ({}));
-  return pass(await fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
-    body: JSON.stringify({ media_url: body?.media_url, updated_by: auth.user.email || auth.user.uid }),
+  const { action, url, historyId } = await request.json().catch(() => ({}));
+  return pass(request, 'card-photos', (by) => ({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, url, historyId, updated_by: by }),
+  }));
+}
+
+export async function POST(request: NextRequest) {
+  const body = await request.arrayBuffer();
+  return pass(request, 'photos', (by) => ({
+    method: 'POST',
+    headers: { 'Content-Type': request.headers.get('content-type') || '', 'x-updated-by': by },
+    body,
   }));
 }
 
 export async function DELETE(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
-  if ('response' in auth) return auth.response;
-  const url = target(request, request.nextUrl.searchParams.get('kind') || '');
-  if (typeof url !== 'string') return url;
-  const mediaUrl = request.nextUrl.searchParams.get('media_url');
-  const q = mediaUrl ? `?media_url=${encodeURIComponent(mediaUrl)}` : '';
-  return pass(await fetch(`${url}${q}`, { method: 'DELETE', headers: { 'x-admin-key': ADMIN_KEY } }));
-}
-
-export async function POST(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
-  if ('response' in auth) return auth.response;
-  const url = target(request);
-  if (typeof url !== 'string') return url;
-  return pass(await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': request.headers.get('content-type') || '',
-      'x-admin-key': ADMIN_KEY,
-      'x-updated-by': auth.user.email || auth.user.uid,
-    },
-    body: await request.arrayBuffer(),
-  }));
+  const url = request.nextUrl.searchParams.get('media_url') || '';
+  return pass(request, `photos?media_url=${encodeURIComponent(url)}`, (by) => ({ method: 'DELETE', headers: { 'x-updated-by': by } }));
 }

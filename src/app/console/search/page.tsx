@@ -3914,7 +3914,9 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
     setEdSaving(true);
     setEdErr(null);
     try {
-      const body = editorialFormToBody(edForm, userEmail);
+      // Only what was changed here: an empty field now clears the saved text.
+      const was = editorialFormToBody(edBaseline, userEmail) as Record<string, unknown>;
+      const body = Object.fromEntries(Object.entries(editorialFormToBody(edForm, userEmail)).filter(([k, v]) => k === 'updated_by' || v !== was[k]));
       const res = await fetch(`/api/admin/editorial?hotelId=${hotelId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4734,7 +4736,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                     <Field label="Title override">
                       <input className="c-input" value={edForm.title_override} onChange={(e) => setEd('title_override', e.target.value)} placeholder="Display name override" />
                     </Field>
-                    <Field label="Subtitle" style={{ marginTop: 10 }}>
+                    <Field label="Short description (top of the hotel page)" style={{ marginTop: 10 }}>
                       <input className="c-input" value={edForm.subtitle} onChange={(e) => setEd('subtitle', e.target.value)} />
                     </Field>
                     <Field label="Highlight text" style={{ marginTop: 10 }}>

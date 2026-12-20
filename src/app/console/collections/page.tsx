@@ -17,7 +17,9 @@ import { KeyDatesCard, type KeyDate } from './KeyDatesCard';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
 import HotelInterests, { BulkInterestSuggest, InterestsReview } from '@/components/console/HotelInterests';
 import { STAR_OPTIONS } from '@/lib/starOptions';
-import { hideNote } from '@/lib/hideNote';
+import HotelText from '@/components/HotelText';
+import HotelPhotos from '@/components/HotelPhotos';
+import { changedFields, collectionChanges, conflictLines, type Conflict } from '@/lib/collectionChanges';
 import { FolderOpen, Plus, Trash2, ArrowUp, ArrowDown, Save, X, RefreshCw, ChevronDown, ChevronUp, ChevronRight, Activity } from 'lucide-react';
 
 const HOTEL_API = process.env.NEXT_PUBLIC_HOTEL_API_URL
@@ -138,7 +140,11 @@ interface OfferSelection {
   offerName?: string;    // display only, never matched on
 }
 interface CollectionHotel {
-  hotelId?: number; name: string; atoll?: string; image?: string; images?: string[];
+  /** The saved row and its stored place; absent until the first save. */
+  rowId?: number; sortOrder?: number;
+  hotelId?: number; name: string; atoll?: string;
+  /** The hotel's photos, for the list. Changed on the hotel, not here. */
+  image?: string; images?: string[];
   /** Which group this card sits in; null/absent = the main list. */
   sectionId?: number | null;
   offer?: string; bookBy?: string; editorial?: string; whyThisHotel?: string; customisable?: boolean;
@@ -390,6 +396,27 @@ export default function CollectionsPage() {
   // history.replaceState rather than the router: this is a URL bookmark, not a
   // navigation, and it keeps useSearchParams (and its Suspense requirement)
   // out of a page that is already fully client-side.
+  // What is saved, to tell whether the open collection has unsaved changes.
+  const [savedJson, setSavedJson] = useState('');
+  // Fields somebody else had changed, which Save therefore left alone.
+  const [conflict, setConflict] = useState<{ by: string; lines: string[] } | null>(null);
+  const dirty = useMemo(() => !!editing && JSON.stringify(editing) !== savedJson, [editing, savedJson]);
+  const LEAVE = 'You have changes that are not saved. Leave without saving them?';
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    // The console's own links change page without a browser warning.
+    const click = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || a.getAttribute('href')?.startsWith('#')) return;
+      // A full page load brings the browser's own warning.
+      if (!confirm(LEAVE)) { e.preventDefault(); e.stopPropagation(); } else window.removeEventListener('beforeunload', unload);
+    };
+    window.addEventListener('beforeunload', unload);
+    document.addEventListener('click', click, true);
+    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true); };
+  }, [dirty]);
+
   const syncUrl = useCallback((slug: string | null) => {
     if (typeof window === 'undefined') return;
     const url = slug
@@ -412,7 +439,7 @@ export default function CollectionsPage() {
   useEffect(() => { loadList(); }, [loadList]);
 
   const openEditor = useCallback(async (slug: string) => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setConflict(null);
     try {
       const r = await fetch(`${HOTEL_API}/api/collections/${encodeURIComponent(slug)}?includeHidden=true`, { cache: 'no-store' });
       const d = await r.json();
@@ -424,7 +451,9 @@ export default function CollectionsPage() {
         : {};
       const hotels = withHiddenReasons(d.hotels || [], Array.isArray(adm?.hiddenReasons) ? adm.hiddenReasons : []);
       const notes = adm && 'internalNotes' in adm ? { internalNotes: adm.internalNotes ?? '' } : {};
-      setEditing({ ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(hotels, d.sections)), tags: d.tags || [] });
+      const next: CollectionFull = { ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(hotels, d.sections)), tags: d.tags || [] };
+      setEditing(next);
+      setSavedJson(JSON.stringify(next));
       setOriginalSlug(d.slug || slug);
       syncUrl(d.slug || slug);
     } catch (e) {
@@ -449,7 +478,15 @@ export default function CollectionsPage() {
     if (slug) void openEditor(slug);
   }, [openEditor]);
 
-  const closeEditor = useCallback(() => { setEditing(null); syncUrl(null); }, [syncUrl]);
+  const closeEditor = useCallback(() => { setEditing(null); setConflict(null); syncUrl(null); }, [syncUrl]);
+  const cancelEditor = () => { if (!dirty || confirm(LEAVE)) closeEditor(); };
+
+  /** Photos are saved on the hotel as they are picked: show them, nothing to save here. */
+  const photosChanged = useCallback((hotelId: number, photos: string[]) => {
+    const put = <T extends CollectionFull>(c: T): T => ({ ...c, hotels: c.hotels.map((h) => (h.hotelId === hotelId ? { ...h, image: photos[0], images: photos } : h)) });
+    setEditing((e) => (e ? put(e) : e));
+    setSavedJson((j) => JSON.stringify(put(JSON.parse(j) as CollectionFull)));
+  }, []);
 
   /** Save a few fields on the hotel itself (hotel_control), nothing else. */
   async function saveControl(h: CollectionHotel, fields: Record<string, unknown>, what: string) {
@@ -463,27 +500,29 @@ export default function CollectionsPage() {
   async function saveAll() {
     if (!editing) return;
     if (!editing.slug || !editing.title) { setError('Slug and title are required.'); return; }
-    setBusy(true); setError(null); setNotice(null);
+    setBusy(true); setError(null); setNotice(null); setConflict(null);
     try {
-      const meta = {
-        slug: editing.slug, title: editing.title, subtitle: editing.subtitle,
-        heroImage: editing.heroImage, heroVideo: editing.heroVideo || null, heroPosition: editing.heroPosition ?? null, intro: editing.intro, memberBenefit: editing.memberBenefit,
-        quoteRef: editing.quoteRef, status: editing.status,
-        searchDestination: editing.searchDestination, updatedBy: 'console',
-        campaignMinStay: editing.campaignMinStay ?? null,
-        campaignPackageNights: editing.campaignPackageNights ?? null,
-        campaignAdvertiseFrom: editing.campaignAdvertiseFrom || null,
-        campaignAdvertiseTo: editing.campaignAdvertiseTo || null,
-        travelGuideLabel: editing.travelGuideLabel || null,
-        travelGuideUrl: editing.travelGuideUrl || null,
-        tags: editing.tags || [],
+      const metaOf = (c: CollectionFull) => ({
+        slug: c.slug, title: c.title, subtitle: c.subtitle,
+        heroImage: c.heroImage, heroVideo: c.heroVideo || null, heroPosition: c.heroPosition ?? null, intro: c.intro, memberBenefit: c.memberBenefit,
+        quoteRef: c.quoteRef, status: c.status, searchDestination: c.searchDestination,
+        campaignMinStay: c.campaignMinStay ?? null,
+        campaignPackageNights: c.campaignPackageNights ?? null,
+        campaignAdvertiseFrom: c.campaignAdvertiseFrom || null,
+        campaignAdvertiseTo: c.campaignAdvertiseTo || null,
+        travelGuideLabel: c.travelGuideLabel || null,
+        travelGuideUrl: c.travelGuideUrl || null,
+        tags: c.tags || [],
         // Only when the API sent it: an older hotel-api would otherwise have
         // its rule cleared by a save that never saw it.
-        ...('moreRule' in editing ? { moreRule: editing.moreRule ?? null } : {}),
-        ...('internalNotes' in editing ? { internalNotes: editing.internalNotes || null } : {}),
-        ...('nearPlace' in editing ? { nearPlaceId: editing.nearPlace?.id ?? null } : {}),
-        ...('keyDates' in editing ? { keyDates: editing.keyDates || [] } : {}),
-      };
+        ...('moreRule' in c ? { moreRule: c.moreRule ?? null } : {}),
+        ...('internalNotes' in c ? { internalNotes: c.internalNotes || null } : {}),
+        ...('nearPlace' in c ? { nearPlaceId: c.nearPlace?.id ?? null } : {}),
+        ...('keyDates' in c ? { keyDates: c.keyDates || [] } : {}),
+      });
+      let base = JSON.parse(savedJson) as CollectionFull;
+      const conflicts: Conflict[] = [];
+      let last: { lastBy?: string; lastAt?: string } = {};
       const renamed = !!editing.id && !!originalSlug && slugify(editing.slug) !== originalSlug;
       if (renamed && !confirm(
         `Change the web address from\n  /${originalSlug}\nto\n  /${slugify(editing.slug)} ?\n\n`
@@ -492,47 +531,38 @@ export default function CollectionsPage() {
       }
       let id = editing.id;
       if (id) {
-        const r = await fetch(`/api/admin/collections/${id}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta),
-        });
-        const d = await r.json(); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        // Only what changed, with what it was when loaded.
+        const d = changedFields<Record<string, unknown>>(metaOf(base), metaOf(editing));
+        if (d) {
+          const r = await fetch(`/api/admin/collections/${id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...d.set, was: d.was }),
+          });
+          const x = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(x.error || `HTTP ${r.status}`);
+          if (x.conflicts?.length) { conflicts.push(...x.conflicts); last = x; }
+        }
       } else {
         const r = await fetch('/api/admin/collections', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(metaOf(editing)),
         });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-        id = d.id;
+        id = d.id as number;
+        // It exists now: if the hotels below fail, Save again adds them to it.
+        base = { ...editing, id, hotels: [], sections: [] };
+        setEditing((e) => (e ? { ...e, id: d.id } : e));
+        setSavedJson(JSON.stringify(base));
+        setOriginalSlug(slugify(editing.slug));
       }
-      // Sections before hotels: a hotel row carries its section's id, and a
-      // section created in this same save has no id until the API returns one.
-      // New sections are matched back by position so the hotels assigned to
-      // them land in the right group on the first save, not the second.
-      let sections = editing.sections || [];
-      if (sections.length || (editing.sections && editing.sections.length === 0)) {
-        const sr = await fetch(`/api/admin/collections/${id}/sections`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sections }),
+      const actions = collectionChanges(base as never, editing as never);
+      if (actions.length) {
+        const r = await fetch(`/api/admin/collections/${id}/changes`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions }),
         });
-        const sd = await sr.json();
-        if (!sr.ok) throw new Error(sd.error || `HTTP ${sr.status}`);
-        const saved: CollectionSection[] = sd.sections || [];
-        const idByIndex = new Map<number, number>();
-        sections.forEach((sec, i) => { if (saved[i]?.id) idByIndex.set(i, saved[i].id!); });
-        // Re-point hotels that referenced a not-yet-saved section (negative
-        // placeholder ids, assigned by index when the section was added).
-        editing.hotels.forEach((h) => {
-          if (typeof h.sectionId === 'number' && h.sectionId < 0) {
-            h.sectionId = idByIndex.get(-h.sectionId - 1) ?? null;
-          }
-        });
-        sections = saved;
+        const x = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(x.error || `HTTP ${r.status}`);
+        if (x.conflicts?.length) { conflicts.push(...x.conflicts); last = x; }
       }
-      const hr = await fetch(`/api/admin/collections/${id}/hotels`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hotels: editing.hotels }),
-      });
-      const hd = await hr.json(); if (!hr.ok) throw new Error(hd.error || `HTTP ${hr.status}`);
       // Ranks live on the hotel (hotel_control), not the collection, so each
       // changed one is saved to the hotel. Partial save: only recommend_rank.
       const rankChanges = editing.hotels.filter((h) => h.rankDirty && h.hotelId);
@@ -551,8 +581,12 @@ export default function CollectionsPage() {
       // Stay in the collection after Save: reload it so the ids and order are
       // the saved ones. Closing it made Tina reopen it after every save (Dec 2026).
       void loadList();
-      await openEditor(slugify(editing.slug));
-    } catch (e) { setError((e as Error).message); }
+      await openEditor(conflicts.some((c) => c.field === 'slug') ? (originalSlug || editing.slug) : slugify(editing.slug));
+      if (conflicts.length) {
+        const at = last.lastAt ? new Date(last.lastAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
+        setConflict({ by: `${last.lastBy ? last.lastBy.split('@')[0] : 'somebody else'}${at ? ` at ${at}` : ''}`, lines: conflictLines(conflicts) });
+      }
+    } catch (e) { setError(`Not saved. ${(e as Error).message}`); }
     finally { setBusy(false); }
   }
 
@@ -626,13 +660,21 @@ export default function CollectionsPage() {
         </div>
         {!editing && (
           <button className="c-btn c-btn-primary" disabled={busy}
-            onClick={() => { setEditing({ ...BLANK }); setNotice(null); setError(null); syncUrl(null); }}>
+            onClick={() => { setEditing({ ...BLANK }); setSavedJson(JSON.stringify(BLANK)); setOriginalSlug(null); setNotice(null); setError(null); setConflict(null); syncUrl(null); }}>
             <Plus size={15} /> New collection
           </button>
         )}
       </div>
 
       {error && <div className="c-error">Error: {error}</div>}
+      {conflict && (
+        <div className="c-error" role="alert">
+          These were not saved, because they changed after you opened this collection (last change by {conflict.by}). Everything else was saved.
+          <ul style={{ margin: '6px 0' }}>{conflict.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          To use yours, type it in again and save.{' '}
+          <button className="c-btn" onClick={() => setConflict(null)}>OK</button>
+        </div>
+      )}
       {notice && <div className="c-card" style={{ borderColor: 'var(--c-success)', color: 'var(--c-success)', padding: 12 }}>{notice}</div>}
 
       {!editing && (
@@ -733,7 +775,7 @@ export default function CollectionsPage() {
 
       {editing && (
         <CollectionEditor focusHotel={focusHotel}
-          value={editing} onChange={setEditing} onSave={saveAll} onCancel={closeEditor} busy={busy}
+          value={editing} onChange={setEditing} onSave={saveAll} onCancel={cancelEditor} busy={busy} dirty={dirty} onPhotosChanged={photosChanged}
           onDelete={editing.id ? () => remove({ id: editing.id!, title: editing.title } as CollectionListRow) : undefined}
           originalSlug={originalSlug}
         />
@@ -742,8 +784,10 @@ export default function CollectionsPage() {
   );
 }
 
-function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, originalSlug, focusHotel }: {
+function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, onDelete, busy, dirty, originalSlug, focusHotel }: {
   value: CollectionFull;
+  dirty: boolean;
+  onPhotosChanged: (hotelId: number, photos: string[]) => void;
   /** Open this hotel's drawer on load (deep link from the website). */
   focusHotel?: number | null;
   onChange: (v: CollectionFull) => void;
@@ -1097,7 +1141,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
             <><a className="c-btn" href={`https://www.firstclass.com.au/luxury-hotels/collections/${value.slug}?access=firstclass2025`}
               target="_blank" rel="noreferrer">View page</a>{' '}</>
           )}
-          <button className="c-btn" onClick={onCancel} disabled={busy}><X size={14} /> Cancel</button>{' '}
+          {dirty && <span role="status" className="c-pill c-pill-warn" style={{ marginRight: 6 }}>Not saved yet</span>}
+          <button className="c-btn" onClick={onCancel} disabled={busy}><X size={14} /> {dirty ? 'Cancel' : 'Close'}</button>{' '}
           <button className="c-btn c-btn-primary" onClick={onSave} disabled={busy}><Save size={14} /> {busy ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
@@ -1334,7 +1379,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 17, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.name || '(unnamed)'}</div>
-                  <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>Changes stay here until you click Save.</div>
+                  <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>{dirty ? <strong style={{ color: 'var(--c-warn)' }}>Not saved yet. Click Save.</strong> : 'All saved.'} Photos save as you pick them; the hotel page text has its own button.</div>
                 </div>
                 <button className="c-btn" title="Move up the list" aria-label="Move up" disabled={i === 0}
                   onClick={() => { move(i, -1); if (!h.hotelId) setOpenKey(`idx:${i - 1}`); }}><ArrowUp size={13} /></button>
@@ -1370,7 +1415,7 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                   </Field>
                 )}
                 <Field label="Atoll / location"><input className="c-input" value={h.atoll || ''} onChange={(e) => setHotel(i, { atoll: e.target.value })} /></Field>
-                <Field label="Image URL"><input className="c-input" value={h.image || ''} onChange={(e) => setHotel(i, { image: e.target.value })} /></Field>
+                {!h.hotelId && <Field label="Image URL"><input className="c-input" value={h.image || ''} onChange={(e) => setHotel(i, { image: e.target.value })} /></Field>}
                 <Field label="Offer text"><input className="c-input" value={h.offer || ''} onChange={(e) => setHotel(i, { offer: e.target.value })} /></Field>
                 <Field label="Book by"><input className="c-input" value={h.bookBy || ''} onChange={(e) => setHotel(i, { bookBy: e.target.value })} /></Field>
                 <Field label="Customisable">
@@ -1429,8 +1474,8 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                 )}
                 {h.hotelId && (
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <PhotoPicker hotelId={h.hotelId} image={h.image} images={h.images} startOpen={focusHotel === h.hotelId}
-                      onChange={(patch) => setHotel(i, patch)} />
+                    <HotelPhotos key={h.hotelId} hotelId={Number(h.hotelId)} startOpen={focusHotel === h.hotelId}
+                      onChange={(photos) => onPhotosChanged(h.hotelId!, photos)} />
                   </div>
                 )}
                 {h.hotelId && (
@@ -1441,10 +1486,11 @@ function CollectionEditor({ value, onChange, onSave, onCancel, onDelete, busy, o
                     onChange={(sel) => setHotel(i, { offerSelection: sel })}
                   />
                 )}
-                <Field label="Extra photos — one URL per line (2+ → card shows a carousel; first is the primary)">
-                  <textarea className="c-input" rows={2} value={(h.images || []).join('\n')}
-                    onChange={(e) => setHotel(i, { images: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })} />
-                </Field>
+                {h.hotelId ? (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <Field label="Hotel page text (same wherever the hotel appears)"><HotelText hotelId={Number(h.hotelId)} /></Field>
+                  </div>
+                ) : null}
               </div>
 
               <CompetitorEditor value={h.competitor || null} onChange={(c) => setHotel(i, { competitor: c })} />
@@ -1955,180 +2001,6 @@ function OfferSelector({ hotelId, packageNights, selection, onChange }: {
   );
 }
 
-/** Card photos the public page shows when none are set (page.tsx CARD_PHOTOS). */
-const CARD_PHOTOS = 8;
-
-/** Same matching as hotel-api lib/hiddenImages.js: one photo at any size. */
-function photoKey(url: string): string {
-  return url.trim().replace(/[?#].*$/, '').replace(/^https?:\/\//i, '').toLowerCase()
-    .replace(/\/t\/[^/]+\//, '/t/{size}/');
-}
-
-/**
- * Pick a hotel's card thumbnail from its own gallery instead of pasting URLs.
- * Clicking a photo makes it the thumbnail and the first slide of the carousel;
- * the rest of the carousel is kept (or seeded from the gallery if unset).
- * Hide takes a photo off this hotel everywhere (hotel page, cards); hidden
- * photos stay here, faded, with Show to bring them back (Tina, 11 Dec 2026:
- * "allow me when browsing to delete photos I don't want").
- */
-function PhotoPicker({ hotelId, image, images, onChange, startOpen = false }: {
-  hotelId: number; image?: string; images?: string[];
-  onChange: (patch: Partial<CollectionHotel>) => void;
-  startOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [gallery, setGallery] = useState<string[] | null>(null);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [working, setWorking] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-
-  const loadHidden = async () => {
-    const r = await fetch(`${HOTEL_API}/api/editorial/hotels/${hotelId}/hidden-images`, { cache: 'no-store' });
-    const d = r.ok ? await r.json().catch(() => null) : null;
-    setHidden(new Set((d?.data || []).map((h: { image_key: string }) => h.image_key)));
-  };
-
-  const load = async () => {
-    setOpen((o) => !o);
-    if (gallery || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      // show_hidden=1 so hidden photos can be shown again from here.
-      const [res] = await Promise.all([
-        fetch(`${HOTEL_API}/api/hotels/${hotelId}?show_hidden=1`, { cache: 'no-store' }),
-        loadHidden().catch(() => {}),
-      ]);
-      if (!res.ok) throw new Error(`hotel-api ${res.status}`);
-      const d = await res.json();
-      const hotel = d?.hotel || d || {};
-      const urls = (Array.isArray(hotel.images) ? hotel.images : [])
-        // Suppliers disagree on the field name: RateHawk sends a bare URL
-        // string, the newer content column sends {url}, and Hummingbird sends
-        // {file_name}. Missing the last one rendered an empty picker for every
-        // HB-sourced hotel.
-        .map((img: unknown) => {
-          if (typeof img === 'string') return img;
-          const o = img as { url?: string; image_url?: string; file_name?: string } | null;
-          return o?.url || o?.image_url || o?.file_name || '';
-        })
-        .filter(Boolean);
-      setGallery([...new Set(urls as string[])]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load photos');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const isHidden = (url: string) => hidden.has(photoKey(url));
-  const visible = (gallery || []).filter((u) => !isHidden(u));
-  const current = image || images?.[0] || visible[0];
-  // The card's photos in order; the first is the thumbnail. Unset = the
-  // first CARD_PHOTOS of the gallery, which is what the website shows.
-  const chosen = images && images.length ? images : visible.slice(0, CARD_PHOTOS);
-  const pos = (url: string) => chosen.indexOf(url);
-  const save = (list: string[]) => onChange({ image: list[0], images: list.length ? list : undefined });
-  // Click adds a photo to the end of the card, or takes it off (Tina, 15 Dec
-  // 2026: "I prefer to choose them. First impression important").
-  const toggle = (url: string) => {
-    if (pos(url) >= 0) { if (chosen.length > 1) save(chosen.filter((u) => u !== url)); return; }
-    if (chosen.length >= CARD_PHOTOS) { setError(`A card holds ${CARD_PHOTOS} photos. Take one off first.`); return; }
-    setError('');
-    save([...chosen, url]);
-  };
-  const makeMain = (url: string) => save([url, ...chosen.filter((u) => u !== url)]);
-  const autoOpened = useRef(false);
-  useEffect(() => {
-    if (startOpen && !autoOpened.current) { autoOpened.current = true; void load(); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startOpen]);
-
-  const toggleHidden = async (url: string) => {
-    const hide = !isHidden(url);
-    setNote('');
-    if (hide && visible.length <= 1) { setError('This is the only photo showing for this hotel, so it cannot be hidden. Show another one first.'); return; }
-    setWorking(url); setError('');
-    try {
-      const r = hide
-        ? await fetch(`/api/admin/editorial/photos?hotelId=${hotelId}&kind=hidden`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media_url: url }),
-          })
-        : await fetch(`/api/admin/editorial/photos?hotelId=${hotelId}&kind=hidden&media_url=${encodeURIComponent(url)}`, { method: 'DELETE' });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.success === false) throw new Error(d.error || `HTTP ${r.status}`);
-      if (hide) setNote(hideNote(d));
-      await loadHidden();
-      // Take it off this card too, so the card never leads with a hidden photo.
-      if (hide && (image || images?.length)) {
-        const rest = (images || []).filter((u) => photoKey(u) !== photoKey(url));
-        const lead = image && photoKey(image) === photoKey(url) ? (rest[0] || visible.find((u) => u !== url)) : image;
-        onChange({ image: lead, images: rest.length ? rest : undefined });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not change the photo');
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  return (
-    <div style={{ display: 'grid', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span className="c-label">Thumbnail</span>
-        {current && <img src={current} alt="" style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 4 }} />}
-        <button className="c-btn" onClick={load}>{open ? 'Close' : 'Choose card photos'}</button>
-        {(image || (images && images.length > 0)) && (
-          <button className="c-btn" onClick={() => onChange({ image: undefined, images: undefined })}>Reset to default</button>
-        )}
-      </div>
-      {open && gallery && gallery.length > 0 && (
-        <div style={{ fontSize: 12, color: 'var(--c-fg-soft)' }}>
-          Click a photo to put it on the card (up to {CARD_PHOTOS}) or take it off. The number is its place in the carousel; 1 is the thumbnail. Main moves a photo to 1. Hide takes a photo off this hotel everywhere; Show brings it back. The rooms hide it too, but a room's only photo stays.
-        </div>
-      )}
-      {open && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading photos…</div>}
-      {open && error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>{error}</div>}
-      {open && note && <div role="status" style={{ fontSize: 12 }}>{note}</div>}
-      {open && !busy && gallery && gallery.length === 0 && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>No photos on this hotel record.</div>}
-      {open && gallery && gallery.length > 0 && (
-        // Big enough to judge a photo (Tina, 15 Dec 2026: "the photos are so small").
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
-          {gallery.map((url) => {
-            const off = isHidden(url);
-            const n = off ? -1 : pos(url);
-            const on = n >= 0;
-            return (
-              <div key={url} style={{ position: 'relative' }}>
-                <button type="button" onClick={() => !off && toggle(url)} disabled={off}
-                  title={off ? 'Hidden. Show it to use it.' : on ? 'On the card. Click to take it off.' : 'Click to add it to the card'}
-                  style={{ padding: 0, width: '100%', border: on ? '3px solid var(--c-accent, #7a6a45)' : '1px solid var(--c-line)', borderRadius: 4, cursor: off ? 'default' : 'pointer', background: 'none', opacity: off ? 0.35 : on ? 1 : 0.8 }}>
-                  <img src={url} alt="" loading="lazy" style={{ width: '100%', height: 160, objectFit: 'cover', display: 'block', borderRadius: 3 }} />
-                </button>
-                {on && (
-                  <span className="c-pill" style={{ position: 'absolute', left: 6, top: 6, fontSize: 12, fontWeight: 700, background: 'var(--c-accent, #7a6a45)', color: '#fff' }}>{n + 1}{n === 0 ? ' · thumbnail' : ''}</span>
-                )}
-                {on && n > 0 && (
-                  <button type="button" className="c-btn" onClick={() => makeMain(url)}
-                    style={{ position: 'absolute', left: 6, bottom: 6, padding: '1px 8px', fontSize: 11, background: 'var(--c-bg)' }}>Main</button>
-                )}
-                <button type="button" className="c-btn" disabled={working === url}
-                  onClick={() => toggleHidden(url)}
-                  style={{ position: 'absolute', right: 4, top: 4, padding: '1px 6px', fontSize: 11, background: 'var(--c-bg)' }}>
-                  {working === url ? '…' : off ? 'Show' : 'Hide'}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * Header image and video: paste a link, upload one, or pick an earlier upload.
  * An uploaded or picked video becomes the header video, an image the header
@@ -2207,12 +2079,12 @@ function HeroImageField({ value, video, slug, title, position, onPositionChange,
       </span>
       {value && (
         <div style={{ display: 'grid', gap: 6, maxWidth: 720 }}>
-          {/* Same shape and shading as the banner on a laptop (1440 x 626), so a
+          {/* Same shape and shading as the banner on a laptop (1440 x 546), so a
               photo can be tried here before it is saved (Tina, 20 Dec 2026). */}
-          <div style={{ position: 'relative', aspectRatio: '1440 / 626', borderRadius: 4, overflow: 'hidden', background: 'var(--c-line)' }}>
+          <div style={{ position: 'relative', aspectRatio: '1440 / 546', borderRadius: 4, overflow: 'hidden', background: 'var(--c-line)' }}>
             <img src={value} alt="Banner preview" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: `50% ${position ?? 50}%` }} />
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,.25), rgba(0,0,0,.15))' }} />
-            <div style={{ position: 'absolute', left: 16, right: 16, top: '26%', textAlign: 'center', color: '#fff', fontFamily: 'Georgia, serif', fontSize: 24, textShadow: '0 1px 3px rgba(0,0,0,.55)' }}>{title}</div>
+            <div style={{ position: 'absolute', left: 16, right: 16, top: '38%', textAlign: 'center', color: '#fff', fontFamily: 'Georgia, serif', fontSize: 24, textShadow: '0 1px 3px rgba(0,0,0,.55)' }}>{title}</div>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--c-fg-muted)' }}>
             <span>Show top</span>

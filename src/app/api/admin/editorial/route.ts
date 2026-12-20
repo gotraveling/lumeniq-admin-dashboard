@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     const res = await fetch(`${HOTEL_API_URL}/api/editorial/hotels/${encodeURIComponent(hotelId)}/overrides`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, updated_by: auth.user.email || auth.user.uid }),
     });
     return NextResponse.json(await res.json(), { status: res.status });
   } catch (err) {
