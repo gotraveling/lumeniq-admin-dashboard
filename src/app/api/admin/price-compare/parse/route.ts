@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   if (!text) return NextResponse.json({ success: false, error: 'Paste the page text first.' }, { status: 400 });
   if (text.length > MAX_TEXT) return NextResponse.json({ success: false, error: 'That is too much text for one go. Paste half of it, save, then paste the rest.' }, { status: 400 });
   try {
-    const model = await vertexModel('gemini-2.5-flash');
+    const model = await vertexModel('gemini-3.5-flash-lite');
     const data = await readPage(text, async ({ system, prompt, schema }) => (
       await generateObject({ model, schema, system, prompt, temperature: 0, maxRetries: 2, abortSignal: AbortSignal.timeout(90_000) })
     ).object);

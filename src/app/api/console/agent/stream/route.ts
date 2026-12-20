@@ -91,14 +91,14 @@ export async function POST(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
   const todayContext = `\n\nIMPORTANT — current date: ${today}. All dates you propose MUST be ${today} or later. Never pick a date in the past.`;
 
-  // Pro for the first turn (vibe parsing, multi-tool orchestration,
+  // The stronger model for the first turn (vibe parsing, multi-tool orchestration,
   // ranked shortlist with rationale — where reasoning quality pays off).
-  // Flash for every follow-up (refinement, "show me cheaper", "what's
+  // Flash-Lite for every follow-up (refinement, "show me cheaper", "what's
   // the cancellation deadline?" — fast and ~5× cheaper).
   // Heuristic: count user messages. 1 = first turn, >1 = follow-up.
   const userMessageCount = (messages || []).filter((m: any) => m.role === 'user').length;
-  const useProModel = userMessageCount <= 1;
-  const modelName = useProModel ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+  const useStrongModel = userMessageCount <= 1;
+  const modelName = useStrongModel ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
   console.log(`[agent] turn=${userMessageCount} model=${modelName}`);
   const model = await vertexModel(modelName);
 
