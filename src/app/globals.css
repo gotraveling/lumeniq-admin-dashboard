@@ -12,11 +12,10 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Every screen here is light. Without this, a computer in dark mode turns the
+   text near-white on white boxes. */
+:root {
+  color-scheme: light;
 }
 
 body {
