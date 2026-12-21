@@ -212,6 +212,10 @@ interface CollectionFull {
   /** Important / conference dates under the website's travel window. Absent
    *  when the hotel-api predates it, and then never sent on save. */
   keyDates?: KeyDate[];
+  /** Months the cards quote (the prewarm job prices every day in them; the
+   *  website and the daily card check read the same). own=false: the default,
+   *  May to September. Absent when the hotel-api predates it, and then never sent. */
+  lowSeason?: { fromMonth: number; toMonth: number; own: boolean } | null;
   /** Team-only note (never on the website; the AI assistant reads it).
    *  Absent until the hotel-api has the column, and then never sent on save. */
   internalNotes?: string | null;
@@ -519,6 +523,10 @@ export default function CollectionsPage() {
         ...('internalNotes' in c ? { internalNotes: c.internalNotes || null } : {}),
         ...('nearPlace' in c ? { nearPlaceId: c.nearPlace?.id ?? null } : {}),
         ...('keyDates' in c ? { keyDates: c.keyDates || [] } : {}),
+        ...('lowSeason' in c ? {
+          lowSeasonFromMonth: c.lowSeason?.own ? c.lowSeason.fromMonth : null,
+          lowSeasonToMonth: c.lowSeason?.own ? c.lowSeason.toMonth : null,
+        } : {}),
       });
       let base = JSON.parse(savedJson) as CollectionFull;
       const conflicts: Conflict[] = [];
@@ -1729,6 +1737,8 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
           </div>
         </SettingsGroup>
 
+        {'lowSeason' in value && <LowSeasonField value={value.lowSeason ?? null} onChange={(lowSeason) => set({ lowSeason })} />}
+
         <SettingsGroup title="Internal">
           {'internalNotes' in value && (
             <Field label="Internal note" help="Team and AI assistant only. Never shown on the website.">
@@ -2398,6 +2408,39 @@ function NearPlaceField({ value, city, onChange }: {
         <a href="/console/near" target="_blank" rel="noreferrer">Near a place</a> page.
       </span>
     </div>
+  );
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DEFAULT_LOW_SEASON = { fromMonth: 5, toMonth: 9 };
+
+/** Low season months: blank = the default, May to September. A season can run
+ *  across the new year (November to March). */
+function LowSeasonField({ value, onChange }: {
+  value: { fromMonth: number; toMonth: number; own: boolean } | null;
+  onChange: (v: { fromMonth: number; toMonth: number; own: boolean }) => void;
+}) {
+  const own = !!value?.own;
+  const from = own ? value!.fromMonth : null;
+  const to = own ? value!.toMonth : null;
+  const pick = (which: 'fromMonth' | 'toMonth', raw: string) => {
+    if (raw === '') { onChange({ ...DEFAULT_LOW_SEASON, own: false }); return; }
+    const base = own ? { fromMonth: value!.fromMonth, toMonth: value!.toMonth } : { ...DEFAULT_LOW_SEASON };
+    onChange({ ...base, [which]: Number(raw), own: true });
+  };
+  const select = (which: 'fromMonth' | 'toMonth', v: number | null) => (
+    <select className="c-input" value={v ?? ''} onChange={(e) => pick(which, e.target.value)}>
+      <option value="">{which === 'fromMonth' ? 'May (default)' : 'September (default)'}</option>
+      {MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+    </select>
+  );
+  return (
+    <SettingsGroup title="Low season" help="The months the cards quote a stay in. Prices for every day in them are refreshed automatically. Leave blank for May to September.">
+      <div className="c-settings-pair">
+        <Field label="From">{select('fromMonth', from)}</Field>
+        <Field label="To" help={own && from! > to! ? 'Runs across the new year.' : undefined}>{select('toMonth', to)}</Field>
+      </div>
+    </SettingsGroup>
   );
 }
 
