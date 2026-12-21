@@ -2909,8 +2909,16 @@ function alignMemberRoomNames(member: AdminRate[], pub: AdminRate[]): AdminRate[
  * a Villa at 44,874 was judged against a family suite at 11,362 and reported as
  * a member rate dearer than the public one.
  */
+// Transfer signature: included in the price (and by what), paid at the
+// resort (and by what), or none. A member and a public rate only count as the
+// same stay when this matches too, as on the website cards (Murali, 21 Dec 2026).
+function transferSigOf(r: AdminRate): string {
+  if (r.transfer) return `incl:${normName(r.transfer)}`;
+  if (r.transferAtHotel) return `hotel:${(r.transferAtHotel.type || '').toLowerCase()}`;
+  return 'none';
+}
 function channelCmpKey(r: AdminRate): string {
-  return `${(r.supplier || '').toLowerCase()}|${roomIdentity(r)}|${planSigOf(r)}`;
+  return `${(r.supplier || '').toLowerCase()}|${roomIdentity(r)}|${planSigOf(r)}|${transferSigOf(r)}`;
 }
 
 // ─── small style helpers ────────────────────────────────────────
@@ -6207,7 +6215,7 @@ function RoomGroupedRates({
       // rate is cheaper BOTH stay, so the saving is visible side by side.
       // Public rows are never hidden here, and only RateHawk has two channels,
       // so Hummingbird rows are untouched. Default (Member-only) view: no-op.
-      const twinKey = (r: AdminRate) => `${(r.supplier || '').toLowerCase()}|${rgSigOf(r) ?? 'norg'}|${normName((r.roomTypeName || '').replace(TRANSFER_QUALIFIER, ''))}|${planSigOf(r)}`;
+      const twinKey = (r: AdminRate) => `${(r.supplier || '').toLowerCase()}|${rgSigOf(r) ?? 'norg'}|${normName((r.roomTypeName || '').replace(TRANSFER_QUALIFIER, ''))}|${planSigOf(r)}|${transferSigOf(r)}`;
       const cheapestPublicTwin = new Map<string, number>();
       for (const r of list) {
         if (r._channel !== 'b2c' || !hasChannelSplit(r.supplier)) continue;
