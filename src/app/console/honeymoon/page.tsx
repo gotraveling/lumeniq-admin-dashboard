@@ -4,10 +4,11 @@
  *
  *  Uses the same platform settings the Settings page edits
  *  (/api/admin/settings → booking-engine settingsService). No new API:
- *  this page just shows the three app keys together with a preview. */
+ *  this page just shows the app's own keys together with a preview. */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
+import { FeaturedResorts, STORIES } from './FeaturedResorts';
 
 type PlatformSetting = {
   key: string;
@@ -119,7 +120,7 @@ export default function HoneymoonAppPage() {
   const expired = until !== '' && !untilBad && until < today;
   const showsNow = promoTrim !== '' && !expired;
   const alertsOn = !!find(PRICE_ALERTS)?.value;
-  const missing = !loading && !loadErr ? [PROMO, PROMO_UNTIL, PRICE_ALERTS].filter((k) => !find(k)) : [];
+  const missing = !loading && !loadErr ? [PROMO, PROMO_UNTIL, PRICE_ALERTS, STORIES].filter((k) => !find(k)) : [];
 
   return (
     <div style={{ minWidth: 0 }}>
@@ -204,6 +205,14 @@ export default function HoneymoonAppPage() {
               </div>
             </form>
           </div>
+
+          <FeaturedResorts
+            saved={find(STORIES)?.value == null ? '' : String(find(STORIES)?.value)}
+            collections={String(find('honeymoon_app_collections')?.value ?? '')}
+            ready={!loading && !!find(STORIES)}
+            saving={saving === STORIES}
+            onSave={async (v) => { if (await save(STORIES, v)) setMsg({ kind: 'ok', text: 'Featured resorts saved.' }); }}
+          />
 
           {/* Price alerts */}
           <div className="c-card">
