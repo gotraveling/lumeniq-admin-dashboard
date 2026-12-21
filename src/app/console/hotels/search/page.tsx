@@ -1358,7 +1358,13 @@ export default function ConsoleSearchPage() {
         throw new Error(json.message || 'Supplier rate limit — wait ~30 seconds and try again.');
       }
       if (!json.success) throw new Error(json.details ? `${json.error}: ${json.details}` : (json.error || 'rates failed'));
-      setRates((json.data.rates || []).map((r: AdminRate) => ({ ...r, _channel: channel })));
+      const fetched = (json.data.rates || []).map((r: AdminRate) => ({ ...r, _channel: channel }));
+      // The website rates load in parallel (loadB2cTags) and may land first:
+      // keep them, paired by room name with the member rows.
+      setRates(prev => {
+        const b2c = channel === 'cug' ? prev.filter(r => r._channel === 'b2c') : [];
+        return b2c.length ? [...alignMemberRoomNames(fetched, b2c), ...b2c] : fetched;
+      });
       setRatesFor({ hotelId: Number(h.id), checkIn: useCheckIn, checkOut: useCheckOut, rooms });
       setPresentation(json.data.presentation || null);
       setDetailContent(json.data.hotel || null);
@@ -1390,6 +1396,17 @@ export default function ConsoleSearchPage() {
   // Lazy compare: fetch the B2C channel's rates for the OPEN hotel on demand
   // and merge them (tagged) into the Member list so the consultant sees both
   // — without paying the 2x ETG cost on every search.
+  // Website (Non-Member) rows from a b2c rates response: RateHawk only
+  // (Hummingbird quotes one price), exact dupes within the set collapsed.
+  function b2cRowsOf(list: AdminRate[]): AdminRate[] {
+    const seen = new Set<string>();
+    return (list || []).map((r) => ({ ...r, _channel: 'b2c' as const })).filter((r) => {
+      if (!hasChannelSplit(r.supplier) || seen.has(r.rateKey)) return false;
+      seen.add(r.rateKey);
+      return true;
+    });
+  }
+
   async function addB2CRates(h: HotelHit) {
     if (b2cLoaded || b2cBusy) return;
     setB2cBusy(true);
@@ -1499,6 +1516,16 @@ export default function ConsoleSearchPage() {
       }
       setB2cSellBySig(m);
       setB2cAudBySig(aud);
+      // Show Member and Non-Member side by side by default, from this same
+      // call, so no extra supplier request (Murali, 21 Dec 2026).
+      const b2c = b2cRowsOf((json.data.rates || []) as AdminRate[]);
+      if (b2c.length) {
+        setRates(prev => {
+          const member = prev.filter(r => r._channel !== 'b2c');
+          return member.length ? [...alignMemberRoomNames(member, b2c), ...b2c] : b2c;
+        });
+        setB2cLoaded(true);
+      }
     } catch { /* best-effort — tag just falls back to "Member" */ }
   }
 
@@ -2551,7 +2578,7 @@ export default function ConsoleSearchPage() {
                 display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
                 fontSize: 12.5, color: 'var(--c-fg-soft)'
               }}>
-                <span>Showing <strong>Member</strong> rates{b2cLoaded ? ' + Non-Member' : ''}.{!b2cLoaded && ' The website sells the Non-Member price, which can be higher or lower.'}</span>
+                <span>Showing <strong>Member</strong>{b2cLoaded ? <> and <strong>Non-Member</strong></> : ''} rates. The website sells the Non-Member price.</span>
                 {!b2cLoaded && (
                   <button
                     onClick={() => detailHotel && void addB2CRates(detailHotel)}
