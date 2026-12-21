@@ -6222,13 +6222,18 @@ function RoomGroupedRates({
       // sellBySig: for each plan, the Member + Non-Member sell totals so a row
       // can show "−$X vs non-member" inline. Built from the FULL list (both channels)
       // BEFORE the member/public check below hides the redundant rows.
-      const sellBySig = new Map<string, { cug?: number; b2c?: number }>();
+      const sellBySig = new Map<string, { cug?: number; b2c?: number; cugAud?: number; b2cAud?: number }>();
       for (const r of list) {
         const sig = channelCmpKey(r);
         const cur = sellBySig.get(sig) || {};
         const ch = r._channel === 'b2c' ? 'b2c' : 'cug';
         const s = r.pricing?.sell?.totalAmount;
-        if (typeof s === 'number' && (cur[ch] === undefined || s < cur[ch]!)) cur[ch] = s;
+        if (typeof s === 'number' && (cur[ch] === undefined || s < cur[ch]!)) {
+          cur[ch] = s;
+          // The AUD the row shows, so the saving reads in the same currency.
+          const aud = Number((r.pricing as any)?.aud?.totalAmount);
+          cur[ch === 'b2c' ? 'b2cAud' : 'cugAud'] = aud > 0 ? aud : undefined;
+        }
         sellBySig.set(sig, cur);
       }
 
@@ -7190,12 +7195,16 @@ function RoomGroupedRates({
                               const pair = g.sellBySig.get(channelCmpKey(r));
                               const mine = r.pricing.sell?.totalAmount;
                               if (!pair || pair.b2c === undefined || typeof mine !== 'number') return null;
-                              const diff = pair.b2c - mine;
+                              // Show the gap in AUD, the currency of the prices on
+                              // screen; the supplier currency only if AUD is missing.
+                              const inAud = pair.b2cAud !== undefined && pair.cugAud !== undefined;
+                              const diff = inAud ? pair.b2cAud! - pair.cugAud! : pair.b2c - mine;
+                              const cur = inAud ? 'AUD' : (r.pricing.currency || 'USD');
                               if (Math.abs(diff) < 0.5) return null;
                               const cheaper = diff > 0;
                               return (
                                 <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 2, color: cheaper ? 'var(--c-success)' : 'var(--c-danger)' }}>
-                                  {cheaper ? '−' : '+'}{fmtMoneyWithCode(Math.abs(diff), r.pricing.currency || 'USD')} vs non-member
+                                  {cheaper ? '−' : '+'}{fmtMoneyWithCode(Math.abs(diff), cur)} vs non-member
                                 </div>
                               );
                             })()}
