@@ -1,0 +1,275 @@
+'use client';
+
+/**
+ * One property of our own supplier (Go Travel): details and photos, rooms and
+ * rate plans, the rates calendar, and the bookings holding its units.
+ *
+ * Saving a live property updates the hotel catalogue and search straight away
+ * (hotel-api lib/directSync.js). Rates and units are read live at search and
+ * booking time, so calendar changes need no sync.
+ */
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { uploadPhotos, smallNote } from '@/lib/photoUpload';
+import RatesCalendar from './RatesCalendar';
+import RoomsEditor from './RoomsEditor';
+import { api, jsonInit, type Property } from './directApi';
+
+type Sync = { hotelId?: number | null; status?: string; error?: string; public?: boolean } | null;
+type Hold = {
+  id: number; reference: string; status: 'held' | 'confirmed' | 'released'; units: number; net_total: number;
+  currency: string; guest_name: string | null; check_in: string; check_out: string; room_name: string;
+  plan_name: string; is_test: boolean; created_at: string;
+};
+
+const DETAIL_FIELDS = [
+  'name', 'property_type', 'address_line', 'city', 'region', 'postcode', 'country', 'latitude', 'longitude',
+  'star_rating', 'description', 'amenities', 'check_in_time', 'check_out_time', 'contact_email', 'contact_phone', 'linked_hotel_id',
+] as const;
+
+const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+export default function PropertyPage() {
+  const { id, pid } = useParams<{ id: string; pid: string }>();
+  const [prop, setProp] = useState<Property | null>(null);
+  const [form, setForm] = useState<Record<string, any>>({});
+  const [sync, setSync] = useState<Sync>(null);
+  const [holds, setHolds] = useState<Hold[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const take = (p: Property) => {
+    setProp(p);
+    setForm(Object.fromEntries(DETAIL_FIELDS.map((k) => [k, k === 'amenities' ? (p.amenities || []).join(', ') : (p as any)[k] ?? ''])));
+  };
+
+  const load = useCallback(async () => {
+    try {
+      const [p, h] = await Promise.all([api(`properties/${pid}`), api(`holds?propertyId=${pid}`)]);
+      take(p); setHolds(h);
+    } catch (e: any) { setErr(e.message); }
+  }, [pid]);
+  useEffect(() => { void load(); }, [load]);
+
+  /** Saves, then shows what the catalogue sync said. */
+  const save = async (body: Record<string, unknown>, done: string) => {
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      const d = await api(`properties/${pid}`, jsonInit('PUT', body));
+      take(d.property); setSync(d.sync);
+      if (d.sync?.error) setErr(`Saved, but search was not updated: ${d.sync.error}`);
+      else setNote(done);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+
+  const saveDetails = () => {
+    const body: Record<string, unknown> = {};
+    for (const k of DETAIL_FIELDS) {
+      const v = form[k];
+      body[k] = k === 'amenities' ? String(v || '').split(',').map((s) => s.trim()).filter(Boolean) : v === '' ? null : v;
+    }
+    void save(body, 'Details saved.');
+  };
+
+  const setStatus = (status: 'draft' | 'live') =>
+    void save({ status }, status === 'live' ? 'Live: it is in the hotel catalogue and console search now.' : 'Back to draft: removed from search.');
+
+  const onPhotos = async (files: FileList | null, roomId?: number) => {
+    if (!files?.length || !prop) return;
+    setBusy(true); setErr(null); setNote(null);
+    const endpoint = roomId ? `/api/admin/direct/rooms/${roomId}/photos` : `/api/admin/direct/properties/${pid}/photos`;
+    const { done, skipped } = await uploadPhotos(Array.from(files), endpoint);
+    setBusy(false);
+    if (skipped.length) setErr(`Not uploaded: ${skipped.join(', ')}`);
+    if (!done.length) return;
+    const small = smallNote(done);
+    if (roomId) {
+      const room = prop.rooms.find((r) => r.id === roomId);
+      const d = await api(`rooms/${roomId}`, jsonInit('PUT', { images: [...(room?.images || []), ...done.map((u) => ({ url: u.url }))] })).catch((e) => { setErr(e.message); return null; });
+      if (d) { take(d.property); setNote(small || 'Photos added.'); }
+    } else {
+      await save({ images: [...prop.images, ...done.map((u) => ({ url: u.url }))] }, small || 'Photos added.');
+    }
+  };
+
+  const movePhoto = (i: number, to: number) => {
+    if (!prop) return;
+    const list = [...prop.images];
+    const [it] = list.splice(i, 1);
+    list.splice(to, 0, it);
+    void save({ images: list }, to === 0 ? 'Cover photo changed.' : 'Photo moved.');
+  };
+  const removePhoto = (i: number) => {
+    if (!prop) return;
+    void save({ images: prop.images.filter((_, n) => n !== i) }, 'Photo removed.');
+  };
+
+  if (!prop) {
+    return err ? <div className="c-error">{err}</div> : <div className="c-loading">Loading…</div>;
+  }
+
+  const text = (k: string, label: string, opts: { type?: string; placeholder?: string; help?: string } = {}) => (
+    <div>
+      <label className="c-label" htmlFor={`p-${k}`}>{label}</label>
+      <input id={`p-${k}`} className="c-input" type={opts.type || 'text'} placeholder={opts.placeholder}
+        value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} style={{ width: '100%' }} />
+      {opts.help && <div className="c-field-help" style={{ marginTop: 4 }}>{opts.help}</div>}
+    </div>
+  );
+
+  const live = prop.status === 'live';
+  const mapLink = form.latitude && form.longitude ? `https://www.google.com/maps?q=${form.latitude},${form.longitude}` : null;
+
+  return (
+    <>
+      <div className="c-page-head">
+        <div>
+          <div className="c-crumbs" style={{ marginBottom: 6 }}>
+            <Link href="/console/suppliers">Suppliers</Link><span className="sep">/</span>
+            <Link href={`/console/suppliers/${id}`}>{prop.supplier_name}</Link><span className="sep">/</span>
+            <span className="current">{prop.name}</span>
+          </div>
+          <h1 className="c-page-title">{prop.name}</h1>
+          <p className="c-page-sub">
+            {live ? 'Live' : 'Draft'}
+            {prop.hotel_id ? <> · hotel ID <span className="c-mono">{prop.hotel_id}</span></> : null}
+            {live && !prop.supplier_public ? ' · staff only, not on the public website' : ''}
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {live && prop.hotel_id && (
+            <Link className="c-btn" href={`/console/hotels/search?hotelId=${prop.hotel_id}`}>Find in search</Link>
+          )}
+          {live
+            ? <button className="c-btn" disabled={busy} onClick={() => setStatus('draft')}>Set to draft</button>
+            : <button className="c-btn c-btn-primary" disabled={busy} onClick={() => setStatus('live')}>Go live</button>}
+        </div>
+      </div>
+
+      {err && <div className="c-error" style={{ marginBottom: 16 }}>{err}</div>}
+      {note && <div role="status" style={{ marginBottom: 16, fontSize: 13.5, color: 'var(--c-success)' }}>{note}</div>}
+      {prop.sync_error && !err && <div className="c-error" style={{ marginBottom: 16 }}>Not in search: {prop.sync_error}</div>}
+
+      <div className="c-card" style={{ marginBottom: 24 }}>
+        <div className="c-card-head"><h2 className="c-card-title">Details</h2></div>
+        <div className="c-settings" style={{ padding: 16 }}>
+          <div className="c-settings-pair">
+            {text('name', 'Name')}
+            <div className="c-settings-pair">
+              <div>
+                <label className="c-label" htmlFor="p-type">Type</label>
+                <select id="p-type" className="c-select" value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} style={{ width: '100%' }}>
+                  <option value="apartment">Apartment</option>
+                  <option value="hotel">Hotel</option>
+                </select>
+              </div>
+              <div>
+                <label className="c-label" htmlFor="p-stars">Stars</label>
+                <select id="p-stars" className="c-select" value={form.star_rating ? String(Number(form.star_rating)) : ''} onChange={(e) => setForm({ ...form, star_rating: e.target.value })} style={{ width: '100%' }}>
+                  <option value="">None</option>
+                  {['3', '3.5', '4', '4.5', '5'].map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+          {text('address_line', 'Street address')}
+          <div className="c-settings-pair">
+            {text('city', 'City or town')}
+            {text('region', 'State or region')}
+          </div>
+          <div className="c-settings-pair">
+            {text('postcode', 'Postcode')}
+            {text('country', 'Country')}
+          </div>
+          <div className="c-settings-pair">
+            {text('latitude', 'Latitude', { type: 'number', placeholder: '-33.8688' })}
+            {text('longitude', 'Longitude', { type: 'number', placeholder: '151.2093', help: 'Right-click the place in Google Maps to copy both numbers.' })}
+          </div>
+          {mapLink && <a href={mapLink} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Check this position on Google Maps</a>}
+          <div>
+            <label className="c-label" htmlFor="p-desc">Description</label>
+            <textarea id="p-desc" className="c-input" rows={6} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: '100%' }} />
+          </div>
+          {text('amenities', 'Facilities', { placeholder: 'Pool, Wi-Fi, Parking, Kitchen', help: 'Separate with commas.' })}
+          <div className="c-settings-pair">
+            {text('check_in_time', 'Check-in from', { placeholder: '14:00' })}
+            {text('check_out_time', 'Check-out by', { placeholder: '10:00' })}
+          </div>
+          <div className="c-settings-pair">
+            {text('contact_email', 'Property email', { type: 'email' })}
+            {text('contact_phone', 'Property phone', { type: 'tel' })}
+          </div>
+          {text('linked_hotel_id', 'Same place as hotel ID', { type: 'number', help: 'Only if we already list this property from another supplier. Search then shows both suppliers\u2019 rates on one hotel.' })}
+          <div><button className="c-btn c-btn-primary" disabled={busy} onClick={saveDetails}>Save details</button></div>
+        </div>
+      </div>
+
+      <div className="c-card" style={{ marginBottom: 24 }}>
+        <div className="c-card-head">
+          <h2 className="c-card-title">Photos</h2>
+          <label className="c-btn" style={{ cursor: 'pointer' }}>
+            Upload photos
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { void onPhotos(e.target.files); e.target.value = ''; }} />
+          </label>
+        </div>
+        <div style={{ padding: 16 }}>
+          {prop.images.length === 0
+            ? <p style={{ margin: 0, fontSize: 13.5, color: 'var(--c-fg-soft)' }}>No photos yet. The first photo is the cover on cards and the hotel page.</p>
+            : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))', gap: 12 }}>
+                {prop.images.map((im, i) => (
+                  <figure key={im.url} style={{ margin: 0 }}>
+                    <img src={im.url} alt="" style={{ width: '100%', aspectRatio: '3 / 2', objectFit: 'cover', borderRadius: 6, display: 'block' }} />
+                    <figcaption style={{ display: 'flex', gap: 4, marginTop: 6, alignItems: 'center' }}>
+                      {i === 0
+                        ? <span className="c-pill c-pill-muted">Cover</span>
+                        : <button className="c-btn c-btn-ghost" style={{ padding: '3px 6px' }} disabled={busy} onClick={() => movePhoto(i, 0)}>Make cover</button>}
+                      <span style={{ flex: 1 }} />
+                      <button className="c-btn c-btn-ghost c-btn-danger" style={{ padding: '3px 6px' }} disabled={busy} onClick={() => removePhoto(i)}>Remove</button>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+        </div>
+      </div>
+
+      <RoomsEditor prop={prop} busy={busy} onChange={(p) => take(p)} onError={setErr} onNote={setNote} onPhotos={onPhotos} />
+
+      <RatesCalendar prop={prop} onError={setErr} />
+
+      <div className="c-card">
+        <div className="c-card-head"><h2 className="c-card-title">Bookings</h2></div>
+        {holds.length === 0
+          ? <p style={{ margin: 0, padding: 16, fontSize: 13.5, color: 'var(--c-fg-soft)' }}>No bookings yet. Requests show on the bookings page, where you confirm or decline them.</p>
+          : (
+            <table className="c-table">
+              <thead><tr><th>Booking</th><th>Stay</th><th>Room</th><th>Net</th><th>Status</th></tr></thead>
+              <tbody>
+                {holds.map((h) => (
+                  <tr key={h.id}>
+                    <td>
+                      <Link className="c-mono" href="/console/bookings">{h.reference}</Link>
+                      {h.is_test && <span className="c-pill c-pill-muted" style={{ marginLeft: 6 }}>Test</span>}
+                      {h.guest_name && <div style={{ fontSize: 12.5, color: 'var(--c-fg-soft)' }}>{h.guest_name}</div>}
+                    </td>
+                    <td>{fmtDay(h.check_in)} to {fmtDay(h.check_out)}</td>
+                    <td>{h.units > 1 ? `${h.units} × ` : ''}{h.room_name}<div style={{ fontSize: 12.5, color: 'var(--c-fg-soft)' }}>{h.plan_name}</div></td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{h.currency} {Number(h.net_total).toLocaleString('en-AU', { minimumFractionDigits: 2 })}</td>
+                    <td>
+                      {h.status === 'held' && <span className="c-pill c-pill-warn">Waiting for you to confirm</span>}
+                      {h.status === 'confirmed' && <span className="c-pill c-pill-success"><span className="dot" />Confirmed</span>}
+                      {h.status === 'released' && <span className="c-pill c-pill-muted">Cancelled</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+      </div>
+    </>
+  );
+}
