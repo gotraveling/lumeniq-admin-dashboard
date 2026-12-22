@@ -202,6 +202,10 @@ interface CollectionFull {
   heroVideos?: string[];
   /** Part of the photo the banner shows: 0 top, 100 bottom. Null = middle. */
   heroPosition?: number | null;
+  /** Page layout: standard (filters, cards, View More) or brand (one brand:
+   *  brand label, compare row, brand story, specialist ending). Absent when the
+   *  hotel-api predates it, and then never sent. */
+  template?: 'standard' | 'brand';
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
@@ -526,6 +530,7 @@ export default function CollectionsPage() {
         // its rule cleared by a save that never saw it.
         ...('moreRule' in c ? { moreRule: c.moreRule ?? null } : {}),
         ...('internalNotes' in c ? { internalNotes: c.internalNotes || null } : {}),
+        ...('template' in c ? { template: c.template || 'standard' } : {}),
         ...('nearPlace' in c ? { nearPlaceId: c.nearPlace?.id ?? null } : {}),
         ...('keyDates' in c ? { keyDates: c.keyDates || [] } : {}),
         ...('lowSeason' in c ? {
@@ -1686,6 +1691,17 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
 
       {metaOpen && (
       <div className="c-settings">
+        {'template' in value && (
+        <SettingsGroup title="Template">
+          <Field label="Page layout" help="Brand: for a collection of one brand's resorts (Soneva). No filter sidebar; adds a side-by-side compare of the resorts, a brand story strip and a “Talk to a specialist” ending.">
+            <select className="c-select" value={value.template || 'standard'} onChange={(e) => set({ template: e.target.value === 'brand' ? 'brand' : 'standard' })}>
+              <option value="standard">Standard</option>
+              <option value="brand">Brand</option>
+            </select>
+          </Field>
+        </SettingsGroup>
+        )}
+
         <SettingsGroup title="Page text">
           <Field label="Subtitle"><input className="c-input" value={value.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} /></Field>
           <Field label="Intro" help="Leave a blank line between paragraphs.">
