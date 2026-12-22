@@ -67,11 +67,30 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 // rooms behind them itself (booking-engine services/cardFixes); "another
 // supplier is cheaper" is left for a person, so only that comes here.
 const aud = (n: number | null | undefined) => (n == null ? 'none' : `A$${Math.round(Number(n)).toLocaleString('en-AU')}`);
-const SUPPLIER_LABEL: Record<string, string> = { ratehawk: 'RateHawk', hummingbird: 'Hummingbird', hotelbeds: 'Hotelbeds' };
+const SUPPLIER_LABEL: Record<string, string> = { ratehawk: 'RateHawk', hummingbird: 'Hummingbird', hotelbeds: 'Hotelbeds', gotravel: 'Go Travel' };
 const supplierLabel = (s: string | null | undefined) => (s ? SUPPLIER_LABEL[s] || s : '?');
 const FAILED_SEARCH_MIN = 3;
 
 const SOURCES: Source[] = [
+  {
+    // On-request bookings (Go Travel, and any supplier that confirms later):
+    // nothing is promised to the guest until a person confirms with the supplier.
+    key: 'bookings.awaiting',
+    audience: ['admin'],
+    load: async ({ booking }) => {
+      const d = await booking('/api/bookings?status=awaiting_supplier_confirmation&limit=50');
+      const items: TaskItem[] = (d.bookings || []).map((b: any) => {
+        const bd = b.bookingDetails || {};
+        const stay = [bd.checkIn || bd.checkin, bd.checkOut || bd.checkout].filter(Boolean).join(' to ');
+        return { key: `bookings.awaiting:${b.bookingId}`, label: `${b.bookingId} ${bd.hotelName || ''}`.trim(),
+          why: [stay, supplierLabel(b.supplierId)].filter(Boolean).join(', '), href: '/console/bookings' };
+      });
+      if (!items.length) return null;
+      return { key: 'bookings.awaiting', icon: 'receipt', title: 'Bookings to confirm with the supplier', count: items.length,
+        why: 'Booked on request. Confirm or cancel each one with the supplier.',
+        href: '/console/bookings', items };
+    },
+  },
   {
     key: 'reviews.pending',
     audience: ['admin'],

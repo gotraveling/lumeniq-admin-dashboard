@@ -65,6 +65,7 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
       { href: '/console/hotels/rules',             label: 'Pricing rules',     icon: DollarSign, adminOnly: true },
       { href: '/console/hotels/price-compare',     label: 'Price compare',     icon: ArrowLeftRight, adminOnly: true },
       { href: '/console/hotels/collections',       label: 'Collections',       icon: FolderOpen, adminOnly: true },
+      { href: '/console/suppliers',                label: 'Suppliers',         icon: Globe, adminOnly: true },
       { href: '/console/hotels/pages',             label: 'Pages',             icon: LayoutList, adminOnly: true },
       { href: '/console/hotels/interests',         label: 'Hotel Interests',   icon: Heart, adminOnly: true },
       { href: '/console/hotels/profiles',          label: 'Profiles',          icon: SlidersHorizontal, adminOnly: true },
@@ -105,7 +106,6 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
   {
     section: 'Setup',
     items: [
-      { href: '/console/suppliers',        label: 'Suppliers', icon: Globe, adminOnly: true },
       { href: '/console/assistant',        label: 'Muli access', icon: MessageCircle, adminOnly: true },
       { href: '/console/settings',         label: 'Settings',  icon: Settings, adminOnly: true },
       // Hotelbeds certification: every call goes to the Hotelbeds TEST
