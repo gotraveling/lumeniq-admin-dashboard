@@ -197,6 +197,9 @@ interface CollectionFull {
   id: number; slug: string; title: string; subtitle?: string; heroImage?: string;
   /** Header video; heroImage is its poster (shown while it loads). */
   heroVideo?: string | null;
+  /** All header videos in order, at most 3; the first is heroVideo and plays
+   *  behind the header, visitors switch to the others with thumbnails. */
+  heroVideos?: string[];
   /** Part of the photo the banner shows: 0 top, 100 bottom. Null = middle. */
   heroPosition?: number | null;
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
@@ -275,7 +278,7 @@ interface AdminRate {
 
 const BLANK: CollectionFull = {
   id: 0, slug: '', title: '', subtitle: '', heroImage: '',
-  intro: [], memberBenefit: '', quoteRef: '', status: 'draft', hotels: [],
+  intro: [], memberBenefit: '', quoteRef: '', status: 'draft', hotels: [], heroVideos: [],
 };
 
 function money(n?: number | null) {
@@ -455,7 +458,9 @@ export default function CollectionsPage() {
         : {};
       const hotels = withHiddenReasons(d.hotels || [], Array.isArray(adm?.hiddenReasons) ? adm.hiddenReasons : []);
       const notes = adm && 'internalNotes' in adm ? { internalNotes: adm.internalNotes ?? '' } : {};
-      const next: CollectionFull = { ...BLANK, ...d, ...notes, intro: d.intro || [], hotels: keepSistersTogether(inPageOrder(hotels, d.sections)), tags: d.tags || [] };
+      const next: CollectionFull = { ...BLANK, ...d, ...notes, intro: d.intro || [],
+        // An older hotel-api sends only heroVideo: that is the list of one.
+        heroVideos: Array.isArray(d.heroVideos) ? d.heroVideos : (d.heroVideo ? [d.heroVideo] : []), hotels: keepSistersTogether(inPageOrder(hotels, d.sections)), tags: d.tags || [] };
       setEditing(next);
       setSavedJson(JSON.stringify(next));
       setOriginalSlug(d.slug || slug);
@@ -508,7 +513,7 @@ export default function CollectionsPage() {
     try {
       const metaOf = (c: CollectionFull) => ({
         slug: c.slug, title: c.title, subtitle: c.subtitle,
-        heroImage: c.heroImage, heroVideo: c.heroVideo || null, heroPosition: c.heroPosition ?? null, intro: c.intro, memberBenefit: c.memberBenefit,
+        heroImage: c.heroImage, heroVideos: c.heroVideos || [], heroPosition: c.heroPosition ?? null, intro: c.intro, memberBenefit: c.memberBenefit,
         quoteRef: c.quoteRef, status: c.status, searchDestination: c.searchDestination,
         campaignMinStay: c.campaignMinStay ?? null,
         campaignPackageNights: c.campaignPackageNights ?? null,
@@ -1698,9 +1703,9 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
         </SettingsGroup>
 
         <SettingsGroup title="Hero">
-          <HeroImageField value={value.heroImage || ''} video={value.heroVideo || ''} slug={value.slug}
+          <HeroImageField value={value.heroImage || ''} videos={value.heroVideos || []} slug={value.slug}
             title={value.title} position={value.heroPosition ?? null} onPositionChange={(n) => set({ heroPosition: n })}
-            onChange={(url) => set({ heroImage: url, heroPosition: null })} onVideoChange={(url) => set({ heroVideo: url || null })} />
+            onChange={(url) => set({ heroImage: url, heroPosition: null })} onVideosChange={(list) => set({ heroVideos: list, heroVideo: list[0] || null })} />
         </SettingsGroup>
 
         <SettingsGroup title="Search & listing">
@@ -2018,10 +2023,12 @@ function OfferSelector({ hotelId, packageNights, selection, onChange }: {
  * in a folder named after the collection's slug, and the picker lists them by
  * folder with this collection's first.
  */
-function HeroImageField({ value, video, slug, title, position, onPositionChange, onChange, onVideoChange }: {
-  value: string; video: string; slug: string; title: string;
+const HERO_VIDEOS_MAX = 3;
+
+function HeroImageField({ value, videos, slug, title, position, onPositionChange, onChange, onVideosChange }: {
+  value: string; videos: string[]; slug: string; title: string;
   position: number | null; onPositionChange: (n: number | null) => void;
-  onChange: (url: string) => void; onVideoChange: (url: string) => void;
+  onChange: (url: string) => void; onVideosChange: (list: string[]) => void;
 }) {
   type Upload = { folder: string; url: string; kind?: 'image' | 'video' };
   const [open, setOpen] = useState(false);
@@ -2045,7 +2052,19 @@ function HeroImageField({ value, video, slug, title, position, onPositionChange,
     finally { setBusy(false); }
   };
 
-  const use = (u: { url: string; kind?: string }) => (u.kind === 'video' ? onVideoChange(u.url) : onChange(u.url));
+  // A picked or uploaded video joins the end of the list (up to 3).
+  const addVideo = (url: string) => {
+    if (videos.includes(url)) return;
+    if (videos.length >= HERO_VIDEOS_MAX) { setError(`Up to ${HERO_VIDEOS_MAX} hero videos. Remove one first.`); return; }
+    setError('');
+    onVideosChange([...videos, url]);
+  };
+  const moveVideo = (i: number, by: -1 | 1) => {
+    const next = [...videos];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    onVideosChange(next);
+  };
+  const use = (u: { url: string; kind?: string }) => (u.kind === 'video' ? addVideo(u.url) : onChange(u.url));
 
   const upload = async (file: File) => {
     setBusy(true); setError('');
@@ -2085,7 +2104,7 @@ function HeroImageField({ value, video, slug, title, position, onPositionChange,
           onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
       </div>
       <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
-        Upload a photo (JPEG, PNG, WebP, 10 MB) or a video (MP4, WebM, 30 MB). With a video, the photo shows while it loads and for visitors who turn off motion.
+        Upload a photo (JPEG, PNG, WebP, 10 MB) or a video (MP4, WebM, 30 MB). Up to {HERO_VIDEOS_MAX} videos: the first plays behind the header and visitors switch to the others with small thumbnails. The photo shows while a video loads and for visitors who turn off motion.
       </span>
       {value && (
         <div style={{ display: 'grid', gap: 6, maxWidth: 720 }}>
@@ -2103,21 +2122,33 @@ function HeroImageField({ value, video, slug, title, position, onPositionChange,
             <span>Show bottom</span>
           </label>
           <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
-            Preview of the banner on a laptop. Nothing changes on the site until you save.{video ? ' Visitors see the video over this photo.' : ''}
+            Preview of the banner on a laptop. Nothing changes on the site until you save.{videos.length ? ' Visitors see the video over this photo.' : ''}
           </span>
         </div>
       )}
-      {video && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <video src={video} poster={value || undefined} muted loop autoPlay playsInline preload="metadata" aria-label="Hero video preview"
-            style={{ width: 80, height: 48, objectFit: 'cover', borderRadius: 4, background: 'var(--c-line)' }} />
-          <span style={{ flex: 1, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={video}>
-            Hero video: {video.split('/').pop()}
+      {videos.length > 0 && (
+        <div style={{ display: 'grid', gap: 6 }}>
+          <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
+            Hero videos ({videos.length} of {HERO_VIDEOS_MAX}). The first plays when the page opens.
           </span>
-          <button type="button" className="c-btn" onClick={() => onVideoChange('')}>Remove video</button>
+          {videos.map((v, i) => (
+            <div key={v} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 16, fontSize: 12, color: 'var(--c-fg-muted)', textAlign: 'right' }}>{i + 1}</span>
+              <video src={v} poster={value || undefined} muted loop autoPlay={i === 0} playsInline preload="metadata" aria-label={`Hero video ${i + 1} preview`}
+                style={{ width: 80, height: 48, objectFit: 'cover', borderRadius: 4, background: 'var(--c-line)' }} />
+              <span style={{ flex: 1, minWidth: 0, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={v}>
+                {i === 0 ? 'Plays first: ' : ''}{v.split('/').pop()}
+              </span>
+              <button type="button" className="c-btn" title="Play earlier" aria-label={`Move video ${i + 1} up`} disabled={i === 0}
+                onClick={() => moveVideo(i, -1)}><ArrowUp size={13} /></button>
+              <button type="button" className="c-btn" title="Play later" aria-label={`Move video ${i + 1} down`} disabled={i === videos.length - 1}
+                onClick={() => moveVideo(i, 1)}><ArrowDown size={13} /></button>
+              <button type="button" className="c-btn" onClick={() => { setError(''); onVideosChange(videos.filter((x) => x !== v)); }}>Remove</button>
+            </div>
+          ))}
         </div>
       )}
-      {video && !value && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>Add a hero image too — it shows while the video loads.</div>}
+      {videos.length > 0 && !value && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>Add a hero image too — it shows while the video loads.</div>}
       {error && <div style={{ color: 'var(--c-danger)', fontSize: 12 }}>{error}</div>}
       {open && !uploads && busy && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Loading uploads…</div>}
       {open && uploads && uploads.length === 0 && <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>Nothing uploaded yet.</div>}
@@ -2126,7 +2157,7 @@ function HeroImageField({ value, video, slug, title, position, onPositionChange,
           <span style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{folder}</span>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 6 }}>
             {items.map((u) => {
-              const picked = u.url === value || u.url === video;
+              const picked = u.url === value || videos.includes(u.url);
               const tile = { width: '100%', height: 80, objectFit: 'cover' as const, display: 'block', borderRadius: 3 };
               return (
                 <button key={u.url} type="button" onClick={() => use(u)} title={u.kind === 'video' ? 'Use as hero video' : 'Use as hero image'}
