@@ -14,6 +14,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { KeyDatesCard, type KeyDate } from './KeyDatesCard';
+import { PlacesEditor } from './PlacesEditor';
 import { BrowseHotelsPanel, type BrowsePick } from './BrowseHotelsPanel';
 import HotelInterests, { BulkInterestSuggest, InterestsReview } from '@/components/console/HotelInterests';
 import { STAR_OPTIONS } from '@/lib/starOptions';
@@ -205,7 +206,7 @@ interface CollectionFull {
   /** Page layout: standard (filters, cards, View More) or brand (one brand:
    *  brand label, compare row, brand story, specialist ending). Absent when the
    *  hotel-api predates it, and then never sent. */
-  template?: 'standard' | 'brand';
+  template?: 'standard' | 'brand' | 'destination';
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
@@ -1693,12 +1694,19 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
       <div className="c-settings">
         {'template' in value && (
         <SettingsGroup title="Template">
-          <Field label="Page layout" help="Brand: for a collection of one brand's resorts (Soneva). No filter sidebar; adds a side-by-side compare of the resorts, a brand story strip and a “Talk to a specialist” ending.">
-            <select className="c-select" value={value.template || 'standard'} onChange={(e) => set({ template: e.target.value === 'brand' ? 'brand' : 'standard' })}>
+          <Field label="Page layout" help="Brand: for a collection of one brand's resorts (Soneva). No filter sidebar; adds a side-by-side compare of the resorts, a brand story strip and a “Talk to a specialist” ending. Destination: popular places down the side (Bali: Ubud, Seminyak …); picking one shows the hotels within a chosen distance, nearest first, with a map.">
+            <select className="c-select" value={value.template || 'standard'} onChange={(e) => set({ template: e.target.value === 'brand' ? 'brand' : e.target.value === 'destination' ? 'destination' : 'standard' })}>
               <option value="standard">Standard</option>
               <option value="brand">Brand</option>
+              <option value="destination">Destination</option>
             </select>
           </Field>
+        </SettingsGroup>
+        )}
+
+        {value.template === 'destination' && value.id != null && (
+        <SettingsGroup title="Places" help="Popular places on the Destination page, from Wikidata, ranked by Wikipedia views. Changes here save at once.">
+          <PlacesEditor collectionId={value.id} />
         </SettingsGroup>
         )}
 
