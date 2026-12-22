@@ -395,6 +395,13 @@ const BLOCKABLE_SUPPLIERS: Array<{ key: string; label: string; color: string }> 
   { key: 'hummingbird', label: 'Hummingbird', color: '#1f6feb' },
 ];
 
+// Display names for supplier codes; anything else is capitalised.
+const SUPPLIER_NAMES: Record<string, string> = {
+  ratehawk: 'RateHawk', hummingbird: 'Hummingbird', hotelbeds: 'Hotelbeds', gotravel: 'Go Travel',
+};
+const supplierName = (k?: string | null) =>
+  !k ? '' : SUPPLIER_NAMES[k.toLowerCase()] || k.charAt(0).toUpperCase() + k.slice(1);
+
 // Member (cug) vs Non-Member (b2c) is a RateHawk pool distinction. Hummingbird
 // quotes one price per rate, so the whole member/non-member idea — the badge on
 // a row AND the "Compare non-member price" control — is meaningless when no
@@ -2609,7 +2616,7 @@ export default function ConsoleSearchPage() {
               )).filter(k => !rated.includes(k));
               if (!rated.length && !silent.length) return null;
               const labelOf = (k: string) =>
-                BLOCKABLE_SUPPLIERS.find(b => b.key === k)?.label || (k.charAt(0).toUpperCase() + k.slice(1));
+                BLOCKABLE_SUPPLIERS.find(b => b.key === k)?.label || supplierName(k);
               const supPill = (active: boolean, clickable: boolean) => ({
                 fontSize: 11.5, fontWeight: 600, padding: '3px 12px', borderRadius: 999,
                 cursor: clickable ? 'pointer' : 'default', whiteSpace: 'nowrap' as const,
@@ -6757,7 +6764,7 @@ function RoomGroupedRates({
                       <tr className="c-rate-row" style={{ borderTop: rowBorder, background: rowBg, opacity: rowBlocked ? 0.55 : 1 }}>
                         <td style={supplierTdStyle}>
                           {r.supplier && (
-                            <span style={{ ...badgeStyle(r.supplier), textDecoration: rowBlocked ? 'line-through' : undefined }}>{r.supplier}</span>
+                            <span style={{ ...badgeStyle(r.supplier), textDecoration: rowBlocked ? 'line-through' : undefined }}>{supplierName(r.supplier)}</span>
                           )}
                           {rowBlocked && (
                             <span
@@ -7251,7 +7258,7 @@ function RoomGroupedRates({
                             <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)' }}>
                               {r.roomTypeName}
                               {r.ratePlan ? ` · ${r.ratePlan}` : ''}
-                              {r.supplier ? ` · ${r.supplier}` : ''}
+                              {r.supplier ? ` · ${supplierName(r.supplier)}` : ''}
                             </div>
                             <PriceToMarkup
                               netAud={r.pricing?.net?.aud?.totalAmount ?? null}
@@ -7810,7 +7817,7 @@ function BookingSidebar(props: {
                 ? <span style={{ color: 'var(--c-fg-soft)' }}>Terms on request</span>
                 : r.refundable
                   ? <span style={{ color: 'var(--c-success)' }}>Refundable</span>
-                  : <span style={{ color: 'var(--c-danger)' }}>Non-refundable</span>} · {r.supplier}
+                  : <span style={{ color: 'var(--c-danger)' }}>Non-refundable</span>} · {supplierName(r.supplier)}
             </div>
             {/* ETG cert §6 — full tax transparency for B2B.
                 Sell total already contains supplier-included taxes

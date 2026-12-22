@@ -54,6 +54,23 @@ export default function PropertyPage() {
   }, [pid]);
   useEffect(() => { void load(); }, [load]);
 
+  // "Find in search" opens on the first stay that can be sold, so staff land on
+  // rates rather than an empty result for the search page's default dates.
+  const [firstStay, setFirstStay] = useState<{ checkIn: string; checkOut: string } | null>(null);
+  const firstRoomId = prop?.rooms.find((r) => r.active && r.plans.length)?.id;
+  useEffect(() => {
+    if (!firstRoomId) { setFirstStay(null); return; }
+    const from = new Date().toISOString().slice(0, 10);
+    const to = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+    api(`rooms/${firstRoomId}/calendar?from=${from}&to=${to}`).then((c) => {
+      const d = (c.days as any[]).find((x) => x.set && !x.closed && x.free > 0 && Object.values(x.prices || {}).some((v) => v != null));
+      if (!d) { setFirstStay(null); return; }
+      const nights = Math.max(1, Number(d.minStay) || 1);
+      const out = new Date(Date.parse(`${d.day}T00:00:00Z`) + nights * 86400000).toISOString().slice(0, 10);
+      setFirstStay({ checkIn: d.day, checkOut: out });
+    }).catch(() => setFirstStay(null));
+  }, [firstRoomId, prop?.status]);
+
   /** Saves, then shows what the catalogue sync said. */
   const save = async (body: Record<string, unknown>, done: string) => {
     setBusy(true); setErr(null); setNote(null);
@@ -141,7 +158,7 @@ export default function PropertyPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {live && prop.hotel_id && (
-            <Link className="c-btn" href={`/console/hotels/search?hotelId=${prop.hotel_id}`}>Find in search</Link>
+            <Link className="c-btn" href={`/console/hotels/search?hotelId=${prop.hotel_id}${firstStay ? `&checkIn=${firstStay.checkIn}&checkOut=${firstStay.checkOut}&adults=2` : ''}`}>Find in search</Link>
           )}
           {live
             ? <button className="c-btn" disabled={busy} onClick={() => setStatus('draft')}>Set to draft</button>
@@ -188,7 +205,7 @@ export default function PropertyPage() {
             {text('latitude', 'Latitude', { type: 'number', placeholder: '-33.8688' })}
             {text('longitude', 'Longitude', { type: 'number', placeholder: '151.2093', help: 'Right-click the place in Google Maps to copy both numbers.' })}
           </div>
-          {mapLink && <a href={mapLink} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Check this position on Google Maps</a>}
+          {mapLink && <a href={mapLink} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: 'var(--c-accent)', textDecoration: 'underline', width: 'fit-content' }}>Check this position on Google Maps</a>}
           <div>
             <label className="c-label" htmlFor="p-desc">Description</label>
             <textarea id="p-desc" className="c-input" rows={6} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: '100%' }} />

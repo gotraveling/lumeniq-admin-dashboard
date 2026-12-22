@@ -121,7 +121,7 @@ export default function RatesCalendar({ prop, onError }: { prop: Property; onErr
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 0 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', gap: 0 }}>
         <div style={{ padding: 16, borderRight: '1px solid var(--c-line-soft)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
             <button className="c-btn" onClick={() => shift(-1)} aria-label="Previous month">Previous</button>
@@ -179,21 +179,21 @@ export default function RatesCalendar({ prop, onError }: { prop: Property; onErr
           </div>
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="c-label">Days</legend>
-            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3 }}>
               {DOW.map((d, i) => {
                 const n = DOW_API[i];
                 const on = days.includes(n);
                 return (
                   <button key={d} type="button" className="c-btn" aria-pressed={on}
                     onClick={() => setDays(on ? days.filter((x) => x !== n) : [...days, n])}
-                    style={{ padding: '4px 7px', fontSize: 12, background: on ? 'var(--c-accent-soft)' : undefined, borderColor: on ? 'var(--c-accent)' : undefined }}>{d}</button>
+                    style={{ padding: '4px 0', fontSize: 12, justifyContent: 'center', background: on ? 'var(--c-accent-soft)' : undefined, borderColor: on ? 'var(--c-accent)' : undefined }}>{d}</button>
                 );
               })}
             </div>
           </fieldset>
           {plans.map((p) => (
             <div key={p.id}>
-              <label className="c-label" htmlFor={`f-price-${p.id}`}>{plans.length > 1 ? `${p.name}, ` : ''}net {prop.currency} per night</label>
+              <label className="c-label" htmlFor={`f-price-${p.id}`}>{plans.length > 1 ? `${p.name}: net` : 'Net'} {prop.currency} per night</label>
               <input id={`f-price-${p.id}`} className="c-input" type="number" min={0} step="0.01" placeholder="Keep as is"
                 value={prices[p.id] ?? ''} onChange={(e) => setPrices({ ...prices, [p.id]: e.target.value })} style={{ width: '100%' }} />
             </div>
