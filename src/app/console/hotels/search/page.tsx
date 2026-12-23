@@ -215,7 +215,8 @@ type AdminRate = {
   // instant book/charge. RateHawk rates are free-sell → onRequest false.
   availabilityType?: string | null;
   onRequest?: boolean;
-  /** false: the website cannot sell this rate (a staff-only supplier). null/absent: unknown. */
+  /** Does the public hotel page show this rate? Decided by the booking engine
+   *  (websiteRateKeys) on a public-price request; null/absent: not asked. */
   websiteSellable?: boolean | null;
   // ETG cert §6 — included/excluded split from supplier. Sidebar
   // itemises excluded taxes on top of the rate; included taxes are
@@ -766,7 +767,10 @@ export default function ConsoleSearchPage() {
   // transfer paid at the hotel). The console lists Member rates first and the
   // website sells Non-Member ones, so a member row and the hotel page could
   // disagree with no way to see why (Tina, Dec 2026: Electra Palace, COCO-MAT).
+  // Only rates the hotel page really shows (websiteSellable from the engine).
   const [b2cAudBySig, setB2cAudBySig] = useState<Map<string, number>>(new Map());
+  // Until the website's own answer is in, the panel says so instead of guessing.
+  const [siteStatus, setSiteStatus] = useState<SiteStatus>('loading');
   // Prebook state — set when the consultant picks a rate. We verify
   // availability + price BEFORE they fill the form. Per ETG cert §1.1
   // ("Moving prebook to the separate step is also highly recommended").
@@ -1344,6 +1348,7 @@ export default function ConsoleSearchPage() {
     setB2cLoaded(false);
     setB2cSellBySig(new Map());
     setB2cAudBySig(new Map());
+    setSiteStatus('loading');
     // Website (public) prices load alongside, so every member row always shows
     // what the hotel page charges. Runs in parallel; never blocks the list.
     if (channel === 'cug') void loadB2cTags(h, { checkIn: useCheckIn, checkOut: useCheckOut }, opts?.noCache);
@@ -1374,6 +1379,7 @@ export default function ConsoleSearchPage() {
         const b2c = channel === 'cug' ? prev.filter(r => r._channel === 'b2c') : [];
         return b2c.length ? [...alignMemberRoomNames(fetched, b2c), ...b2c] : fetched;
       });
+      if (channel === 'b2c') setSiteStatus(siteStatusOf(fetched));
       setRatesFor({ hotelId: Number(h.id), checkIn: useCheckIn, checkOut: useCheckOut, rooms });
       setPresentation(json.data.presentation || null);
       setDetailContent(json.data.hotel || null);
@@ -1510,7 +1516,8 @@ export default function ConsoleSearchPage() {
       const res = await fetch(`/api/admin/search/rates/${h.id}?${qs.toString()}`);
       const json = await res.json();
       // A newer hotel or date search started meanwhile: these prices are stale.
-      if (req !== b2cTagsReq.current || !json.success) return;
+      if (req !== b2cTagsReq.current) return;
+      if (!json.success) { setSiteStatus('failed'); return; }
       const m = new Map<string, number>();
       const aud = new Map<string, number>();
       for (const r of (json.data.rates || []) as AdminRate[]) {
@@ -1518,13 +1525,14 @@ export default function ConsoleSearchPage() {
         const s = r.pricing?.sell?.totalAmount;
         if (typeof s === 'number' && (!m.has(key) || s < m.get(key)!)) m.set(key, s);
         const a = r.pricing?.aud?.totalAmount;
-        if (typeof a === 'number') {
+        if (typeof a === 'number' && r.websiteSellable === true) {
           const shown = a + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0);
           if (!aud.has(key) || shown < aud.get(key)!) aud.set(key, shown);
         }
       }
       setB2cSellBySig(m);
       setB2cAudBySig(aud);
+      setSiteStatus(siteStatusOf((json.data.rates || []) as AdminRate[]));
       // Show Member and Non-Member side by side by default, from this same
       // call, so no extra supplier request (Murali, 21 Dec 2026).
       const b2c = b2cRowsOf((json.data.rates || []) as AdminRate[]);
@@ -1535,7 +1543,10 @@ export default function ConsoleSearchPage() {
         });
         setB2cLoaded(true);
       }
-    } catch { /* best-effort — tag just falls back to "Member" */ }
+    } catch {
+      // Best effort: the tag falls back to "Member", and the price says so.
+      if (req === b2cTagsReq.current) setSiteStatus('failed');
+    }
   }
 
   // Fetch the cross-supplier room map whenever a hotel detail opens (keyed by
@@ -2588,7 +2599,7 @@ export default function ConsoleSearchPage() {
                 display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
                 fontSize: 12.5, color: 'var(--c-fg-soft)'
               }}>
-                <span>Showing <strong>Member</strong>{b2cLoaded ? <> and <strong>Non-Member</strong></> : ''} rates. The website sells the Non-Member price.</span>
+                <span>Showing <strong>Member</strong>{b2cLoaded ? <> and <strong>Non-Member</strong></> : ''} rates. Prices on the website are in blue.</span>
                 {!b2cLoaded && (
                   <button
                     onClick={() => detailHotel && void addB2CRates(detailHotel)}
@@ -2673,6 +2684,8 @@ export default function ConsoleSearchPage() {
                 presentation={presentation}
                 b2cSellBySig={b2cSellBySig}
                 b2cAudBySig={b2cAudBySig}
+                siteStatus={siteStatus}
+                oneSupplier={!!supplierFocus}
                 country={detailHotel?.country}
                 onChoose={(r) => {
                   setChosenRate(r);
@@ -2953,6 +2966,21 @@ function transferSigOf(r: AdminRate): string {
   if (r.transfer) return `incl:${normName(r.transfer)}`;
   if (r.transferAtHotel) return `hotel:${(r.transferAtHotel.type || '').toLowerCase()}`;
   return 'none';
+}
+type SiteStatus = 'loading' | 'ready' | 'failed';
+/** Ready only when the engine said, for these rates, what the website shows. */
+function siteStatusOf(rates: AdminRate[]): SiteStatus {
+  return rates.every((r) => typeof r.websiteSellable === 'boolean') ? 'ready' : 'failed';
+}
+/** What the public hotel page charges for this exact row, or null when the
+ *  page does not show it. A member row never is: its public twin has the box. */
+function sitePriceOf(r: AdminRate, siteAud?: Map<string, number>): number | null {
+  if (r._channel === 'b2c') {
+    if (r.websiteSellable !== true || r.pricing?.aud?.totalAmount == null) return null;
+    return r.pricing.aud.totalAmount + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0);
+  }
+  if (hasChannelSplit(r.supplier)) return null;
+  return siteAud?.get(channelCmpKey(r)) ?? null;
 }
 function channelCmpKey(r: AdminRate): string {
   return `${(r.supplier || '').toLowerCase()}|${roomIdentity(r)}|${planSigOf(r)}|${transferSigOf(r)}`;
@@ -6096,7 +6124,7 @@ function adminMatrixFromPresentation(p: any, list: AdminRate[]): AdminMatrix | n
 }
 
 function RoomGroupedRates({
-  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, b2cAudBySig, country,
+  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, b2cAudBySig, siteStatus = 'loading', oneSupplier = false, country,
   hotelId, hotelName, userEmail, onMarkupSaved
 }: {
   rates: AdminRate[];
@@ -6112,8 +6140,11 @@ function RoomGroupedRates({
   presentation?: any;
   // Non-member cheapest sell per plan sig — drives the "All" vs "Member" tag.
   b2cSellBySig?: Map<string, number>;
-  /** Website (public) AUD total per room + meal plan, for the line under a member price. */
+  /** AUD total per room + meal plan, only for rates the public hotel page shows. */
   b2cAudBySig?: Map<string, number>;
+  siteStatus?: SiteStatus;
+  /** The list is filtered to one supplier, so the website's rate may be off screen. */
+  oneSupplier?: boolean;
   country?: string;
   // Per-hotel control row (transfer cost) + the search occupancy, so a
   // room-only rate can show the transfer surcharge a transfer-bundled
@@ -6341,9 +6372,16 @@ function RoomGroupedRates({
       // Size in m² for the room-size filter: the first rate that states one
       // (same room across the group). Null when the supplier gives none.
       const sqm = list.find(r => r.roomSize)?.roomSize?.sqmMin ?? null;
-      return { name, rates: ordered, recommendedKey, sellBySig, supplierCount, sqm };
+      // The cheapest rate the website shows for this room, from the full list:
+      // the filters above are for consultants, not for the website.
+      let site: { rate: AdminRate; amount: number } | null = null;
+      for (const r of list) {
+        const amount = sitePriceOf(r, b2cAudBySig);
+        if (amount != null && (!site || amount < site.amount)) site = { rate: r, amount };
+      }
+      return { name, rates: ordered, recommendedKey, sellBySig, supplierCount, sqm, site };
     });
-  }, [rates, comparing, roomMap]);
+  }, [rates, comparing, roomMap, b2cAudBySig]);
   // Room-size filter (Tina books by size when room names are ambiguous).
   // Rooms with no stated size are hidden while a minimum is set, and counted
   // so it is clear they were not ruled out by size.
@@ -6507,6 +6545,8 @@ function RoomGroupedRates({
         } else if (comparing) {
           const sigs: string[] = [];
           visibleRates = g.rates.filter(r => {
+            // The website's rate is never behind "show more".
+            if (r.rateKey === g.site?.rate.rateKey) return true;
             const sig = planSigOf(r);
             if (!sigs.includes(sig)) {
               if (sigs.length >= 3) return false;
@@ -6614,6 +6654,7 @@ function RoomGroupedRates({
                     )}
                   </div>
                 </div>
+                {(g.site || !oneSupplier) && <SiteLine status={siteStatus} site={g.site} />}
                 {inWhy && trace && (
                   <div style={{
                     marginBottom: 10, padding: '8px 10px', borderRadius: 6,
@@ -6756,6 +6797,11 @@ function RoomGroupedRates({
                       // the FX and their own currency is the real cost — true
                       // for Hummingbird, which genuinely prices in USD.
                       const nativeIsReal = r.pricing?.audSource !== 'supplier';
+                      const sitePrice = sitePriceOf(r, b2cAudBySig);
+                      // A member rate whose public twin is on the website: the
+                      // twin's own row carries the blue price.
+                      const memberOfSiteRate = r._channel !== 'b2c' && hasChannelSplit(r.supplier)
+                        && !!b2cAudBySig?.has(channelCmpKey(r));
                       const rowBorder = isRecommended
                         ? '1.5px solid var(--c-accent)'
                         : '1px solid var(--c-line-soft)';
@@ -7116,23 +7162,22 @@ function RoomGroupedRates({
                                     total, the way Hummingbird's bundled transfer does,
                                     so the two suppliers' rows compare like for like
                                     (Tina, 25 Nov 2026). */}
-                                {/* websiteSellable false: the supplier is staff only
-                                    (Go Travel until it goes public), so there is no
-                                    website price to show. */}
-                                {r._channel === 'cug' || r.websiteSellable === false ? (
+                                {/* Blue = on the website now, every fee in (markup, card
+                                    fee, transfer and city tax paid at the resort), with
+                                    the supplier named. Only rates the booking engine says
+                                    the hotel page shows (Tanmay, 23 Dec 2026: The Nautilus
+                                    had a "Website" price the website never showed). */}
+                                {sitePrice != null ? (
+                                  <WebsitePrice amount={sitePrice} supplier={r.supplier} />
+                                ) : (
                                   <>
                                     <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
                                       {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
                                     </div>
-                                    {r.websiteSellable === false && (
-                                      <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not sold on the website</div>
+                                    {(siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
+                                      <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not on the website</div>
                                     )}
                                   </>
-                                ) : (
-                                  // Blue = what the public sees on the website, every
-                                  // fee in (markup, card fee, transfer and city tax
-                                  // paid at the resort). Tina/Murali, 18 Dec 2026.
-                                  <WebsitePrice amount={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0)} />
                                 )}
                                 {r.transferAtHotel?.aud != null && (
                                   <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5 }}>
@@ -7191,21 +7236,6 @@ function RoomGroupedRates({
                               );
                             })()}
                             {r._channel !== 'b2c' && <MemberPriceLines members={presentation?.members} rateKey={r.rateKey} />}
-                            {(() => {
-                              // What the hotel page on the website charges for this
-                              // room and meal plan. A member row is the closed user
-                              // group price, which the website never shows, so
-                              // without this line the two looked like a pricing
-                              // bug. Hidden until the public prices have loaded.
-                              if (r._channel !== 'cug' || !b2cAudBySig || b2cAudBySig.size === 0 || !r.pricing.aud) return null;
-                              const web = b2cAudBySig.get(channelCmpKey(r));
-                              return (
-                                web != null ? <WebsitePrice amount={web} small /> : (
-                                  <div title="The public hotel page has no non-member rate for this room and meal plan"
-                                    style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not sold on the website</div>
-                                )
-                              );
-                            })()}
                             {(() => {
                               // Compare hint: on a Member row, show how much
                               // cheaper (or dearer) it is than its Non-Member twin.
@@ -7623,18 +7653,35 @@ const SELL_FIG: React.CSSProperties = { whiteSpace: 'nowrap' };
 /** The total a guest sees on the public website for a rate, all fees in.
  *  Always blue on a blue background, so it is never mixed up with net,
  *  member or supplier figures. */
-function WebsitePrice({ amount, small }: { amount: number; small?: boolean }) {
+function WebsitePrice({ amount, supplier }: { amount: number; supplier?: string }) {
   return (
     <div title="What the public sees on the website: markup, card fee, and any transfer or city tax paid at the hotel are all in"
       style={{
-        display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', marginTop: small ? 3 : 0,
-        padding: small ? '2px 6px' : '3px 8px', borderRadius: 6,
+        display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end',
+        padding: '3px 8px', borderRadius: 6,
         background: '#e8f0fe', border: '1px solid #aecbfa', color: '#1a56db', whiteSpace: 'nowrap',
       }}>
-      <span style={{ fontSize: small ? 9 : 9.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#3b6fd8' }}>Website</span>
-      <span style={{ fontSize: small ? 12 : 14.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-        {fmtMoney(amount)} <span style={{ fontSize: small ? 9.5 : 10.5, fontWeight: 600 }}>AUD</span>
+      <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#2f5fc4' }}>
+        Website{supplier ? ` · ${supplierName(supplier)}` : ''}
       </span>
+      <span style={{ fontSize: 14.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+        {fmtMoney(amount)} <span style={{ fontSize: 10.5, fontWeight: 600 }}>AUD</span>
+      </span>
+    </div>
+  );
+}
+/** One line per room: what the website shows for it, or that it shows nothing. */
+function SiteLine({ status, site }: { status: SiteStatus; site: { rate: AdminRate; amount: number } | null }) {
+  const muted = (text: string) => <div style={{ fontSize: 12, color: 'var(--c-fg-soft)', marginBottom: 8 }}>{text}</div>;
+  if (status === 'loading') return muted('Checking the website price…');
+  if (status === 'failed') return muted('Website price not available right now.');
+  if (!site) return muted('Not on the website for these dates.');
+  const { rate, amount } = site;
+  const plan = rate.ratePlan ? (MEAL_PLAN_CHOICES.find((c) => c.value === rate.ratePlan)?.label || rate.ratePlan) : 'Room only';
+  return (
+    <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginBottom: 8 }}>
+      <strong style={{ color: '#1a56db' }}>On the website: {fmtMoney(amount)} AUD</strong>
+      {' · '}{supplierName(rate.supplier)}{' · '}{plan}{rate.onRequest ? ' · On request' : ''}
     </div>
   );
 }
