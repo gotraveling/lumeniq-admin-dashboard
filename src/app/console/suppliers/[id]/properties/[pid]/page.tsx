@@ -11,7 +11,7 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadPhotos, smallNote } from '@/lib/photoUpload';
 import RatesCalendar from './RatesCalendar';
 import RoomsEditor from './RoomsEditor';
@@ -42,9 +42,10 @@ function AddressSearch({ onPick }: { onPick: (patch: Record<string, string>) => 
   const [q, setQ] = useState('');
   const [list, setList] = useState<Suggestion[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const picked = useRef('');
   const [session] = useState(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())));
   useEffect(() => {
-    if (q.trim().length < 4) { setList([]); return; }
+    if (q.trim().length < 4 || q === picked.current) { setList([]); return; }
     const t = setTimeout(async () => {
       try {
         const r = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
@@ -63,7 +64,7 @@ function AddressSearch({ onPick }: { onPick: (patch: Record<string, string>) => 
   }, [q, session]);
 
   const pick = async (s: Suggestion) => {
-    setList([]); setQ(s.text);
+    picked.current = s.text; setList([]); setQ(s.text);
     try {
       const r = await fetch(`https://places.googleapis.com/v1/places/${s.id}?sessionToken=${session}`, {
         headers: { 'X-Goog-Api-Key': PLACES_KEY, 'X-Goog-FieldMask': 'location,addressComponents' },
