@@ -32,6 +32,82 @@ const DETAIL_FIELDS = [
 
 const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+// Google address search (Places API, key CONSOLE_PLACES_KEY: works only from
+// the console). Picking a suggestion fills the address and the map position,
+// so nobody has to copy numbers out of Google Maps (Tina, 23 Dec 2026).
+const PLACES_KEY = process.env.NEXT_PUBLIC_GOOGLE_PLACES_KEY || '';
+type Suggestion = { id: string; text: string };
+
+function AddressSearch({ onPick }: { onPick: (patch: Record<string, string>) => void }) {
+  const [q, setQ] = useState('');
+  const [list, setList] = useState<Suggestion[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [session] = useState(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())));
+  useEffect(() => {
+    if (q.trim().length < 4) { setList([]); return; }
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': PLACES_KEY },
+          body: JSON.stringify({ input: q, sessionToken: session }),
+        });
+        const d = await r.json();
+        if (!r.ok) { setMsg(d?.error?.message || 'Address search is not working.'); return; }
+        setMsg(null);
+        setList((d.suggestions || []).filter((x: any) => x.placePrediction)
+          .map((x: any) => ({ id: x.placePrediction.placeId, text: x.placePrediction.text.text })).slice(0, 5));
+      } catch { setMsg('Address search is not working.'); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, session]);
+
+  const pick = async (s: Suggestion) => {
+    setList([]); setQ(s.text);
+    try {
+      const r = await fetch(`https://places.googleapis.com/v1/places/${s.id}?sessionToken=${session}`, {
+        headers: { 'X-Goog-Api-Key': PLACES_KEY, 'X-Goog-FieldMask': 'location,addressComponents' },
+      });
+      const d = await r.json();
+      if (!r.ok || !d.location) { setMsg(d?.error?.message || 'Could not read that address.'); return; }
+      const part = (type: string, short = false) => {
+        const c = (d.addressComponents || []).find((x: any) => x.types?.includes(type));
+        return c ? (short ? c.shortText : c.longText) : '';
+      };
+      const street = [part('subpremise'), part('street_number')].filter(Boolean).join('/');
+      onPick({
+        address_line: [street, part('route')].filter(Boolean).join(' '),
+        city: part('locality') || part('postal_town') || part('administrative_area_level_2'),
+        region: part('administrative_area_level_1', true),
+        postcode: part('postal_code'),
+        country: part('country'),
+        latitude: String(d.location.latitude),
+        longitude: String(d.location.longitude),
+      });
+      setMsg('Address and map position filled in. Check them, then Save details.');
+    } catch { setMsg('Could not read that address.'); }
+  };
+
+  if (!PLACES_KEY) return null;
+  return (
+    <div style={{ position: 'relative' }}>
+      <label className="c-label" htmlFor="p-find">Find the address</label>
+      <input id="p-find" name="fc-find" className="c-input" autoComplete="off" placeholder="Start typing the building address, e.g. 1 Sutherland St Cremorne"
+        value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
+      {list.length > 0 && (
+        <ul role="listbox" style={{ position: 'absolute', zIndex: 20, left: 0, right: 0, margin: 0, padding: 4, listStyle: 'none', background: 'var(--c-surface, #fff)', border: '1px solid var(--c-border, #ddd)', borderRadius: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}>
+          {list.map((s) => (
+            <li key={s.id}>
+              <button type="button" onClick={() => void pick(s)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', background: 'none', border: 0, cursor: 'pointer', fontSize: 14 }}>{s.text}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="c-field-help" style={{ marginTop: 4 }}>{msg || 'Pick the address to fill the street, suburb, postcode and map position.'}</div>
+    </div>
+  );
+}
+
 export default function PropertyPage() {
   const { id, pid } = useParams<{ id: string; pid: string }>();
   const [prop, setProp] = useState<Property | null>(null);
@@ -233,6 +309,7 @@ export default function PropertyPage() {
               </div>
             </div>
           </div>
+          <AddressSearch onPick={edit} />
           {text('address_line', 'Street address')}
           <div className="c-settings-pair">
             {text('city', 'City or town')}

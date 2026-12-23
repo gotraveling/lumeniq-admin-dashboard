@@ -7,42 +7,15 @@
 
 steps:
   # Step 1: Build with layer cache
+  # The console's Google address-search key comes from Secret Manager
+  # (CONSOLE_PLACES_KEY, project firstclass-471104 key, console-only).
   - name: 'gcr.io/cloud-builders/docker'
+    entrypoint: 'bash'
     args:
-      - 'build'
-      - '--cache-from'
-      - 'australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:latest'
-      - '-t'
-      - 'australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:$BUILD_ID'
-      - '-t'
-      - 'australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:latest'
-      - '--build-arg'
-      - 'BUILDKIT_INLINE_CACHE=1'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_API_URL=https://booking-engine-api-91901273027.australia-southeast1.run.app'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_HOTEL_API_URL=https://hotel-api-91901273027.australia-southeast1.run.app'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_APP_NAME=LumenIQ'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_COMPANY=EquationX'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyBrhc2KFBKfSTGZa68rd4DBmogHrLySRpU'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=lumeniq-platform.firebaseapp.com'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_PROJECT_ID=lumeniq-platform'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=lumeniq-platform.firebasestorage.app'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=835957076126'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_APP_ID=1:835957076126:web:09d5ea0e0f9a29e0190b8f'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=G-BREWDKNFSV'
-      - '--build-arg'
-      - 'NEXT_PUBLIC_ENVIRONMENT=production'
-      - '.'
+      - '-c'
+      - |
+        docker build --cache-from australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:latest -t australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:$BUILD_ID -t australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:latest --build-arg BUILDKIT_INLINE_CACHE=1 --build-arg NEXT_PUBLIC_API_URL=https://booking-engine-api-91901273027.australia-southeast1.run.app --build-arg NEXT_PUBLIC_HOTEL_API_URL=https://hotel-api-91901273027.australia-southeast1.run.app --build-arg NEXT_PUBLIC_APP_NAME=LumenIQ --build-arg NEXT_PUBLIC_COMPANY=EquationX --build-arg NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyBrhc2KFBKfSTGZa68rd4DBmogHrLySRpU --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=lumeniq-platform.firebaseapp.com --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID=lumeniq-platform --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=lumeniq-platform.firebasestorage.app --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=835957076126 --build-arg NEXT_PUBLIC_FIREBASE_APP_ID=1:835957076126:web:09d5ea0e0f9a29e0190b8f --build-arg NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=G-BREWDKNFSV --build-arg NEXT_PUBLIC_ENVIRONMENT=production --build-arg NEXT_PUBLIC_GOOGLE_PLACES_KEY=$$PLACES_KEY .
+    secretEnv: ['PLACES_KEY']
     id: 'build-image'
 
   - name: 'gcr.io/cloud-builders/docker'
@@ -94,3 +67,8 @@ images:
   - 'australia-southeast1-docker.pkg.dev/travelx-451306/firstclass/hotel-admin-dashboard:latest'
 
 timeout: '900s'
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/travelx-451306/secrets/CONSOLE_PLACES_KEY/versions/latest
+      env: 'PLACES_KEY'
