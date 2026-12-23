@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * A hotel's photos, for components/HotelPhotos.tsx. Passed on to hotel-api with
@@ -15,7 +15,8 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 
 async function pass(request: NextRequest, path: string, init: (by: string) => { method: string; headers?: Record<string, string>; body?: BodyInit }) {
-  const auth = await requireConsoleUser(request);
+  // Anyone on the console may look; only an admin or a content editor may change them.
+  const auth = request.method === 'GET' ? await requireConsoleUser(request) : await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const hotelId = Number(request.nextUrl.searchParams.get('hotelId'));
   if (!Number.isInteger(hotelId) || hotelId <= 0) {

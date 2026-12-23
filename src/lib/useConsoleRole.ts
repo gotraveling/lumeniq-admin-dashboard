@@ -19,6 +19,8 @@ export type ConsoleRole = {
   isCertifier: boolean;
   /** May open Room Mappings without being an admin. */
   isRoomMapper: boolean;
+  /** May edit Editorial Content and Collections without being an admin. */
+  isContentEditor: boolean;
   /** Airfare-only login (role 'airfare'): sees /console/flights only. */
   isAirfare: boolean;
   loading: boolean;
@@ -28,11 +30,12 @@ export function useConsoleRole(): ConsoleRole {
   const [role, setRole] = useState<string | null>(null);
   const [isCertifier, setIsCertifier] = useState(false);
   const [isRoomMapper, setIsRoomMapper] = useState(false);
+  const [isContentEditor, setIsContentEditor] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const unsub = onIdTokenChanged(auth, async (u) => {
-      if (!u) { setRole(null); setIsCertifier(false); setIsRoomMapper(false); setLoading(false); return; }
+      if (!u) { setRole(null); setIsCertifier(false); setIsRoomMapper(false); setIsContentEditor(false); setLoading(false); return; }
       setLoading(true);
       try {
         const t = await u.getIdTokenResult();
@@ -46,6 +49,7 @@ export function useConsoleRole(): ConsoleRole {
           const me = res.ok ? await res.json() : null;
           setIsCertifier(me?.certifier === true);
           setIsRoomMapper(me?.roomMapper === true);
+          setIsContentEditor(me?.contentEditor === true);
         } catch {
           setIsCertifier(false);
         }
@@ -57,5 +61,5 @@ export function useConsoleRole(): ConsoleRole {
     return () => unsub();
   }, []);
 
-  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, isRoomMapper, isAirfare: isAirfareRole(role), loading };
+  return { role, isAdmin: !isCertifier && !!role && ADMIN_ROLES.has(role), isCertifier, isRoomMapper, isContentEditor, isAirfare: isAirfareRole(role), loading };
 }

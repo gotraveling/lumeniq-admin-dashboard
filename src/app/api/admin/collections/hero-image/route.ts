@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Collection header images on hotel-api, one folder per collection.
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const folder = request.nextUrl.searchParams.get('folder') || '';
   try {

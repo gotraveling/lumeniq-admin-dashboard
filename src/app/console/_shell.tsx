@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
+import { contentEditorMayOpen } from '@/lib/contentEditorPolicy';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { useCrumbNameMap } from '@/lib/consoleCrumbs';
 import { ArrowLeftRight, MessageCircle,
@@ -130,8 +131,10 @@ function consultantMayAccess(pathname: string): boolean {
 }
 
 /** Whether a menu item is shown to this login (the menu and the home page shortcuts use it). */
-export function mayOpen(it: { href: string; adminOnly?: boolean }, isAdmin: boolean, isRoomMapper: boolean) {
-  return isAdmin || !it.adminOnly || (isRoomMapper && it.href === '/console/hotels/room-mappings');
+export function mayOpen(it: { href: string; adminOnly?: boolean }, isAdmin: boolean, isRoomMapper: boolean, isContentEditor = false) {
+  return isAdmin || !it.adminOnly
+    || (isRoomMapper && it.href === '/console/hotels/room-mappings')
+    || (isContentEditor && contentEditorMayOpen(it.href));
 }
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
@@ -139,7 +142,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const crumbNames = useCrumbNameMap();
   const router = useRouter();
   const [user, loading] = useAuthState(auth);
-  const { isAdmin, isCertifier, isRoomMapper, isAirfare, loading: roleLoading } = useConsoleRole();
+  const { isAdmin, isCertifier, isRoomMapper, isContentEditor, isAirfare, loading: roleLoading } = useConsoleRole();
   // Logins that see one area only, and where that area is.
   const scopedOpen = isCertifier ? certifierMayOpen : isAirfare ? airfareMayOpen : null;
   const scopedHome = isCertifier ? '/console/hotelbeds' : '/console/flights';
@@ -175,10 +178,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       return;
     }
     const mapperPage = isRoomMapper && pathname.startsWith('/console/hotels/room-mappings');
-    if (!isAdmin && !mapperPage && !consultantMayAccess(pathname)) {
+    const editorPage = isContentEditor && contentEditorMayOpen(pathname);
+    if (!isAdmin && !mapperPage && !editorPage && !consultantMayAccess(pathname)) {
       router.replace('/console/hotels/search');
     }
-  }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, isAirfare, pathname, router]);
+  }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, isContentEditor, isAirfare, pathname, router]);
 
   // The nav is its own scroll area (see .c-nav in _console.css). Bring the
   // current page's link into view inside it, without moving the page itself.
@@ -240,7 +244,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             // Hide admin-only items (and any section left empty) from
             // consultants. A certifier sees the Hotelbeds item only.
             const items = section.items.filter((it) =>
-              scopedOpen ? scopedOpen(it.href) : mayOpen(it, isAdmin, isRoomMapper));
+              scopedOpen ? scopedOpen(it.href) : mayOpen(it, isAdmin, isRoomMapper, isContentEditor));
             if (items.length === 0) return null;
             return (
             <div key={section.section}>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Per-hotel editorial overrides + tags proxy.
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const hotelId = request.nextUrl.searchParams.get('hotelId');
   if (!hotelId) {

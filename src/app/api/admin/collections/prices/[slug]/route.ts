@@ -1,4 +1,4 @@
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireContentEditor } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 const BOOKING_API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://booking-engine-api-91901273027.australia-southeast1.run.app';
@@ -14,7 +14,7 @@ export const maxDuration = 300;
  * published collections).
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { slug } = await params;
   try {

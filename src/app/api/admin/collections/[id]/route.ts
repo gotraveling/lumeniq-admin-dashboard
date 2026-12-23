@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /** Update collection meta (PUT) / delete a collection (DELETE). See ../route.ts. */
 const HOTEL_API_URL = process.env.HOTEL_API_URL
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { id } = await params;
   try {
@@ -49,7 +49,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { id } = await params;
   try {

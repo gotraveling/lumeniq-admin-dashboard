@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Server-side proxy for the collections editor (/console/hotels/collections).
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   try {
     const body = await request.json();

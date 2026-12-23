@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Single-hotel collection membership proxy.
@@ -17,7 +17,7 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
 const ADMIN_KEY = process.env.COLLECTIONS_ADMIN_KEY || '';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; hotelId: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { id, hotelId } = await params;
   try {
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string; hotelId: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { id, hotelId } = await params;
   try {

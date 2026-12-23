@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Destination places proxy (Collections -> Places). Forwards to
@@ -12,7 +12,7 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
 const ADMIN_KEY = process.env.COLLECTIONS_ADMIN_KEY || '';
 
 export async function forwardPlaces(request: NextRequest, path: string, method: string) {
-  const auth = await requireConsoleUser(request);
+  const auth = method === 'GET' ? await requireConsoleUser(request) : await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   try {
     const body = method === 'GET' || method === 'DELETE' ? undefined : await request.text();

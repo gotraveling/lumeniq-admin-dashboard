@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleAdmin, requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * hotel-api's editorial, visibility and old pricing endpoints, for pages that
@@ -11,12 +11,16 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL || process.env.NEXT_PUBLIC_HOTEL
 const AREAS = new Set(['editorial', 'visibility', 'pricing']);
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  const auth = await requireConsoleUser(req);
-  if ('response' in auth) return auth.response;
   const { path } = await ctx.params;
   if (!AREAS.has(path[0]) || path.some((p) => !/^[\w-]+$/.test(p))) {
     return NextResponse.json({ success: false, error: 'not found' }, { status: 404 });
   }
+  // Reads: any console login. Editorial changes: an admin or a content editor.
+  // Visibility and pricing changes: an admin only.
+  const auth = req.method === 'GET' ? await requireConsoleUser(req)
+    : path[0] === 'editorial' ? await requireContentEditor(req)
+    : await requireConsoleAdmin(req);
+  if ('response' in auth) return auth.response;
   try {
     const body = req.method === 'GET' ? '' : await req.text();
     const r = await fetch(`${HOTEL_API_URL}/api/${path.join('/')}${req.nextUrl.search}`, {

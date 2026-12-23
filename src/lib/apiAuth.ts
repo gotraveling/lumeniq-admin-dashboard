@@ -4,6 +4,7 @@ import { getApps, initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { isCertifierEmail, certifierMayCall } from './certifierPolicy';
 import { isRoomMapperEmail } from './roomMapperPolicy';
+import { isContentEditorEmail } from './contentEditorPolicy';
 import { isStaff } from './staffPolicy';
 import { isAirfareRole, airfareMayCall } from './airfarePolicy';
 
@@ -49,6 +50,8 @@ export type ConsoleUser = {
   certifier: boolean;
   /** Not an admin, but may use Room Mappings (roomMapperPolicy). */
   roomMapper: boolean;
+  /** Not an admin, but may edit Editorial Content and Collections (contentEditorPolicy). */
+  contentEditor: boolean;
   /** FirstClass staff: a role claim or a verified @firstclass.com.au address (staffPolicy). */
   staff: boolean;
 };
@@ -80,6 +83,7 @@ export async function getConsoleUser(request: NextRequest): Promise<ConsoleUser 
       role: certifier ? null : (typeof decoded.role === 'string' ? decoded.role : null),
       certifier,
       roomMapper: !certifier && isRoomMapperEmail(decoded.email),
+      contentEditor: !certifier && isContentEditorEmail(decoded.email),
       staff: !certifier && isStaff(decoded),
     };
   } catch {
@@ -159,4 +163,22 @@ export async function requireConsoleAdmin(request: NextRequest): Promise<{ user:
   if ('response' in auth) return auth;
   if (auth.user.admin || ADMIN_ROLES.has(auth.user.role || '')) return auth;
   return { response: NextResponse.json({ success: false, error: 'Only an admin can use this page.' }, { status: 403 }) };
+}
+
+const isAdminUser = (u: ConsoleUser) => u.admin || ADMIN_ROLES.has(u.role || '');
+
+/**
+ * requireConsoleUser, and an admin or a content editor (contentEditorPolicy).
+ * For the routes that change Editorial Content or Collections. With
+ * allowRoomMapper, a room mapper passes too (room photos).
+ */
+export async function requireContentEditor(
+  request: NextRequest,
+  opts: { allowRoomMapper?: boolean } = {}
+): Promise<{ user: ConsoleUser } | { response: NextResponse }> {
+  const auth = await requireConsoleUser(request);
+  if ('response' in auth) return auth;
+  const u = auth.user;
+  if (isAdminUser(u) || u.contentEditor || (opts.allowRoomMapper && u.roomMapper)) return auth;
+  return { response: NextResponse.json({ success: false, error: 'Only an admin or a content editor can change this.' }, { status: 403 }) };
 }

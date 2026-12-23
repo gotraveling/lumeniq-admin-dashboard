@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Save changes to a collection's hotels and sections: one action per change,
@@ -11,7 +11,7 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const { id } = await params;
   try {

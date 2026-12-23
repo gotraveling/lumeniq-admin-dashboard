@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Photos staff put on a hotel's rooms, for components/RoomPhotos.tsx. Admins
@@ -14,14 +14,11 @@ import { requireConsoleUser } from '@/lib/apiAuth';
 const HOTEL_API_URL = process.env.HOTEL_API_URL
   || process.env.NEXT_PUBLIC_HOTEL_API_URL
   || 'https://hotel-api-91901273027.australia-southeast1.run.app';
-const ADMIN_ROLES = new Set(['super_admin', 'admin', 'firstclass_admin']);
 
 async function pass(request: NextRequest, path: (hotelId: number) => string, init: (by: string) => RequestInit) {
-  const auth = await requireConsoleUser(request);
+  // Anyone on the console may look; only an admin or a content editor may change them.
+  const auth = request.method === 'GET' ? await requireConsoleUser(request) : await requireContentEditor(request);
   if ('response' in auth) return auth.response;
-  if (!auth.user.admin && !ADMIN_ROLES.has(auth.user.role || '')) {
-    return NextResponse.json({ success: false, error: 'Only an admin can change room photos.' }, { status: 403 });
-  }
   const lost = request.nextUrl.searchParams.get('lost') === '1';
   const hotelId = Number(request.nextUrl.searchParams.get('hotelId'));
   if (!lost && (!Number.isInteger(hotelId) || hotelId <= 0)) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireContentEditor } from '@/lib/apiAuth';
 
 /**
  * Saves a hotel's extra services (title + the details the guest sees when they
@@ -14,7 +14,7 @@ const HOTEL_API_URL = process.env.HOTEL_API_URL
 const ADMIN_KEY = process.env.COLLECTIONS_ADMIN_KEY || '';
 
 export async function PUT(request: NextRequest) {
-  const auth = await requireConsoleUser(request);
+  const auth = await requireContentEditor(request);
   if ('response' in auth) return auth.response;
   const hotelId = Number(request.nextUrl.searchParams.get('hotelId'));
   if (!Number.isInteger(hotelId) || hotelId <= 0) {
