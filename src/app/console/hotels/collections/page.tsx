@@ -210,7 +210,7 @@ interface CollectionFull {
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
-  travelGuideLabel?: string; travelGuideUrl?: string;
+  travelGuideLabel?: string; travelGuideUrl?: string; travelGuideIntro?: string;
   /** Main place (the Parthenon): each hotel card shows its walk to it, up to
    *  30 minutes. Absent when the hotel-api predates it, and then never sent. */
   nearPlace?: NearPlace | null;
@@ -526,6 +526,7 @@ export default function CollectionsPage() {
         campaignAdvertiseTo: c.campaignAdvertiseTo || null,
         travelGuideLabel: c.travelGuideLabel || null,
         travelGuideUrl: c.travelGuideUrl || null,
+        travelGuideIntro: c.travelGuideIntro || null,
         tags: c.tags || [],
         // Only when the API sent it: an older hotel-api would otherwise have
         // its rule cleared by a save that never saw it.
@@ -1723,6 +1724,7 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
           <div className="c-settings-pair">
             <Field label="Travel guide button text"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
             <Field label="Travel guide link" help="Opens in a new tab."><input className="c-input" value={value.travelGuideUrl || ''} onChange={(e) => set({ travelGuideUrl: e.target.value })} placeholder="https://firstclass.com.au/destination/…" /></Field>
+            <Field label="Travel guide intro" help="Shows at the top of the travel guide box, above the button. Leave empty for the button only."><textarea className="c-input" rows={3} value={value.travelGuideIntro || ''} onChange={(e) => set({ travelGuideIntro: e.target.value })} /></Field>
           </div>
         </SettingsGroup>
 
