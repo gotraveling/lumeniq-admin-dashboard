@@ -47,10 +47,24 @@ export default function PropertyPage() {
     [`/console/suppliers/${id}/properties/${pid}`]: prop.name,
   } : null);
 
-  const take = (p: Property) => {
+  // dirty: details typed but not saved yet. Other saves (Go live, photos)
+  // return the property too, and used to reset the form from it, which wiped
+  // an unsaved description (Tina, 23 Dec 2026). Now only a load or a details
+  // save refills the form.
+  const [dirty, setDirty] = useState(false);
+  const edit = (patch: Record<string, any>) => { setForm((f) => ({ ...f, ...patch })); setDirty(true); };
+  const take = (p: Property, refill = true) => {
     setProp(p);
+    if (!refill) return;
     setForm(Object.fromEntries(DETAIL_FIELDS.map((k) => [k, k === 'amenities' ? (p.amenities || []).join(', ') : (p as any)[k] ?? ''])));
+    setDirty(false);
   };
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const load = useCallback(async () => {
     try {
@@ -78,27 +92,52 @@ export default function PropertyPage() {
   }, [firstRoomId, prop?.status]);
 
   /** Saves, then shows what the catalogue sync said. */
-  const save = async (body: Record<string, unknown>, done: string) => {
+  const save = async (body: Record<string, unknown>, done: string, refill = false) => {
     setBusy(true); setErr(null); setNote(null);
     try {
       const d = await api(`properties/${pid}`, jsonInit('PUT', body));
-      take(d.property); setSync(d.sync);
+      take(d.property, refill); setSync(d.sync);
       if (d.sync?.error) setErr(`Saved, but search was not updated: ${d.sync.error}`);
       else setNote(done);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
-  const saveDetails = () => {
+  /** The details as the API wants them, or a plain message if the map position is wrong. */
+  const detailsBody = (): Record<string, unknown> | string => {
     const body: Record<string, unknown> = {};
     for (const k of DETAIL_FIELDS) {
-      const v = form[k];
+      const v = typeof form[k] === 'string' ? form[k].trim() : form[k];
       body[k] = k === 'amenities' ? String(v || '').split(',').map((s) => s.trim()).filter(Boolean) : v === '' ? null : v;
     }
-    void save(body, 'Details saved.');
+    for (const [k, max, label] of [['latitude', 90, 'Latitude'], ['longitude', 180, 'Longitude']] as const) {
+      if (body[k] == null) continue;
+      const n = Number(body[k]);
+      if (!Number.isFinite(n) || Math.abs(n) > max) return `${label} should be a number between -${max} and ${max}, for example ${k === 'latitude' ? '-33.8268' : '151.2176'}. Paste the pair Google Maps copies into either box.`;
+      body[k] = n;
+    }
+    return body;
   };
 
-  const setStatus = (status: 'draft' | 'live') =>
-    void save({ status }, status === 'live' ? 'Live: it is in the hotel catalogue and console search now.' : 'Back to draft: removed from search.');
+  const saveDetails = () => {
+    const body = detailsBody();
+    if (typeof body === 'string') { setErr(body); return; }
+    void save(body, 'Details saved.', true);
+  };
+
+  // Go live saves the typed details in the same step, so nothing typed is lost.
+  const setStatus = (status: 'draft' | 'live') => {
+    const body = dirty ? detailsBody() : {};
+    if (typeof body === 'string') { setErr(body); return; }
+    void save({ ...body, status }, status === 'live' ? 'Live: it is in the hotel catalogue and console search now.' : 'Back to draft: removed from search.', dirty);
+  };
+
+  // Google Maps copies "-33.82688, 151.21768". Pasted into either box, it
+  // fills both.
+  const coord = (k: 'latitude' | 'longitude', v: string) => {
+    const pair = v.match(/^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/);
+    if (pair) edit({ latitude: pair[1], longitude: pair[2] });
+    else edit({ [k]: v });
+  };
 
   const onPhotos = async (files: FileList | null, roomId?: number) => {
     if (!files?.length || !prop) return;
@@ -112,7 +151,7 @@ export default function PropertyPage() {
     if (roomId) {
       const room = prop.rooms.find((r) => r.id === roomId);
       const d = await api(`rooms/${roomId}`, jsonInit('PUT', { images: [...(room?.images || []), ...done.map((u) => ({ url: u.url }))] })).catch((e) => { setErr(e.message); return null; });
-      if (d) { take(d.property); setNote(small || 'Photos added.'); }
+      if (d) { take(d.property, false); setNote(small || 'Photos added.'); }
     } else {
       await save({ images: [...prop.images, ...done.map((u) => ({ url: u.url }))] }, small || 'Photos added.');
     }
@@ -134,11 +173,12 @@ export default function PropertyPage() {
     return err ? <div className="c-error">{err}</div> : <div className="c-loading">Loading…</div>;
   }
 
-  const text = (k: string, label: string, opts: { type?: string; placeholder?: string; help?: string } = {}) => (
+  const text = (k: string, label: string, opts: { type?: string; placeholder?: string; help?: string; inputMode?: 'decimal' } = {}) => (
     <div>
       <label className="c-label" htmlFor={`p-${k}`}>{label}</label>
-      <input id={`p-${k}`} className="c-input" type={opts.type || 'text'} placeholder={opts.placeholder}
-        value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} style={{ width: '100%' }} />
+      <input id={`p-${k}`} name={`fc-${k}`} className="c-input" type={opts.type || 'text'} placeholder={opts.placeholder}
+        autoComplete="off" inputMode={opts.inputMode}
+        value={form[k] ?? ''} onChange={(e) => (k === 'latitude' || k === 'longitude') ? coord(k, e.target.value) : edit({ [k]: e.target.value })} style={{ width: '100%' }} />
       {opts.help && <div className="c-field-help" style={{ marginTop: 4 }}>{opts.help}</div>}
     </div>
   );
@@ -179,14 +219,14 @@ export default function PropertyPage() {
             <div className="c-settings-pair">
               <div>
                 <label className="c-label" htmlFor="p-type">Type</label>
-                <select id="p-type" className="c-select" value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} style={{ width: '100%' }}>
+                <select id="p-type" className="c-select" value={form.property_type} onChange={(e) => edit({ property_type: e.target.value })} style={{ width: '100%' }}>
                   <option value="apartment">Apartment</option>
                   <option value="hotel">Hotel</option>
                 </select>
               </div>
               <div>
                 <label className="c-label" htmlFor="p-stars">Stars</label>
-                <select id="p-stars" className="c-select" value={form.star_rating ? String(Number(form.star_rating)) : ''} onChange={(e) => setForm({ ...form, star_rating: e.target.value })} style={{ width: '100%' }}>
+                <select id="p-stars" className="c-select" value={form.star_rating ? String(Number(form.star_rating)) : ''} onChange={(e) => edit({ star_rating: e.target.value })} style={{ width: '100%' }}>
                   <option value="">None</option>
                   {['3', '3.5', '4', '4.5', '5'].map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
@@ -203,13 +243,13 @@ export default function PropertyPage() {
             {text('country', 'Country')}
           </div>
           <div className="c-settings-pair">
-            {text('latitude', 'Latitude', { type: 'number', placeholder: '-33.8688' })}
-            {text('longitude', 'Longitude', { type: 'number', placeholder: '151.2093', help: 'Right-click the place in Google Maps to copy both numbers.' })}
+            {text('latitude', 'Latitude', { inputMode: 'decimal', placeholder: '-33.8688' })}
+            {text('longitude', 'Longitude', { inputMode: 'decimal', placeholder: '151.2093', help: 'Right-click the place in Google Maps, click the two numbers at the top to copy them, and paste into either box.' })}
           </div>
           {mapLink && <a href={mapLink} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: 'var(--c-accent)', textDecoration: 'underline', width: 'fit-content' }}>Check this position on Google Maps</a>}
           <div>
             <label className="c-label" htmlFor="p-desc">Description</label>
-            <textarea id="p-desc" className="c-input" rows={6} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: '100%' }} />
+            <textarea id="p-desc" name="fc-description" className="c-input" rows={6} autoComplete="off" value={form.description ?? ''} onChange={(e) => edit({ description: e.target.value })} style={{ width: '100%' }} />
           </div>
           {text('amenities', 'Facilities', { placeholder: 'Pool, Wi-Fi, Parking, Kitchen', help: 'Separate with commas.' })}
           <div className="c-settings-pair">
@@ -255,7 +295,7 @@ export default function PropertyPage() {
         </div>
       </div>
 
-      <RoomsEditor prop={prop} busy={busy} onChange={(p) => take(p)} onError={setErr} onNote={setNote} onPhotos={onPhotos} />
+      <RoomsEditor prop={prop} busy={busy} onChange={(p) => take(p, false)} onError={setErr} onNote={setNote} onPhotos={onPhotos} />
 
       <RatesCalendar prop={prop} onError={setErr} />
 
