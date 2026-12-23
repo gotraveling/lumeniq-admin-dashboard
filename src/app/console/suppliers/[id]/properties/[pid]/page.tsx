@@ -129,12 +129,37 @@ export default function PropertyPage() {
   // an unsaved description (Tina, 23 Dec 2026). Now only a load or a details
   // save refills the form.
   const [dirty, setDirty] = useState(false);
-  const edit = (patch: Record<string, any>) => { setForm((f) => ({ ...f, ...patch })); setDirty(true); };
-  const take = (p: Property, refill = true) => {
+  // Boxes whose value could not be saved, with the reason. The rest of the
+  // details still save, so one wrong box never throws away the description.
+  const [bad, setBad] = useState<Record<string, string>>({});
+  const draftKey = `fc-property-draft-${pid}`;
+  const edit = (patch: Record<string, any>) => {
+    setForm((f) => ({ ...f, ...patch })); setDirty(true);
+    setBad((b) => { const n = { ...b }; for (const k of Object.keys(patch)) delete n[k]; return n; });
+  };
+  const fromServer = (p: Property) => Object.fromEntries(DETAIL_FIELDS.map((k) => [k, k === 'amenities' ? (p.amenities || []).join(', ') : (p as any)[k] ?? '']));
+  /** keep: typed values to put back over the saved ones (the boxes that did not save). */
+  const take = (p: Property, refill = true, keep: Record<string, any> = {}) => {
     setProp(p);
     if (!refill) return;
-    setForm(Object.fromEntries(DETAIL_FIELDS.map((k) => [k, k === 'amenities' ? (p.amenities || []).join(', ') : (p as any)[k] ?? ''])));
-    setDirty(false);
+    setForm({ ...fromServer(p), ...keep });
+    const still = Object.keys(keep).length > 0;
+    setDirty(still);
+    if (!still) { try { localStorage.removeItem(draftKey); } catch { /* private mode */ } }
+  };
+
+  // Draft copy in this browser while typing. If a save fails, the tab closes
+  // or the computer restarts, the typing comes back on the next visit.
+  useEffect(() => {
+    if (!dirty) return;
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), form })); } catch { /* full or private */ } }, 500);
+    return () => clearTimeout(t);
+  }, [dirty, form, draftKey]);
+  const [restored, setRestored] = useState<number | null>(null);
+  const discardDraft = () => {
+    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    if (prop) { setForm(fromServer(prop)); setDirty(false); setBad({}); }
+    setRestored(null);
   };
   useEffect(() => {
     if (!dirty) return;
@@ -147,6 +172,13 @@ export default function PropertyPage() {
     try {
       const [p, h] = await Promise.all([api(`properties/${pid}`), api(`holds?propertyId=${pid}`)]);
       take(p); setHolds(h);
+      try {
+        const saved = JSON.parse(localStorage.getItem(`fc-property-draft-${pid}`) || 'null');
+        const server = fromServer(p);
+        if (saved?.form && DETAIL_FIELDS.some((k) => String(saved.form[k] ?? '') !== String(server[k] ?? ''))) {
+          setForm({ ...server, ...saved.form }); setDirty(true); setRestored(saved.at || Date.now());
+        }
+      } catch { /* no draft */ }
     } catch (e: any) { setErr(e.message); }
   }, [pid]);
   useEffect(() => { void load(); }, [load]);
@@ -169,19 +201,23 @@ export default function PropertyPage() {
   }, [firstRoomId, prop?.status]);
 
   /** Saves, then shows what the catalogue sync said. */
-  const save = async (body: Record<string, unknown>, done: string, refill = false) => {
+  const save = async (body: Record<string, unknown>, done: string, refill = false, keep: Record<string, any> = {}): Promise<boolean> => {
     setBusy(true); setErr(null); setNote(null);
     try {
       const d = await api(`properties/${pid}`, jsonInit('PUT', body));
-      take(d.property, refill); setSync(d.sync);
+      take(d.property, refill, keep); setSync(d.sync);
+      if (refill) setRestored(null);
       if (d.sync?.error) setErr(`Saved, but search was not updated: ${d.sync.error}`);
       else setNote(done);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+      return true;
+    } catch (e: any) { setErr(`Not saved: ${e.message}. Your typing is still here and kept in this browser.`); return false; } finally { setBusy(false); }
   };
 
-  /** The details as the API wants them, or a plain message if the map position is wrong. */
-  const detailsBody = (): Record<string, unknown> | string => {
+  /** The details as the API wants them. A wrong box is left out (and listed
+   *  in wrong) so everything else still saves. */
+  const detailsBody = () => {
     const body: Record<string, unknown> = {};
+    const wrong: Record<string, string> = {};
     for (const k of DETAIL_FIELDS) {
       const v = typeof form[k] === 'string' ? form[k].trim() : form[k];
       body[k] = k === 'amenities' ? String(v || '').split(',').map((s) => s.trim()).filter(Boolean) : v === '' ? null : v;
@@ -189,23 +225,28 @@ export default function PropertyPage() {
     for (const [k, max, label] of [['latitude', 90, 'Latitude'], ['longitude', 180, 'Longitude']] as const) {
       if (body[k] == null) continue;
       const n = Number(body[k]);
-      if (!Number.isFinite(n) || Math.abs(n) > max) return `${label} should be a number between -${max} and ${max}, for example ${k === 'latitude' ? '-33.8268' : '151.2176'}. Paste the pair Google Maps copies into either box.`;
-      body[k] = n;
+      if (!Number.isFinite(n) || Math.abs(n) > max) {
+        wrong[k] = `${label} should be a number between -${max} and ${max}, for example ${k === 'latitude' ? '-33.8268' : '151.2176'}. Use Find the address, or paste the pair Google Maps copies.`;
+        delete body[k];
+      } else body[k] = n;
     }
-    return body;
+    return { body, wrong };
   };
 
-  const saveDetails = () => {
-    const body = detailsBody();
-    if (typeof body === 'string') { setErr(body); return; }
-    void save(body, 'Details saved.', true);
+  const saveDetails = async () => {
+    const { body, wrong } = detailsBody();
+    const keep = Object.fromEntries(Object.keys(wrong).map((k) => [k, form[k]]));
+    const n = Object.keys(wrong).length;
+    const ok = await save(body, n ? `Saved everything except the ${Object.keys(wrong).join(' and ')}. Fix the red box and save again.` : 'Details saved.', true, keep);
+    if (ok) setBad(wrong);
+    return ok && !n;
   };
 
-  // Go live saves the typed details in the same step, so nothing typed is lost.
-  const setStatus = (status: 'draft' | 'live') => {
-    const body = dirty ? detailsBody() : {};
-    if (typeof body === 'string') { setErr(body); return; }
-    void save({ ...body, status }, status === 'live' ? 'Live: it is in the hotel catalogue and console search now.' : 'Back to draft: removed from search.', dirty);
+  // Go live saves the typed details first, so a refusal to go live never
+  // loses them.
+  const setStatus = async (status: 'draft' | 'live') => {
+    if (dirty && !(await saveDetails())) return;
+    void save({ status }, status === 'live' ? 'Live: it is in the hotel catalogue and console search now.' : 'Back to draft: removed from search.');
   };
 
   // Google Maps copies "-33.82688, 151.21768". Pasted into either box, it
@@ -255,8 +296,11 @@ export default function PropertyPage() {
       <label className="c-label" htmlFor={`p-${k}`}>{label}</label>
       <input id={`p-${k}`} name={`fc-${k}`} className="c-input" type={opts.type || 'text'} placeholder={opts.placeholder}
         autoComplete="off" inputMode={opts.inputMode}
-        value={form[k] ?? ''} onChange={(e) => (k === 'latitude' || k === 'longitude') ? coord(k, e.target.value) : edit({ [k]: e.target.value })} style={{ width: '100%' }} />
-      {opts.help && <div className="c-field-help" style={{ marginTop: 4 }}>{opts.help}</div>}
+        aria-invalid={bad[k] ? true : undefined}
+        value={form[k] ?? ''} onChange={(e) => (k === 'latitude' || k === 'longitude') ? coord(k, e.target.value) : edit({ [k]: e.target.value })}
+        style={{ width: '100%', ...(bad[k] ? { borderColor: 'var(--c-danger, #c0392b)', boxShadow: '0 0 0 1px var(--c-danger, #c0392b)' } : {}) }} />
+      {bad[k] && <div className="c-field-help" style={{ marginTop: 4, color: 'var(--c-danger, #c0392b)' }}>{bad[k]}</div>}
+      {opts.help && !bad[k] && <div className="c-field-help" style={{ marginTop: 4 }}>{opts.help}</div>}
     </div>
   );
 
@@ -279,11 +323,17 @@ export default function PropertyPage() {
             <Link className="c-btn" href={`/console/hotels/search?hotelId=${prop.hotel_id}${firstStay ? `&checkIn=${firstStay.checkIn}&checkOut=${firstStay.checkOut}&adults=2` : ''}`}>Find in search</Link>
           )}
           {live
-            ? <button className="c-btn" disabled={busy} onClick={() => setStatus('draft')}>Set to draft</button>
-            : <button className="c-btn c-btn-primary" disabled={busy} onClick={() => setStatus('live')}>Go live</button>}
+            ? <button className="c-btn" disabled={busy} onClick={() => void setStatus('draft')}>Set to draft</button>
+            : <button className="c-btn c-btn-primary" disabled={busy} onClick={() => void setStatus('live')}>Go live</button>}
         </div>
       </div>
 
+      {restored && (
+        <div role="status" className="c-card" style={{ marginBottom: 16, padding: '10px 14px', fontSize: 13.5, display: 'flex', gap: 12, alignItems: 'center' }}>
+          <span>Your unsaved changes from {new Date(restored).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} are back in the form. Click Save details to keep them.</span>
+          <button className="c-btn c-btn-ghost" onClick={discardDraft}>Discard them</button>
+        </div>
+      )}
       {err && <div className="c-error" style={{ marginBottom: 16 }}>{err}</div>}
       {note && <div role="status" style={{ marginBottom: 16, fontSize: 13.5, color: 'var(--c-success)' }}>{note}</div>}
       {prop.sync_error && !err && <div className="c-error" style={{ marginBottom: 16 }}>Not in search: {prop.sync_error}</div>}
@@ -339,7 +389,7 @@ export default function PropertyPage() {
             {text('contact_phone', 'Property phone', { type: 'tel' })}
           </div>
           {text('linked_hotel_id', 'Same place as hotel ID', { type: 'number', help: 'Only if we already list this property from another supplier. Search then shows both suppliers\u2019 rates on one hotel.' })}
-          <div><button className="c-btn c-btn-primary" disabled={busy} onClick={saveDetails}>Save details</button></div>
+          <div><button className="c-btn c-btn-primary" disabled={busy} onClick={() => void saveDetails()}>Save details</button>{dirty && <span style={{ marginLeft: 12, fontSize: 13, color: 'var(--c-fg-soft)' }}>Unsaved changes</span>}</div>
         </div>
       </div>
 
