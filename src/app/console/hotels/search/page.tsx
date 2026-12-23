@@ -3523,7 +3523,8 @@ function rateHasPhrase(r: AdminRate, phrase: string): boolean {
 // "(bed type is subject to availability)") are dropped, so "Classic Double
 // room" is one pick that covers every bed variant. These replaced word
 // fragments ("type is subject", "view full double") Tina could not use
-// (Dec 2026).
+// (Dec 2026). Every name is listed: a cap of 16 hid "Reef Villa with Pool" at
+// Waldorf Maldives, so she could not pick it.
 function cleanRoomName(name: string): string {
   return String(name || '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ')
     .replace(/\s+/g, ' ').replace(/[\s,\-–]+$/, '').trim();
@@ -3539,7 +3540,6 @@ function roomNamePicks(names: string[]): string[] {
   }
   return Array.from(byWords.values())
     .sort((a, b) => a.label.localeCompare(b.label))
-    .slice(0, 16)
     .map((x) => x.label);
 }
 
