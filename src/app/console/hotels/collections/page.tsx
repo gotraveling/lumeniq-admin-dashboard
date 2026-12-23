@@ -210,7 +210,7 @@ interface CollectionFull {
   intro: string[]; memberBenefit?: string; quoteRef?: string; searchDestination?: string;
   campaignMinStay?: number | null; campaignPackageNights?: number | null;
   campaignAdvertiseFrom?: string | null; campaignAdvertiseTo?: string | null;
-  travelGuideLabel?: string; travelGuideUrl?: string; travelGuideIntro?: string;
+  travelGuideLabel?: string; travelGuideUrl?: string; travelGuideIntro?: string; inclusionsNote?: string;
   /** Main place (the Parthenon): each hotel card shows its walk to it, up to
    *  30 minutes. Absent when the hotel-api predates it, and then never sent. */
   nearPlace?: NearPlace | null;
@@ -527,6 +527,7 @@ export default function CollectionsPage() {
         travelGuideLabel: c.travelGuideLabel || null,
         travelGuideUrl: c.travelGuideUrl || null,
         travelGuideIntro: c.travelGuideIntro || null,
+        inclusionsNote: c.inclusionsNote || null,
         tags: c.tags || [],
         // Only when the API sent it: an older hotel-api would otherwise have
         // its rule cleared by a save that never saw it.
@@ -1720,6 +1721,7 @@ function CollectionEditor({ value, onChange, onSave, onPhotosChanged, onCancel, 
               onChange={(intro) => set({ intro })}
             />
           </Field>
+          <Field label="Offers include line" help="Shows above the hotels, e.g. All our Maldives offers include breakfast, transfers to your resort and city tax. Leave empty for none."><input className="c-input" value={value.inclusionsNote || ''} onChange={(e) => set({ inclusionsNote: e.target.value })} /></Field>
           <Field label="Member benefit line"><input className="c-input" value={value.memberBenefit || ''} onChange={(e) => set({ memberBenefit: e.target.value })} /></Field>
           <div className="c-settings-pair">
             <Field label="Travel guide button text"><input className="c-input" value={value.travelGuideLabel || ''} onChange={(e) => set({ travelGuideLabel: e.target.value })} placeholder="Best of Maldives Travel Guide" /></Field>
