@@ -44,6 +44,8 @@ interface MappingRow {
   status: string;
   /** Why the reviewer was not sure (status 'unsure'). */
   review_note?: string | null;
+  /** Which supplier's room name the site shows for a matched pair; null = Hummingbird's. */
+  display_name?: 'hummingbird' | 'ratehawk' | null;
   updated_at?: string;
   updated_by?: string | null;
 }
@@ -171,7 +173,13 @@ export default function RoomMappingsPage() {
   const hotel = hotels.find((h) => h.hotel_id === selected)
     || hotels.find((h) => rows.some((r) => r.hotel_id === h.hotel_id));
   const toCheck = rows.filter((r) => r.status === 'review_low');
-  const noMatch = rows.filter((r) => r.status === 'hb_only' || r.status === 'rh_only');
+  // A row whose room the supplier no longer lists (renamed or removed since the
+  // match run) has no photos and nothing to match; it goes in its own list.
+  const isOld = (r: MappingRow) => (r.status === 'hb_only' && !!r.hb_room_name && !!rooms.hummingbird && !rooms.hummingbird.includes(r.hb_room_name))
+    || (r.status === 'rh_only' && !!r.rh_room_name && !!rooms.ratehawk && !rooms.ratehawk.some((n) => r.rh_room_name!.startsWith(n)));
+  const unmatched = rows.filter((r) => r.status === 'hb_only' || r.status === 'rh_only');
+  const noMatch = unmatched.filter((r) => !isOld(r));
+  const oldNames = unmatched.filter(isOld);
   const matched = rows.filter((r) => MATCHED.has(r.status));
   const notSame = rows.filter((r) => r.status === 'rejected');
   const unsure = rows.filter((r) => r.status === 'unsure');
@@ -327,7 +335,8 @@ export default function RoomMappingsPage() {
                     hint="Shown as one room in search."
                     rows={matched}
                     render={(row) => (
-                      <PairRow key={row.id} row={row} note={matchedBy(row)} photos={rooms.photos}>
+                      <PairRow key={row.id} row={row} note={matchedBy(row)} photos={rooms.photos} matched
+                               onUseName={(which) => saveRow(row.id, { display_name: which === 'hummingbird' ? null : which })}>
                         <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
                           <X size={13} /> Not the same
                         </button>
@@ -343,6 +352,17 @@ export default function RoomMappingsPage() {
                                used={usedRh} onSave={saveRow} photos={rooms.photos} />
                     )}
                   />
+                  {oldNames.length > 0 && (
+                    <details className="c-card" style={{ padding: 14, marginBottom: 14 }}>
+                      <summary style={{ fontWeight: 600, cursor: 'pointer' }}>Old room names ({oldNames.length})</summary>
+                      <div className="c-page-sub" style={{ margin: '6px 0 10px' }}>
+                        The supplier has renamed or removed these rooms since they were matched, so they have no photos. Nothing to do here.
+                      </div>
+                      <div style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+                        {oldNames.map((r) => <div key={r.id}>{r.hb_room_name || r.rh_room_name}</div>)}
+                      </div>
+                    </details>
+                  )}
                   <Descriptions rooms={rooms} content={content} onSave={saveDescription} />
                 </>
               )}
@@ -469,13 +489,30 @@ function RoomPhotos({ urls }: { urls?: string[] }) {
   );
 }
 
-function RoomName({ supplier, name, photos }: { supplier: string; name: string | null; photos?: Photos }) {
+function RoomName({ supplier, name, photos, fallback, nameChoice }: {
+  supplier: string; name: string | null; photos?: Photos;
+  /** A matched partner's photos, shown when this supplier has none for the room. */
+  fallback?: { label: string; urls?: string[] };
+  /** Matched pairs: whether this name is the one shown, and how to pick it. */
+  nameChoice?: { shown: boolean; onUse: () => void };
+}) {
   const key = supplier === 'Hummingbird' ? 'hummingbird' : 'ratehawk';
+  const own = photos && name ? photosFor(photos[key], name) : undefined;
   return (
     <div style={{ flex: '1 1 220px', minWidth: 0 }}>
       <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', textTransform: 'uppercase', letterSpacing: 0.4 }}>{supplier}</div>
       <div style={{ fontSize: 13.5 }}>{name || '—'}</div>
-      {photos && name ? <RoomPhotos urls={photosFor(photos[key], name)} /> : null}
+      {nameChoice && (nameChoice.shown
+        ? <div style={{ fontSize: 12, color: 'var(--c-accent)', fontWeight: 600, marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={12} /> Name shown</div>
+        : <button className="c-btn" style={{ marginTop: 4, height: 26, fontSize: 12 }} onClick={nameChoice.onUse}>Use this name</button>)}
+      {photos && name ? (
+        own?.length || !fallback?.urls?.length
+          ? <RoomPhotos urls={own} />
+          : <>
+              <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginTop: 4 }}>No photos from {supplier}. {fallback.label} photos:</div>
+              <RoomPhotos urls={fallback.urls} />
+            </>
+      ) : null}
     </div>
   );
 }
@@ -496,11 +533,23 @@ function NotSureButton({ onSave }: { onSave: (why: string) => void }) {
   );
 }
 
-function PairRow({ row, note, photos, children }: { row: MappingRow; note?: string; photos?: Photos; children: React.ReactNode }) {
+function PairRow({ row, note, photos, matched, onUseName, children }: {
+  row: MappingRow; note?: string; photos?: Photos; children: React.ReactNode;
+  /** A pair people trust: each side may lend its photos to the other. */
+  matched?: boolean;
+  onUseName?: (which: 'hummingbird' | 'ratehawk') => void;
+}) {
+  const hb = photos && row.hb_room_name ? photosFor(photos.hummingbird, row.hb_room_name) : undefined;
+  const rh = photos && row.rh_room_name ? photosFor(photos.ratehawk, row.rh_room_name) : undefined;
+  const shown = row.display_name === 'ratehawk' ? 'ratehawk' : 'hummingbird';
+  const choice = (which: 'hummingbird' | 'ratehawk') =>
+    onUseName && row.hb_room_name && row.rh_room_name ? { shown: shown === which, onUse: () => onUseName(which) } : undefined;
   return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', borderTop: '1px solid var(--c-line)', paddingTop: 8 }}>
-      <RoomName supplier="Hummingbird" name={row.hb_room_name} photos={photos} />
-      <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos} />
+      <RoomName supplier="Hummingbird" name={row.hb_room_name} photos={photos}
+                fallback={matched ? { label: 'RateHawk', urls: rh } : undefined} nameChoice={choice('hummingbird')} />
+      <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos}
+                fallback={matched ? { label: 'Hummingbird', urls: hb } : undefined} nameChoice={choice('ratehawk')} />
       {note && <span className="c-pill c-pill-muted">{note}</span>}
       <div style={{ display: 'flex', gap: 6 }}>{children}</div>
     </div>
