@@ -171,9 +171,11 @@ export default function PropertyPage() {
   const load = useCallback(async () => {
     try {
       const [p, h] = await Promise.all([api(`properties/${pid}`), api(`holds?propertyId=${pid}`)]);
+      // Read the draft before take(), which clears it.
+      let saved: any = null;
+      try { saved = JSON.parse(localStorage.getItem(`fc-property-draft-${pid}`) || 'null'); } catch { /* no draft */ }
       take(p); setHolds(h);
       try {
-        const saved = JSON.parse(localStorage.getItem(`fc-property-draft-${pid}`) || 'null');
         const server = fromServer(p);
         if (saved?.form && DETAIL_FIELDS.some((k) => String(saved.form[k] ?? '') !== String(server[k] ?? ''))) {
           setForm({ ...server, ...saved.form }); setDirty(true); setRestored(saved.at || Date.now());
