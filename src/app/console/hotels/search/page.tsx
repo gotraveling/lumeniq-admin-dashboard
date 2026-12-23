@@ -215,6 +215,8 @@ type AdminRate = {
   // instant book/charge. RateHawk rates are free-sell → onRequest false.
   availabilityType?: string | null;
   onRequest?: boolean;
+  /** false: the website cannot sell this rate (a staff-only supplier). null/absent: unknown. */
+  websiteSellable?: boolean | null;
   // ETG cert §6 — included/excluded split from supplier. Sidebar
   // itemises excluded taxes on top of the rate; included taxes are
   // already in pricing.sell.totalAmount and must never be re-summed.
@@ -7113,10 +7115,18 @@ function RoomGroupedRates({
                                     total, the way Hummingbird's bundled transfer does,
                                     so the two suppliers' rows compare like for like
                                     (Tina, 25 Nov 2026). */}
-                                {r._channel === 'cug' ? (
-                                  <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
-                                    {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
-                                  </div>
+                                {/* websiteSellable false: the supplier is staff only
+                                    (Go Travel until it goes public), so there is no
+                                    website price to show. */}
+                                {r._channel === 'cug' || r.websiteSellable === false ? (
+                                  <>
+                                    <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                                      {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
+                                    </div>
+                                    {r.websiteSellable === false && (
+                                      <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not sold on the website</div>
+                                    )}
+                                  </>
                                 ) : (
                                   // Blue = what the public sees on the website, every
                                   // fee in (markup, card fee, transfer and city tax

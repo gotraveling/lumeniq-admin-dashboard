@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
 import { useConsoleRole } from '@/lib/useConsoleRole';
+import { useCrumbNameMap } from '@/lib/consoleCrumbs';
 import { ArrowLeftRight, MessageCircle,
   Calendar,
   Receipt,
@@ -135,6 +136,7 @@ export function mayOpen(it: { href: string; adminOnly?: boolean }, isAdmin: bool
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const crumbNames = useCrumbNameMap();
   const router = useRouter();
   const [user, loading] = useAuthState(auth);
   const { isAdmin, isCertifier, isRoomMapper, isAirfare, loading: roleLoading } = useConsoleRole();
@@ -207,7 +209,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const crumbs = buildCrumbs(pathname);
+  const crumbs = buildCrumbs(pathname, crumbNames);
   // Most specific nav match wins, so /console/flights/search lights Flight
   // search and not Flight rules too.
   const activeHref = NAV.flatMap((sec) => sec.items.map((it) => it.href))
@@ -305,15 +307,18 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function buildCrumbs(pathname: string): Array<{ label: string; href?: string }> {
+function buildCrumbs(pathname: string, names: Record<string, string | null> = {}): Array<{ label: string; href?: string }> {
   if (pathname === '/console') return [{ label: 'Console' }];
   const parts = pathname.replace(/^\/console\/?/, '').split('/').filter(Boolean);
   const crumbs: Array<{ label: string; href?: string }> = [{ label: 'Console', href: '/console' }];
   let cursor = '/console';
   parts.forEach((p, idx) => {
     cursor += '/' + p;
+    // A page can rename a crumb (an id becomes a name) or drop it (null).
+    const named = names[cursor];
+    if (named === null) return;
     crumbs.push({
-      label: p.charAt(0).toUpperCase() + p.slice(1).replace(/-/g, ' '),
+      label: named || p.charAt(0).toUpperCase() + p.slice(1).replace(/-/g, ' '),
       href: idx < parts.length - 1 ? cursor : undefined,
     });
   });

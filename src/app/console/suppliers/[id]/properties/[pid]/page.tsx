@@ -16,6 +16,7 @@ import { uploadPhotos, smallNote } from '@/lib/photoUpload';
 import RatesCalendar from './RatesCalendar';
 import RoomsEditor from './RoomsEditor';
 import { api, jsonInit, type Property } from './directApi';
+import { useCrumbNames } from '@/lib/consoleCrumbs';
 
 type Sync = { hotelId?: number | null; status?: string; error?: string; public?: boolean } | null;
 type Hold = {
@@ -40,6 +41,11 @@ export default function PropertyPage() {
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useCrumbNames(prop ? {
+    [`/console/suppliers/${id}`]: prop.supplier_name,
+    [`/console/suppliers/${id}/properties`]: null,
+    [`/console/suppliers/${id}/properties/${pid}`]: prop.name,
+  } : null);
 
   const take = (p: Property) => {
     setProp(p);
@@ -144,11 +150,6 @@ export default function PropertyPage() {
     <>
       <div className="c-page-head">
         <div>
-          <div className="c-crumbs" style={{ marginBottom: 6 }}>
-            <Link href="/console/suppliers">Suppliers</Link><span className="sep">/</span>
-            <Link href={`/console/suppliers/${id}`}>{prop.supplier_name}</Link><span className="sep">/</span>
-            <span className="current">{prop.name}</span>
-          </div>
           <h1 className="c-page-title">{prop.name}</h1>
           <p className="c-page-sub">
             {live ? 'Live' : 'Draft'}

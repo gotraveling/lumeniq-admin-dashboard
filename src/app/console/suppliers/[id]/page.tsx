@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { useCrumbNames } from '@/lib/consoleCrumbs';
 
 type Supplier = {
   id: number; code: string; name: string; currency: string; active: boolean; public: boolean;
@@ -30,6 +31,7 @@ export default function SupplierPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [supplier, setSupplier] = useState<Supplier | null>(null);
+  useCrumbNames(supplier ? { [`/console/suppliers/${id}`]: supplier.name } : null);
   const [form, setForm] = useState<Partial<Supplier>>({});
   const [props, setProps] = useState<PropertyRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -76,7 +78,6 @@ export default function SupplierPage() {
     <>
       <div className="c-page-head">
         <div>
-          <div className="c-crumbs" style={{ marginBottom: 6 }}><Link href="/console/suppliers">Suppliers</Link><span className="sep">/</span><span className="current">{supplier?.name || '…'}</span></div>
           <h1 className="c-page-title">{supplier?.name || 'Supplier'}</h1>
           <p className="c-page-sub">
             Prices are net {supplier?.currency || 'AUD'}. Our usual markup is added on top, as for every supplier.
