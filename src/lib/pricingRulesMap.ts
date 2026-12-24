@@ -86,6 +86,16 @@ export function tierOf(c: RuleConditions = {}): Tier {
 // existing rule changes order.
 export const TIER_PRIORITY: Record<Tier, number> = { hotel: 40, destination: 30, supplier: 20, stars: 20, global: 10 };
 
+// Member rates (RateHawk closed user group) can carry their own markup at any
+// level. A member rule sits just above the all-rates rule of its own level, so
+// at that level it is the one member rates get, but a narrower rule still
+// overrides it (a hotel's own markup beats a RateHawk-wide member rule). One
+// hotel's member rule is 112, the same as the Compare suppliers box writes,
+// above the hotel's own rule (100).
+export const isMemberOnly = (f: RoomFilter | undefined) => !!f && f.rateAccount === 'cug';
+export const autoPriority = (tier: Tier, memberOnly: boolean) =>
+  memberOnly ? (tier === 'hotel' ? 112 : TIER_PRIORITY[tier] + 2) : TIER_PRIORITY[tier];
+
 export function toConsole(be: any): ConsoleRule {
   const hf = be.hotel_filter || {};
   const markup_type: ConsoleRule['markup_type'] = be.rule_type === 'fixed_amount' ? 'fixed_amount' : 'percentage';
@@ -127,13 +137,13 @@ export function toBackend(input: Partial<ConsoleRule>) {
   return {
     tenant_id: TENANT,
     rule_type: isPct ? 'percentage' : 'fixed_amount',
-    rule_name: input.name?.trim() || autoName(c, tier),
+    rule_name: input.name?.trim() || (autoName(c, tier) + (isMemberOnly(input.room_filter) ? ' — member rates' : '')),
     markup_percentage: isPct ? input.markup_value : null,
     markup_fixed_amount: isPct ? null : input.markup_value,
     hotel_filter,
     room_filter: input.room_filter && Object.keys(input.room_filter).length ? input.room_filter : null,
     date_range: null,
-    priority: input.priority != null ? input.priority : TIER_PRIORITY[tier],
+    priority: input.priority != null ? input.priority : autoPriority(tier, isMemberOnly(input.room_filter)),
   };
 }
 

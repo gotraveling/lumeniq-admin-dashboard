@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers, Users } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
-import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY, SUPPLIERS, supplierLabel, roomFilterSummary } from '@/lib/pricingRulesMap';
+import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, SUPPLIERS, supplierLabel, roomFilterSummary, autoPriority, isMemberOnly } from '@/lib/pricingRulesMap';
 import Link from 'next/link';
 import { MembersSection } from '../../_members';
 
@@ -422,27 +422,35 @@ function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: numbe
   const [hotel, setHotel] = useState<{ hotel_id?: number; name?: string; country?: string; city?: string } | null>(null);
   const [star, setStar] = useState('');
   const [supplier, setSupplier] = useState('');
+  const [rates, setRates] = useState<'all' | 'member'>('all');
   const [hotelInput, setHotelInput] = useState('');
 
   const probe = hotel
-    ? { hotel_id: hotel.hotel_id, country: hotel.country, city: hotel.city, star_rating: star ? Number(star) : undefined, supplier: supplier || undefined }
+    ? { hotel_id: hotel.hotel_id, country: hotel.country, city: hotel.city, star_rating: star ? Number(star) : undefined,
+        // Member rates only come from RateHawk.
+        supplier: rates === 'member' ? 'ratehawk' : (supplier || undefined) }
     : null;
 
   const winner = useMemo(() => {
     if (!probe) return null;
     // Hotel-wide answer; rules for some of its rates are listed under it.
-    const matches = rules.filter((r) => r.is_active && !r.room_filter && matchesHotel(r.conditions, probe));
+    // For a member rate, member-only rules count too (the engine picks the
+    // highest priority rule that matches the rate).
+    const fits = (r: ConsoleRule) => !r.room_filter || (rates === 'member'
+      && Object.keys(r.room_filter).every((k) => k === 'rateAccount') && isMemberOnly(r.room_filter));
+    const matches = rules.filter((r) => r.is_active && fits(r) && matchesHotel(r.conditions, probe));
     matches.sort((a, b) => b.priority - a.priority || b.id - a.id);
     return matches[0] || null;
-  }, [probe, rules]);
+  }, [probe, rules, rates]);
   const partRules = useMemo(() => {
     if (!probe || probe.hotel_id == null) return [];
     const best = new Map<string, ConsoleRule>();
-    rules.filter((r) => r.is_active && r.room_filter && r.conditions?.hotel_id != null && matchesHotel(r.conditions, probe))
+    rules.filter((r) => r.is_active && r.room_filter && matchesHotel(r.conditions, probe)
+        && !(rates === 'member' && isMemberOnly(r.room_filter) && Object.keys(r.room_filter).length === 1))
       .sort((a, b) => b.priority - a.priority || b.id - a.id)
       .forEach((r) => { const k = JSON.stringify(r.room_filter); if (!best.has(k)) best.set(k, r); });
     return [...best.values()];
-  }, [probe, rules]);
+  }, [probe, rules, rates]);
 
   return (
     <div className="c-card" style={{ marginBottom: 22, padding: 16 }}>
@@ -469,6 +477,13 @@ function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: numbe
           <select className="c-select" value={supplier} onChange={(e) => setSupplier(e.target.value)}>
             <option value="">any</option>
             {SUPPLIERS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="c-label">Rate</label>
+          <select className="c-select" value={rates} onChange={(e) => setRates(e.target.value as 'all' | 'member')}>
+            <option value="all">Public rate</option>
+            <option value="member">Member rate (RateHawk)</option>
           </select>
         </div>
       </div>
@@ -515,6 +530,8 @@ function RuleForm({
   const [markupValue, setMarkupValue] = useState(String(initial?.markup_value ?? 12));
   const [c, setC] = useState<RuleConditions>(initial?.conditions || {});
   const [priority, setPriority] = useState<string>(initial ? String(initial.priority) : '');
+  // All rates, or only RateHawk's member (closed user group) rates.
+  const [memberOnly, setMemberOnly] = useState(isMemberOnly(initial?.room_filter));
   const [hotelInput, setHotelInput] = useState(initial?.conditions?.hotel_name || '');
   const [saving, setSaving] = useState(false);
 
@@ -530,11 +547,16 @@ function RuleForm({
         name: name.trim(),
         markup_type: markupType,
         markup_value: Number(markupValue) || 0,
-        priority: priority === '' ? TIER_PRIORITY[tier] : Number(priority),
+        priority: priority === '' ? autoPriority(tier, memberOnly) : Number(priority),
         is_active: initial?.is_active ?? true,
         conditions: c,
-        // Keep which rates it is for: this form does not edit it.
-        room_filter: initial?.room_filter ?? null,
+        // Meal plan / room limits are kept as they are; this form only sets
+        // all rates vs member rates.
+        room_filter: (() => {
+          const { rateAccount: _drop, ...rest } = initial?.room_filter || {};
+          const f = { ...rest, ...(memberOnly ? { rateAccount: 'cug' } : {}) };
+          return Object.keys(f).length ? f : null;
+        })(),
       });
     } catch (err: any) {
       alert(`Save failed: ${err?.message || 'unknown'}`);
@@ -547,9 +569,9 @@ function RuleForm({
         <h3 className="c-card-title">{initial ? `Edit rule #${initial.id}` : 'New pricing rule'}</h3>
         <span style={{ fontSize: 11, color: 'var(--c-fg-muted)', textTransform: 'capitalize' }}>tier: {tier}</span>
       </div>
-      {initial?.room_filter && (
+      {initial?.room_filter && Object.keys(initial.room_filter).some((k) => k !== 'rateAccount') && (
         <div style={{ padding: '10px 16px 0', fontSize: 12.5 }}>
-          Only for <strong>{roomFilterSummary(initial.room_filter)}</strong>. That stays as it is when you save.
+          Only for <strong>{roomFilterSummary({ ...initial.room_filter, rateAccount: undefined })}</strong>. That stays as it is when you save.
         </div>
       )}
       <form onSubmit={submit} style={{ padding: 16, display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
@@ -581,7 +603,7 @@ function RuleForm({
         </div>
         <div>
           <label className="c-label">Priority <span style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>(higher wins)</span></label>
-          <input className="c-input" type="number" value={priority} onChange={(e) => setPriority(e.target.value)} placeholder={`auto (${TIER_PRIORITY[tier]})`} />
+          <input className="c-input" type="number" value={priority} onChange={(e) => setPriority(e.target.value)} placeholder={`auto (${autoPriority(tier, memberOnly)})`} />
         </div>
 
         <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--c-border)', paddingTop: 12, marginTop: 4 }}>
@@ -619,7 +641,20 @@ function RuleForm({
                 {SUPPLIERS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             </div>
+            <div>
+              <label className="c-label">Rates</label>
+              <select className="c-select" value={memberOnly ? 'member' : 'all'}
+                onChange={(e) => { setMemberOnly(e.target.value === 'member'); setPriority(''); }}>
+                <option value="all">All rates</option>
+                <option value="member">Member rates only (RateHawk)</option>
+              </select>
+            </div>
           </div>
+          {memberOnly && (
+            <div style={{ marginTop: 8, fontSize: 12, color: 'var(--c-fg-muted)' }}>
+              Member rates get this markup at this level. A narrower rule still overrides it, e.g. a hotel&apos;s own markup.
+            </div>
+          )}
         </div>
 
         <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
