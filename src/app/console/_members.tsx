@@ -17,13 +17,14 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Pencil } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
+import { SUPPLIERS, supplierLabel } from '@/lib/pricingRulesMap';
 
 export type MemberLevel = { id: number; name: string; sort_order: number; is_active: boolean };
 export type MemberRule = {
   id: number;
   rule_name: string | null;
   level_id: number | null;
-  hotel_filter: { hotel_id?: number; hotel_name?: string; canonical_id?: number } | null;
+  hotel_filter: { hotel_id?: number; hotel_name?: string; canonical_id?: number; supplier?: string } | null;
   room_filter: { roomNameContains?: string } | null;
   discount_type: 'percentage' | 'fixed_amount';
   discount_value: string | number;
@@ -76,8 +77,9 @@ const levelName = (levels: MemberLevel[], id: number | null) =>
 function scopeLabel(r: MemberRule) {
   const hf = r.hotel_filter || {};
   const phrase = r.room_filter?.roomNameContains;
-  if (hf.hotel_id == null) return 'Every hotel (default)';
-  return `${hf.hotel_name || `Hotel ${hf.hotel_id}`}${phrase ? ` · rooms containing "${phrase}"` : ''}`;
+  const sup = hf.supplier ? `${supplierLabel(hf.supplier)} rates` : '';
+  if (hf.hotel_id == null) return sup ? `Every hotel · ${sup}` : 'Every hotel (default)';
+  return `${hf.hotel_name || `Hotel ${hf.hotel_id}`}${sup ? ` · ${sup}` : ''}${phrase ? ` · rooms containing "${phrase}"` : ''}`;
 }
 
 /* ------------------------- Pricing rules page ------------------------- */
@@ -93,9 +95,9 @@ export function MembersSection() {
           <h2 className="c-page-title" style={{ fontSize: 18 }}>Members discount</h2>
           <p className="c-page-sub">
             Comes off the public price (after markup) for logged-in members. % or a fixed AUD amount, per level or for
-            every level. The most specific rule applies: a room-name exception, then a hotel, then the default.
+            every level. The most specific rule applies: a room-name exception, then a hotel, then a supplier, then the default.
             0 turns it off. It never goes below the cost plus the &quot;keep margin&quot; you set.
-            Nothing changes on the website until member login exists.
+            Shows on the website while &quot;Website: member prices&quot; is on in Settings.
           </p>
         </div>
         <button className="c-btn c-btn-primary" onClick={() => setEditing('new')} disabled={!levels.some((l) => l.is_active)}
@@ -231,6 +233,7 @@ function MemberRuleForm({ levels, initial, fixedHotel, onCancel, onSaved }: {
     fixedHotel || (initial?.hotel_filter?.hotel_id ? { hotel_id: initial.hotel_filter.hotel_id, name: initial.hotel_filter.hotel_name } : null));
   const [hotelInput, setHotelInput] = useState(fixedHotel?.name || initial?.hotel_filter?.hotel_name || '');
   const [phrase, setPhrase] = useState(initial?.room_filter?.roomNameContains || '');
+  const [supplier, setSupplier] = useState(initial?.hotel_filter?.supplier || '');
   const [type, setType] = useState<'percentage' | 'fixed_amount'>(initial?.discount_type || 'percentage');
   const [value, setValue] = useState(initial ? String(Number(initial.discount_value)) : '5');
   const [margin, setMargin] = useState(initial?.min_margin_percent != null ? String(Number(initial.min_margin_percent)) : '');
@@ -246,6 +249,7 @@ function MemberRuleForm({ levels, initial, fixedHotel, onCancel, onSaved }: {
         hotel_id: hotel?.hotel_id ?? null,
         hotel_name: hotel?.name || null,
         room_name_contains: hotel && phrase.trim() ? phrase.trim() : null,
+        supplier: supplier || null,
         discount_type: type,
         discount_value: Number(value) || 0,
         min_margin_percent: margin === '' ? null : Number(margin),
@@ -299,6 +303,13 @@ function MemberRuleForm({ levels, initial, fixedHotel, onCancel, onSaved }: {
             />
           </div>
         )}
+        <div>
+          <label className="c-label">Supplier</label>
+          <select className="c-select" value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+            <option value="">Any supplier</option>
+            {SUPPLIERS.map((x) => <option key={x.key} value={x.key}>{x.label} only</option>)}
+          </select>
+        </div>
         {hotel && (
           <div style={{ gridColumn: '1 / -1' }}>
             <label className="c-label">Only rooms whose name contains (optional)</label>
