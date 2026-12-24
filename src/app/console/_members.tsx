@@ -10,8 +10,8 @@
  * A member discount comes off the public sell price (after markup), per level
  * or for every level, as a % or a fixed AUD amount, never below
  * net x (1 + keep-margin %). 0 is an exception that turns it off. It changes
- * nothing about public prices or markup; members only see it once member
- * login exists.
+ * nothing about public prices or markup; signed-in members see it on the
+ * website while a level is switched on.
  */
 
 import { useEffect, useState } from 'react';
@@ -405,7 +405,7 @@ export function MemberPriceLines({ members, rateKey }: { members: any; rateKey?:
     <div style={{ marginTop: 3 }}>
       {lines.map(({ l, p }: any) => (
         <div key={l.id} style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--c-success)', whiteSpace: 'nowrap' }}
-             title={`Member price for ${l.name}: ${fmt(p.discount)} AUD off${p.floored ? ', held at the keep-margin floor' : ''}. Not on the website until member login exists.`}>
+             title={`Member price for ${l.name}: ${fmt(p.discount)} AUD off${p.floored ? ', held at the keep-margin floor' : ''}. Signed-in members see this on the website.`}>
           {l.name}: {fmt(p.memberSell)} AUD{p.floored ? ' (floor)' : ''}
         </div>
       ))}
