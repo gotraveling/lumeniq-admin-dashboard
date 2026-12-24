@@ -15,6 +15,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import SeasonCalendar from './SeasonCalendar';
 import PriceMoves from './PriceMoves';
+import BestTime from './BestTime';
 
 type Dest = {
   key: string; label: string; hotels: number; nights: number; sampled: number; total: number;
@@ -93,6 +94,8 @@ function SeasonCalendarPage() {
         )}
       </div>
       {err && <div className="c-error" style={{ marginTop: 12 }}>{err}</div>}
+
+      <BestTime dest={dest} label={current?.label} />
 
       <SeasonCalendar dest={dest} onPickHotel={id => setFocus(f => ({ hotelId: id, n: (f?.n || 0) + 1 }))} />
 
