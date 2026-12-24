@@ -646,13 +646,13 @@ function RuleForm({
               <select className="c-select" value={memberOnly ? 'member' : 'all'}
                 onChange={(e) => { setMemberOnly(e.target.value === 'member'); setPriority(''); }}>
                 <option value="all">All rates</option>
-                <option value="member">Member rates only (RateHawk)</option>
+                <option value="member">Member rates only</option>
               </select>
             </div>
           </div>
           {memberOnly && (
             <div style={{ marginTop: 8, fontSize: 12, color: 'var(--c-fg-muted)' }}>
-              Member rates get this markup at this level. A narrower rule still overrides it, e.g. a hotel&apos;s own markup.
+              RateHawk member rates get this markup at this level. A narrower rule still overrides it, e.g. a hotel&apos;s own markup.
             </div>
           )}
         </div>
