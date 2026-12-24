@@ -3085,6 +3085,19 @@ type ScorableRate = {
   refundable?: boolean | null;
   cancellationDeadlineUtc?: string | null;
 };
+/** Meal plan rank for ties only (booking engine rateOptimizer.boardRank). */
+function boardRank(r: { mealPlanBaseCode?: string | null; ratePlan?: string | null }): number {
+  const byCode = ({ AI: 4, FB: 3, HB: 2, BB: 1 } as Record<string, number>)[String(r.mealPlanBaseCode || '').toUpperCase()];
+  if (byCode) return byCode;
+  const t = String(r.ratePlan || '').toLowerCase();
+  if (/all[\s-]?inclusive/.test(t)) return 4;
+  if (/full[\s-]?board/.test(t)) return 3;
+  if (/half[\s-]?board/.test(t)) return 2;
+  if (/breakfast/.test(t)) return 1;
+  return 0;
+}
+const BOARD_NAME = ['room only', 'breakfast', 'half board', 'full board', 'all inclusive'];
+
 function scoreRate(rate: ScorableRate, poolMinSellTotal: number, opts?: { isB2B?: boolean }): number {
   let score = 0;
   // Price: normalise against the pool min. Cheapest gets +0; each
@@ -6396,7 +6409,12 @@ function RoomGroupedRates({
       // from low to high"). The composite score used to order them, which put
       // a cheaper rate below a dearer one and read as a mistake. The
       // recommended (lead-in) rate is simply the first.
-      const ordered: AdminRate[] = [...visibleList].sort((a, b) => admSellAud(a) - admSellAud(b));
+      // Same price: the better meal plan first, so half board at the breakfast
+      // price is the lead-in (Nautilus, Murali 23 Dec 2026).
+      const ordered: AdminRate[] = [...visibleList].sort((a, b) => {
+        const d = admSellAud(a) - admSellAud(b);
+        return Math.abs(d) >= 0.01 ? d : boardRank(b as any) - boardRank(a as any);
+      });
       const recommendedKey = ordered[0]?.rateKey || null;
       // Distinct suppliers in this (possibly merged) group — drives the
       // subtle "N suppliers" hint on merged cards.
@@ -6944,9 +6962,23 @@ function RoomGroupedRates({
                                     ? `saved ${fmtMoneyWithCode(disc * fx, 'AUD')} off our net`
                                     : `saved ${cur} ${fmtMoney(disc)} off our net`)
                                 : '';
-                            const offer = r.offers?.[0];
-                            const name = offer?.name || undefined;
-                            const code = offer?.code ? `code ${offer.code}` : undefined;
+                            // Every offer on the deal, not just the first: the
+                            // Half Board Dining Offer was hidden behind the first.
+                            const name = (r.offers || []).map((o) => [o.name, o.code ? `code ${o.code}` : ''].filter(Boolean).join(' ')).join(' + ') || undefined;
+                            const code = undefined;
+                            // A better board at the same price from the same
+                            // supplier and room: name the extra offer that did it.
+                            const upgrade = (() => {
+                              const mine = boardRank(r as any);
+                              if (mine < 1) return null;
+                              const sell = admSellAud(r);
+                              const lower = g.rates.find((x) => x !== r && x.supplier === r.supplier && (x as any).transfer === (r as any).transfer
+                                && boardRank(x as any) < mine && Math.abs(admSellAud(x) - sell) < 0.01);
+                              if (!lower) return null;
+                              const theirs = new Set((lower.offers || []).map((o) => o.code || o.name));
+                              const extra = (r.offers || []).filter((o) => !theirs.has(o.code || o.name)).map((o) => o.name).filter(Boolean);
+                              return `${extra.length ? `${extra.join(' + ')}: ` : ''}${BOARD_NAME[mine]} for the ${BOARD_NAME[boardRank(lower as any)]} price`;
+                            })();
                             return (
                               <>
                                 <div style={{
@@ -6958,6 +6990,9 @@ function RoomGroupedRates({
                                 }}>
                                   ★ {[name, code, savedLabel].filter(Boolean).join(' · ')}
                                 </div>
+                                {upgrade && (
+                                  <div style={{ marginTop: 2, fontSize: 11, fontWeight: 600, color: 'var(--c-success)', lineHeight: 1.3 }}>✓ {upgrade}</div>
+                                )}
                                 {/* Transparent derivation so the NET can be reconciled against a
                                     supplier sheet: it IS the supplier gross minus the campaign
                                     discount, not an arbitrary number. */}
