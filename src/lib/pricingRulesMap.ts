@@ -93,6 +93,14 @@ export const TIER_PRIORITY: Record<Tier, number> = { hotel: 40, destination: 30,
 // hotel's member rule is 112, the same as the Compare suppliers box writes,
 // above the hotel's own rule (100).
 export const isMemberOnly = (f: RoomFilter | undefined) => !!f && f.rateAccount === 'cug';
+// The rule's rate limit after the form's Rates choice: meal plan / room limits
+// stay exactly as they were; only the member part is set or cleared.
+export function withRates(f: RoomFilter | undefined, memberOnly: boolean): RoomFilter {
+  const { rateAccount: _drop, ...rest } = f || {};
+  void _drop;
+  const out = { ...rest, ...(memberOnly ? { rateAccount: 'cug' } : {}) };
+  return Object.keys(out).length ? out : null;
+}
 export const autoPriority = (tier: Tier, memberOnly: boolean) =>
   memberOnly ? (tier === 'hotel' ? 112 : TIER_PRIORITY[tier] + 2) : TIER_PRIORITY[tier];
 

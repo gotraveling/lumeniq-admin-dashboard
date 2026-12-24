@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers, Users } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
-import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, SUPPLIERS, supplierLabel, roomFilterSummary, autoPriority, isMemberOnly } from '@/lib/pricingRulesMap';
+import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, SUPPLIERS, supplierLabel, roomFilterSummary, autoPriority, isMemberOnly, withRates } from '@/lib/pricingRulesMap';
 import Link from 'next/link';
 import { MembersSection } from '../../_members';
 
@@ -552,11 +552,7 @@ function RuleForm({
         conditions: c,
         // Meal plan / room limits are kept as they are; this form only sets
         // all rates vs member rates.
-        room_filter: (() => {
-          const { rateAccount: _drop, ...rest } = initial?.room_filter || {};
-          const f = { ...rest, ...(memberOnly ? { rateAccount: 'cug' } : {}) };
-          return Object.keys(f).length ? f : null;
-        })(),
+        room_filter: withRates(initial?.room_filter, memberOnly),
       });
     } catch (err: any) {
       alert(`Save failed: ${err?.message || 'unknown'}`);
