@@ -252,9 +252,9 @@ type AdminRate = {
     // public routes never carry it. amount is native currency, aud beside it.
     cardSurcharge?: { percent: number; amount: number; aud?: number | null } | null;
     markup?: {
-      type: string; value: number; amount: number; ruleName?: string;
+      type: string; value: number; amount: number; ruleName?: string; ruleId?: number | null;
       // What the rule that priced this rate reaches (engine ruleScopeOf).
-      ruleScope?: { kind: 'global' | 'hotel' | 'narrowed'; ratePlans?: string[]; roomName?: string | null; roomNameContains?: string | null; other?: boolean } | null;
+      ruleScope?: { kind: 'global' | 'hotel' | 'narrowed'; ratePlans?: string[]; roomName?: string | null; roomNameContains?: string | null; rateAccount?: string | null; other?: boolean } | null;
     };
   };
   // Promotional OFFER metadata (Hummingbird deal.offers[]). Structured as
@@ -3054,11 +3054,53 @@ interface WebsiteReason {
  * refundable first: net, paid at resort, our cost, markup, guest pays. Lowest
  * cost to us is green; the rate on the website is blue.
  */
-function SupplierCompare({ rates, siteAud }: { rates: AdminRate[]; siteAud?: Map<string, number> }) {
+function SupplierCompare({ rates, siteAud, hotelId, hotelName, onSaved }: {
+  rates: AdminRate[]; siteAud?: Map<string, number>; hotelId?: string | number | null; hotelName?: string; onSaved?: () => void;
+}) {
   const colOf = (r: AdminRate) => supplierName(r.supplier)
     + (hasChannelSplit(r.supplier) && r._channel ? (r._channel === 'cug' ? ' member' : ' public') : '');
+  const isMember = (r: AdminRate) => hasChannelSplit(r.supplier) && r._channel === 'cug';
+  // Member markup (Tina, 24 Dec 2026): one rule for RateHawk member rates at
+  // this hotel, the same rule search and booking price with. While she types,
+  // the member column shows what the guest would pay and what we would earn.
+  const memberRates = rates.filter(isMember);
+  const memberRule = memberRates.map((r) => r.pricing.markup).find((m) => m?.ruleScope?.rateAccount === 'cug' && !m?.ruleScope?.roomName && !m?.ruleScope?.roomNameContains && !(m?.ruleScope?.ratePlans || []).length) || null;
+  const [draft, setDraft] = React.useState<string>('');
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
+  const draftPct = draft.trim() === '' ? null : Number(draft);
+  const preview = draftPct != null && Number.isFinite(draftPct) ? draftPct : null;
+  async function save(remove: boolean) {
+    if (!hotelId) return;
+    setBusy(true); setErr(null);
+    try {
+      const res = remove && memberRule?.ruleId
+        ? await fetch(`/api/pricing/markup?hotelId=${hotelId}&ruleId=${memberRule.ruleId}`, { method: 'DELETE' })
+        : await fetch(`/api/pricing/markup?hotelId=${hotelId}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ markup_percentage: preview, hotel_name: hotelName || undefined, rate_account: 'cug' }),
+          });
+      const j = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(j?.message || j?.error || `HTTP ${res.status}`);
+      setDraft('');
+      onSaved?.();
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : 'Could not save');
+    } finally { setBusy(false); }
+  }
+  // Sell at the previewed % for a member rate: room net x markup, card fee at
+  // the same rate as now, resort charges unmarked.
+  const previewed = (r: AdminRate) => {
+    if (preview == null || !isMember(r)) return null;
+    const n = r.pricing.net?.aud?.totalAmount; const a = r.pricing.aud?.totalAmount;
+    if (n == null || a == null) return null;
+    const card = typeof r.pricing.cardSurcharge?.aud === 'number' ? r.pricing.cardSurcharge.aud : 0;
+    const cardRate = a - card > 0 ? card / (a - card) : 0;
+    const room = n * (1 + preview / 100);
+    return { markup: room - n, sell: room * (1 + cardRate) };
+  };
   const costOf = (r: AdminRate) => (r.pricing.net?.aud?.totalAmount != null ? r.pricing.net.aud.totalAmount + resortExtras(r).extrasAud : null);
-  const payOf = (r: AdminRate) => (r.pricing.aud?.totalAmount != null ? r.pricing.aud.totalAmount + resortExtras(r).extrasAud : null);
+  const payOf = (r: AdminRate) => { const pv = previewed(r); const a = pv ? pv.sell : r.pricing.aud?.totalAmount; return a != null ? a + resortExtras(r).extrasAud : null; };
   const cols = Array.from(new Set(rates.map(colOf))).sort();
   const meals = Array.from(new Set(rates.map((r) => boardRank(r)))).sort((a, b) => a - b);
   const better = (a: AdminRate, b: AdminRate) => {
@@ -3085,6 +3127,31 @@ function SupplierCompare({ rates, siteAud }: { rates: AdminRate[]; siteAud?: Map
             <th style={{ ...head, textAlign: 'left' }}></th>
             {cols.map((c) => <th key={c} style={head}>{c}</th>)}
           </tr>
+          {memberRates.length > 0 && hotelId != null && (
+            <tr>
+              <th style={{ ...head, textAlign: 'left', fontWeight: 400 }}>Member markup</th>
+              {cols.map((c) => {
+                if (!rates.some((r) => isMember(r) && colOf(r) === c)) return <th key={c} style={head}></th>;
+                return (
+                  <th key={c} style={{ ...head, fontWeight: 400 }}>
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                      <input
+                        type="number" step="0.5" value={draft} onChange={(e) => setDraft(e.target.value)}
+                        placeholder={memberRule ? String(memberRule.value) : String(memberRates[0]?.pricing.markup?.value ?? '')}
+                        aria-label="RateHawk member markup %"
+                        style={{ width: 58, padding: '3px 6px', fontSize: 12, textAlign: 'right', border: '1px solid var(--c-line)', borderRadius: 4, fontFamily: 'var(--c-mono)' }}
+                      />%
+                      <button disabled={busy || preview == null} onClick={() => save(false)} style={{ padding: '3px 8px', fontSize: 11, borderRadius: 4, border: '1px solid var(--c-accent)', background: preview == null ? 'transparent' : 'var(--c-accent)', color: preview == null ? 'var(--c-accent)' : '#fff', cursor: preview == null ? 'default' : 'pointer' }}>{busy ? 'Saving' : 'Save'}</button>
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--c-fg-muted)', marginTop: 2, whiteSpace: 'normal', maxWidth: 170, marginLeft: 'auto' }}>
+                      {memberRule ? <>Member rates use {memberRule.value}% here. {memberRule.ruleId ? <button disabled={busy} onClick={() => save(true)} style={{ border: 0, background: 'none', padding: 0, color: 'var(--c-accent)', textDecoration: 'underline', cursor: 'pointer', fontSize: 10 }}>Use the hotel markup</button> : null}</> : 'Empty uses the hotel markup.'}
+                    </div>
+                    {err && <div style={{ fontSize: 10, color: 'var(--c-danger)' }}>{err}</div>}
+                  </th>
+                );
+              })}
+            </tr>
+          )}
         </thead>
         <tbody>
           {meals.map((m) => {
@@ -3095,8 +3162,8 @@ function SupplierCompare({ rates, siteAud }: { rates: AdminRate[]; siteAud?: Map
               { name: 'Net', render: (r) => fmtMoney(r.pricing.net?.aud?.totalAmount ?? undefined) },
               { name: 'At resort', render: (r) => { const x = resortExtras(r); return x.extras.length ? fmtMoney(x.extrasAud) : <span style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 11 }}>{x.bundled || '—'}</span>; } },
               { name: 'Our cost', strong: true, render: (r) => { const c = costOf(r); return <span style={{ color: minCost != null && c != null && c <= minCost + 0.5 ? 'var(--c-success)' : undefined }}>{c != null ? fmtMoney(c) : '—'}</span>; } },
-              { name: 'Markup', render: (r) => { const n = r.pricing.net?.aud?.totalAmount; const a = r.pricing.aud?.totalAmount; const card = typeof r.pricing.cardSurcharge?.aud === 'number' ? r.pricing.cardSurcharge.aud : 0; return <>{r.pricing.markup?.value ?? 0}%{n != null && a != null ? <span style={{ color: 'var(--c-fg-muted)' }}> · {fmtMoney(a - n - card)}</span> : null}</>; } },
-              { name: 'Guest pays', strong: true, render: (r) => { const site = sitePriceOf(r, siteAud); const p = payOf(r); return site != null ? <span style={{ color: '#1a56db' }} title="On the website">{fmtMoney(site)} · website</span> : <span style={{ color: 'var(--c-accent)' }}>{p != null ? fmtMoney(p) : '—'}</span>; } },
+              { name: 'Markup', render: (r) => { const pv = previewed(r); if (pv) return <span style={{ color: 'var(--c-warning, #b45309)' }}>{preview}% · {fmtMoney(pv.markup)}</span>; const n = r.pricing.net?.aud?.totalAmount; const a = r.pricing.aud?.totalAmount; const card = typeof r.pricing.cardSurcharge?.aud === 'number' ? r.pricing.cardSurcharge.aud : 0; return <>{r.pricing.markup?.value ?? 0}%{n != null && a != null ? <span style={{ color: 'var(--c-fg-muted)' }}> · {fmtMoney(a - n - card)}</span> : null}</>; } },
+              { name: 'Guest pays', strong: true, render: (r) => { const pv = previewed(r); const site = pv ? null : sitePriceOf(r, siteAud); const p = payOf(r); return site != null ? <span style={{ color: '#1a56db' }} title="On the website">{fmtMoney(site)} · website</span> : <span style={{ color: pv ? 'var(--c-warning, #b45309)' : 'var(--c-accent)' }}>{p != null ? fmtMoney(p) : '—'}{pv ? ' if saved' : ''}</span>; } },
             ];
             return (
               <React.Fragment key={m}>
@@ -3485,10 +3552,11 @@ const MEAL_PLAN_CHOICES: Array<{ value: string; label: string }> = [
 ];
 
 // Short name for the markup that priced a rate, shown under its %.
-function markupScopeLabel(scope: { kind: string; ratePlans?: string[]; roomName?: string | null; roomNameContains?: string | null; other?: boolean } | null | undefined): string | null {
+function markupScopeLabel(scope: { kind: string; ratePlans?: string[]; roomName?: string | null; roomNameContains?: string | null; rateAccount?: string | null; other?: boolean } | null | undefined): string | null {
   if (!scope) return null;
   if (scope.kind === 'global') return 'default markup';
   if (scope.kind === 'hotel') return 'hotel markup';
+  if (scope.rateAccount === 'cug' && !scope.roomName && !scope.roomNameContains && !(scope.ratePlans || []).length) return 'member markup';
   const plans = (scope.ratePlans || []).map((pl) => MEAL_PLAN_CHOICES.find((c) => c.value === pl)?.label || pl);
   if (scope.roomName) return `${scope.roomName}${plans.length ? `, ${plans.join(', ')}` : ''} markup`;
   if (scope.roomNameContains) return `"${scope.roomNameContains}" rooms${plans.length ? `, ${plans.join(', ')}` : ''} markup`;
@@ -6987,7 +7055,7 @@ function RoomGroupedRates({
                     </div>
                   );
                 })()}
-                {inSuppliers && <SupplierCompare rates={g.rates} siteAud={b2cAudBySig} />}
+                {inSuppliers && <SupplierCompare rates={g.rates} siteAud={b2cAudBySig} hotelId={hotelId} hotelName={hotelName} onSaved={onMarkupSaved} />}
                 {inMatrix && matrix && (() => {
                   const cols = matrix.hasTransfers && matrix.transfers.length ? matrix.transfers : [''];
                   const rows = matrix.meals.length ? matrix.meals : [''];
