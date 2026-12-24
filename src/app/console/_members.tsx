@@ -11,7 +11,7 @@
  * or for every level, as a % or a fixed AUD amount, never below
  * net x (1 + keep-margin %). 0 is an exception that turns it off. It changes
  * nothing about public prices or markup; signed-in members see it on the
- * website while a level is switched on.
+ * website (every member is one default level until levels are added).
  */
 
 import { useEffect, useState } from 'react';
@@ -94,14 +94,13 @@ export function MembersSection() {
         <div>
           <h2 className="c-page-title" style={{ fontSize: 18 }}>Members discount</h2>
           <p className="c-page-sub">
-            Comes off the public price (after markup) for logged-in members. % or a fixed AUD amount, per level or for
-            every level. The most specific rule applies: a room-name exception, then a hotel, then a supplier, then the default.
+            Comes off the public price (after markup) for logged-in members. % or a fixed AUD amount. Every member is
+            on one level for now, so use &quot;All levels&quot;. The most specific rule applies: a room-name exception, then a hotel, then a supplier, then the default.
             0 turns it off. It never goes below the cost plus the &quot;keep margin&quot; you set.
             Shows on the website while &quot;Website: member prices&quot; is on in Settings.
           </p>
         </div>
-        <button className="c-btn c-btn-primary" onClick={() => setEditing('new')} disabled={!levels.some((l) => l.is_active)}
-                title={levels.some((l) => l.is_active) ? undefined : 'Add a membership level first'}>
+        <button className="c-btn c-btn-primary" onClick={() => setEditing('new')}>
           <Plus size={14} /> New member discount
         </button>
       </div>
@@ -341,7 +340,7 @@ export function HotelMemberDiscounts({ hotelId, hotelName }: { hotelId: number; 
     try { await api(`rules/${r.id}`, { method: 'DELETE' }); await refresh(); }
     catch (err: any) { alert(`Delete failed: ${err?.message}`); }
   };
-  if (!levels.length && !error) return null; // nothing to set until a level exists
+  // No levels yet: every member is one default level, so this always shows.
 
   return (
     <div style={{ marginTop: 10 }}>
