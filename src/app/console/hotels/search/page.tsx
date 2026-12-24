@@ -2986,13 +2986,36 @@ function siteStatusOf(rates: AdminRate[]): SiteStatus {
 /** What the public hotel page charges for this exact row, or null when the
  *  page does not show it. A member row never is: its public twin has the box. */
 /** Why the website leaves a rate out (booking engine: services/websiteReasons). */
+/** Net + what the guest pays at the resort = our full cost for the stay. */
+function CostBreakdown({ r }: { r: AdminRate }) {
+  const net = r.pricing.net?.aud?.totalAmount;
+  const tr = r.transferAtHotel?.aud ?? null;
+  const tax = r.taxAtHotel?.aud ?? null;
+  const bundled = tr == null && /transfer|seaplane|speedboat|flight/i.test(String(r.transfer || ''));
+  if (net == null || (tr == null && tax == null && !bundled)) return null;
+  const full = net + (tr ?? 0) + (tax ?? 0);
+  const t = r.transferAtHotel?.type ? `${r.transferAtHotel.type.toLowerCase()} ` : '';
+  return (
+    <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5, lineHeight: 1.45, marginTop: 2 }}>
+      {bundled
+        ? <>{String(r.transfer).toLowerCase()} included</>
+        : <>
+            {tr != null && <>+ {t}transfer {fmtMoney(tr)} AUD at resort<br /></>}
+            {tax != null && <>+ city tax {fmtMoney(tax)} AUD at resort<br /></>}
+            <span style={{ fontWeight: 700, color: 'var(--c-fg)' }}>= {fmtMoney(full)} AUD full cost</span>
+          </>}
+    </div>
+  );
+}
+
 interface WebsiteReason {
   kind: 'preferred_supplier' | 'supplier_by_meal' | 'hidden_transfer' | 'roomonly_hidden' | 'blocked' | 'console_only' | 'dearer' | 'not_shown';
   label: string;
   insteadText: string | null;
-  instead: { rateKey: string; supplier: string; room: string; meal: string; transfer: string | null; allInAud: number; sameRoom: boolean } | null;
+  instead: { rateKey: string; supplier: string; room: string; meal: string; transfer: string | null; allInAud: number; costAud?: number | null; sameRoom: boolean } | null;
   allInAud: number | null;
   cheaperBy: number | null;
+  costAud?: number | null;
 }
 
 // One colour per kind of reason, so a consultant can scan a list (Murali,
@@ -3020,7 +3043,10 @@ function WebsiteReasonNote({ reason, allInAud, shownAud }: { reason?: WebsiteRea
   const tone = REASON_TONE[reason.kind] || REASON_TONE.not_shown;
   // Worked out from THIS row's price: a member row borrows the reason of its
   // public twin, whose price is not the member's.
-  const cheaperBy = reason.instead && allInAud > 0 ? reason.instead.allInAud - allInAud : 0;
+  // Cheaper on our full cost (net + resort charges), the figure suppliers are
+  // picked on. Older engine answers without a cost fall back to the guest price.
+  const cheaperBy = reason.cheaperBy != null ? reason.cheaperBy
+    : reason.instead && allInAud > 0 && reason.instead.costAud == null ? reason.instead.allInAud - allInAud : 0;
   return (
     <div style={{ marginTop: 3, maxWidth: 230, marginLeft: 'auto', textAlign: 'right', fontFamily: 'var(--c-sans, inherit)' }}>
       <div style={{ display: 'inline-block', padding: '2px 6px', borderRadius: 4, background: tone.bg, color: tone.fg, fontSize: 10.5, fontWeight: 600, lineHeight: 1.3, textAlign: 'left' }}>
@@ -3034,7 +3060,7 @@ function WebsiteReasonNote({ reason, allInAud, shownAud }: { reason?: WebsiteRea
       )}
       {cheaperBy > 0.5 && (
         <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-danger, #b4232a)', marginTop: 2, lineHeight: 1.3 }}>
-          {fmtMoney(cheaperBy)} AUD cheaper all-in than the website
+          costs us {fmtMoney(cheaperBy)} AUD less than the website's rate
         </div>
       )}
     </div>
@@ -7171,6 +7197,10 @@ function RoomGroupedRates({
                                 <div style={{ fontWeight: 600 }}>
                                   {fmtMoney(r.pricing.net.aud.totalAmount)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD total</span>
                                 </div>
+                                {/* Full cost to us, so a RateHawk rate with the transfer paid
+                                    at the resort compares with Hummingbird's bundled one. The
+                                    website picks suppliers on this figure (Murali, 23 Dec 2026). */}
+                                <CostBreakdown r={r} />
                                 {nativeIsReal && (
                                   <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
                                     {fmtMoney(r.pricing.net?.totalAmount)} {r.pricing.currency}
@@ -7332,8 +7362,14 @@ function RoomGroupedRates({
                                   </>
                                 )}
                                 {r.transferAtHotel?.aud != null && (
+                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5, lineHeight: 1.45 }}>
+                                    room {fmtMoney(r.pricing.aud.totalAmount ?? 0)} + {r.transferAtHotel.type ? `${r.transferAtHotel.type.toLowerCase()} ` : ''}transfer {fmtMoney(r.transferAtHotel.aud)} AUD
+                                    <span style={{ color: 'var(--c-fg-muted)' }}> ({fmtMoney(r.transferAtHotel.amount)} {r.transferAtHotel.currency}, paid at resort)</span>
+                                  </div>
+                                )}
+                                {r.transferAtHotel?.aud == null && /transfer|seaplane|speedboat|flight/i.test(String(r.transfer || '')) && (
                                   <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5 }}>
-                                    incl. {r.transferAtHotel.type ? `${r.transferAtHotel.type.toLowerCase()} ` : ''}transfer {fmtMoney(r.transferAtHotel.amount)} {r.transferAtHotel.currency} paid at hotel
+                                    {String(r.transfer).toLowerCase()} included
                                   </div>
                                 )}
                                 {nativeIsReal && (
