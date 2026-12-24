@@ -2986,24 +2986,48 @@ function siteStatusOf(rates: AdminRate[]): SiteStatus {
 /** What the public hotel page charges for this exact row, or null when the
  *  page does not show it. A member row never is: its public twin has the box. */
 /** Why the website leaves a rate out (booking engine: services/websiteReasons). */
-/** Net + what the guest pays at the resort = our full cost for the stay. */
-function CostBreakdown({ r }: { r: AdminRate }) {
-  const net = r.pricing.net?.aud?.totalAmount;
-  const tr = r.transferAtHotel?.aud ?? null;
-  const tax = r.taxAtHotel?.aud ?? null;
-  const bundled = tr == null && /transfer|seaplane|speedboat|flight/i.test(String(r.transfer || ''));
-  if (net == null || (tr == null && tax == null && !bundled)) return null;
-  const full = net + (tr ?? 0) + (tax ?? 0);
+/**
+ * What the guest pays at the resort on top of our price (RateHawk sends the
+ * transfer and city tax this way), and the transfer a rate already includes
+ * (Hummingbird bundles it). Both price cells read from this one place so every
+ * row lays out the same: room, + at the resort, = total.
+ */
+function resortExtras(r: AdminRate) {
   const t = r.transferAtHotel?.type ? `${r.transferAtHotel.type.toLowerCase()} ` : '';
+  const extras: { label: string; aud: number }[] = [];
+  if (r.transferAtHotel?.aud != null) extras.push({ label: `${t}transfer at resort`, aud: r.transferAtHotel.aud });
+  if (r.taxAtHotel?.aud != null) extras.push({ label: 'city tax at resort', aud: r.taxAtHotel.aud });
+  const bundled = r.transferAtHotel?.aud == null && /transfer|seaplane|speedboat|flight/i.test(String(r.transfer || ''))
+    ? `${String(r.transfer).toLowerCase()} included` : null;
+  return { extras, bundled, extrasAud: extras.reduce((a, x) => a + x.aud, 0) };
+}
+
+/**
+ * One price as three lines: room, + each charge paid at the resort (no markup
+ * on those), = total. Same shape on the net side ("our cost") and the sell side
+ * ("guest pays"), so a RateHawk row and a Hummingbird row read alike
+ * (Murali, 24 Dec 2026). `total` replaces the last line, e.g. the blue website box.
+ */
+function PriceStack({ r, room, totalLabel, strong, total }: {
+  r: AdminRate; room: number; totalLabel: string; strong?: React.CSSProperties; total?: React.ReactNode;
+}) {
+  const { extras, bundled, extrasAud } = resortExtras(r);
+  const line: React.CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 10.5, color: 'var(--c-fg-soft)', whiteSpace: 'nowrap' };
+  const showRoomLine = extras.length > 0 || !!bundled;
   return (
-    <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5, lineHeight: 1.45, marginTop: 2 }}>
-      {bundled
-        ? <>{String(r.transfer).toLowerCase()} included<br /><span style={{ fontWeight: 700, color: 'var(--c-fg)' }}>= {fmtMoney(full)} AUD full cost</span></>
-        : <>
-            {tr != null && <>+ {t}transfer {fmtMoney(tr)} AUD at resort<br /></>}
-            {tax != null && <>+ city tax {fmtMoney(tax)} AUD at resort<br /></>}
-            <span style={{ fontWeight: 700, color: 'var(--c-fg)' }}>= {fmtMoney(full)} AUD full cost</span>
-          </>}
+    <div style={{ lineHeight: 1.45 }}>
+      {showRoomLine && <div style={line}><span>room</span><span>{fmtMoney(room)}</span></div>}
+      {extras.map((x) => (
+        <div key={x.label} style={line}><span>+ {x.label}</span><span>{fmtMoney(x.aud)}</span></div>
+      ))}
+      {bundled && <div style={line}><span>{bundled}</span></div>}
+      {total ?? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'baseline', ...strong }}>
+          {showRoomLine && <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--c-fg-muted)' }}>= {totalLabel}</span>}
+          <span>{fmtMoney(room + extrasAud)}</span>
+          <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -6195,7 +6219,8 @@ function admSellTotal(r: AdminRate): number {
 function admSellAud(r: AdminRate | undefined): number {
   if (!r) return Infinity;
   const aud = Number((r.pricing as any)?.aud?.totalAmount);
-  return aud > 0 ? aud + (r.transferAtHotel?.aud ?? 0) : admSellTotal(r);
+  // Guest pays: room + everything paid at the resort, as the price cell shows.
+  return aud > 0 ? aud + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0) : admSellTotal(r);
 }
 // A supplier promo (Hummingbird) gives gross − discount = net. The same markup
 // and card fee priced on the gross gives the "was" sell, so every column is
@@ -7194,13 +7219,9 @@ function RoomGroupedRates({
                             })()}
                             {r.pricing.net?.aud?.totalAmount != null ? (
                               <>
-                                <div style={{ fontWeight: 600 }}>
-                                  {fmtMoney(r.pricing.net.aud.totalAmount)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD total</span>
-                                </div>
-                                {/* Full cost to us, so a RateHawk rate with the transfer paid
-                                    at the resort compares with Hummingbird's bundled one. The
-                                    website picks suppliers on this figure (Murali, 23 Dec 2026). */}
-                                <CostBreakdown r={r} />
+                                {/* Our full cost: net + what the guest pays at the resort.
+                                    The website picks suppliers on this figure (Murali, 23 Dec 2026). */}
+                                <PriceStack r={r} room={r.pricing.net.aud.totalAmount} totalLabel="our cost" strong={{ fontWeight: 700 }} />
                                 {nativeIsReal && (
                                   <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
                                     {fmtMoney(r.pricing.net?.totalAmount)} {r.pricing.currency}
@@ -7345,32 +7366,21 @@ function RoomGroupedRates({
                                     the supplier named. Only rates the booking engine says
                                     the hotel page shows (Tanmay, 23 Dec 2026: The Nautilus
                                     had a "Website" price the website never showed). */}
-                                {sitePrice != null ? (
-                                  <WebsitePrice amount={sitePrice} supplier={r.supplier} />
-                                ) : (
-                                  <>
-                                    <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
-                                      {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
-                                    </div>
-                                    {(siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
-                                      <WebsiteReasonNote
-                                        reason={r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r))}
-                                        allInAud={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0)}
-                                        shownAud={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0)}
-                                      />
-                                    )}
-                                  </>
-                                )}
-                                {r.transferAtHotel?.aud != null && (
-                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5, lineHeight: 1.45 }}>
-                                    room {fmtMoney(r.pricing.aud.totalAmount ?? 0)} + {r.transferAtHotel.type ? `${r.transferAtHotel.type.toLowerCase()} ` : ''}transfer {fmtMoney(r.transferAtHotel.aud)} AUD
-                                    <span style={{ color: 'var(--c-fg-muted)' }}> ({fmtMoney(r.transferAtHotel.amount)} {r.transferAtHotel.currency}, paid at resort)</span>
-                                  </div>
-                                )}
-                                {r.transferAtHotel?.aud == null && /transfer|seaplane|speedboat|flight/i.test(String(r.transfer || '')) && (
-                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5 }}>
-                                    {String(r.transfer).toLowerCase()} included
-                                  </div>
+                                {/* Same three lines as the net side: room, + paid at the
+                                    resort, = guest pays. Blue box = on the website now. */}
+                                <PriceStack
+                                  r={r}
+                                  room={r.pricing.aud.totalAmount ?? 0}
+                                  totalLabel="guest pays"
+                                  strong={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}
+                                  total={sitePrice != null ? <WebsitePrice amount={sitePrice} supplier={r.supplier} /> : undefined}
+                                />
+                                {sitePrice == null && (siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
+                                  <WebsiteReasonNote
+                                    reason={r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r))}
+                                    allInAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
+                                    shownAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
+                                  />
                                 )}
                                 {nativeIsReal && (
                                   <div style={{ ...SELL_FIG, color: 'var(--c-fg-soft)', fontSize: 11, fontWeight: 500 }}>
@@ -7408,8 +7418,11 @@ function RoomGroupedRates({
                               // hotel asks for (Tina, Nov 2026: transfer and
                               // city tax separately, with the transfer type).
                               // The at-hotel transfer is already in the AUD total above.
+                              const counted = r.pricing.aud != null;
                               const items = (r.taxes?.excluded || []).filter(t =>
-                                !(r.transferAtHotel?.aud != null && r.pricing.aud && /transfer/i.test(`${t.type || ''} ${t.name || ''}`)));
+                                !(counted && r.transferAtHotel?.aud != null && /transfer/i.test(`${t.type || ''} ${t.name || ''}`))
+                                && !(counted && r.taxAtHotel?.aud != null && Number(t.amount) === Number(r.taxAtHotel.amount)
+                                  && String(t.currency || '').toUpperCase() === String(r.taxAtHotel.currency || '').toUpperCase()));
                               if (!items.length) return null;
                               const parts = items.map(t =>
                                 `${atHotelLabel(t, r.transferAtHotel?.type)} ${fmtMoney(t.amount)} ${String(t.currency || r.pricing.currency).toUpperCase()}`);
