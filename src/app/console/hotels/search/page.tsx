@@ -3131,7 +3131,7 @@ const SHORT_REASON: Record<WebsiteReason['kind'], string> = {
   roomonly_hidden:    'room only hidden',
   blocked:            'supplier blocked',
   console_only:       'consultants only',
-  dearer:             'costs us more',
+  dearer:             'better rate shown',
   not_shown:          'not on the website',
 };
 
