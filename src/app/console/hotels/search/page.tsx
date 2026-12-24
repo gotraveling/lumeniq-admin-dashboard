@@ -3013,14 +3013,16 @@ function PriceStack({ r, room, totalLabel, strong, total }: {
 }) {
   const { extras, bundled, extrasAud } = resortExtras(r);
   const line: React.CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 10.5, color: 'var(--c-fg-soft)', whiteSpace: 'nowrap' };
-  const showRoomLine = extras.length > 0 || !!bundled;
+  // Room / + / = only when something is added. A bundled transfer adds
+  // nothing, so that row is one figure with the note under it (Tina, 24 Dec
+  // 2026: "remove repetitive = full cost for HB").
+  const showRoomLine = extras.length > 0;
   return (
     <div style={{ lineHeight: 1.45 }}>
       {showRoomLine && <div style={line}><span>room</span><span>{fmtMoney(room)}</span></div>}
       {extras.map((x) => (
         <div key={x.label} style={line}><span>+ {x.label}</span><span>{fmtMoney(x.aud)}</span></div>
       ))}
-      {bundled && <div style={line}><span>{bundled}</span></div>}
       {total ?? (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'baseline', ...strong }}>
           {showRoomLine && <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--c-fg-muted)' }}>= {totalLabel}</span>}
@@ -3028,6 +3030,7 @@ function PriceStack({ r, room, totalLabel, strong, total }: {
           <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD</span>
         </div>
       )}
+      {bundled && <div style={line}><span>{bundled}</span></div>}
     </div>
   );
 }
