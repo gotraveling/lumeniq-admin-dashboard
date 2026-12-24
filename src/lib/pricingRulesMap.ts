@@ -25,6 +25,17 @@ export type RuleConditions = {
   supplier?: string;
 };
 
+// Which rates of the hotel a rule is for (engine rateMatchesFilter). Written
+// by Manage hotel in B2B search; this page passes it through untouched, so
+// editing a breakfast-only or member-rates-only rule never widens it.
+export type RoomFilter = {
+  ratePlan?: string | string[];
+  roomName?: string;
+  roomNameContains?: string;
+  refundable?: boolean;
+  rateAccount?: string;
+} | null;
+
 export type ConsoleRule = {
   id: number;
   name: string;
@@ -33,19 +44,45 @@ export type ConsoleRule = {
   priority: number;
   is_active: boolean;
   conditions: RuleConditions;
+  room_filter?: RoomFilter;
 };
 
-export type Tier = 'hotel' | 'destination' | 'segment' | 'global';
+// The suppliers a rule can be limited to (the engine's supplier keys).
+export const SUPPLIERS: { key: string; label: string }[] = [
+  { key: 'ratehawk', label: 'RateHawk' },
+  { key: 'hummingbird', label: 'Hummingbird' },
+  { key: 'hotelbeds', label: 'Hotelbeds' },
+  { key: 'gotravel', label: 'Go Travel' },
+];
+export const supplierLabel = (k?: string) => SUPPLIERS.find((x) => x.key === k)?.label || k || '';
+
+/** Plain words for a room filter: "breakfast", "rooms containing \"Reef\"", "member rates only". */
+export function roomFilterSummary(f: RoomFilter | undefined): string {
+  if (!f || !Object.keys(f).length) return '';
+  const parts: string[] = [];
+  if (f.ratePlan != null) parts.push((Array.isArray(f.ratePlan) ? f.ratePlan : [f.ratePlan]).join(' or '));
+  if (f.roomName) parts.push(`room "${f.roomName}"`);
+  if (f.roomNameContains) parts.push(`rooms containing "${f.roomNameContains}"`);
+  if (f.refundable != null) parts.push(f.refundable ? 'refundable rates' : 'non-refundable rates');
+  if (f.rateAccount === 'cug') parts.push('member rates only');
+  else if (f.rateAccount) parts.push(`${f.rateAccount} rates`);
+  return parts.join(', ');
+}
+
+export type Tier = 'hotel' | 'destination' | 'supplier' | 'stars' | 'global';
 
 // Specificity tier — drives the cascade display + default priority.
 export function tierOf(c: RuleConditions = {}): Tier {
   if (c.hotel_id != null || c.hotel_code) return 'hotel';
   if (c.country || c.city) return 'destination';
-  if (c.star_rating || c.supplier) return 'segment';
+  if (c.supplier) return 'supplier';
+  if (c.star_rating) return 'stars';
   return 'global';
 }
 
-export const TIER_PRIORITY: Record<Tier, number> = { hotel: 40, destination: 30, segment: 20, global: 10 };
+// Supplier and star rating share 20, as the single "segment" tier did, so no
+// existing rule changes order.
+export const TIER_PRIORITY: Record<Tier, number> = { hotel: 40, destination: 30, supplier: 20, stars: 20, global: 10 };
 
 export function toConsole(be: any): ConsoleRule {
   const hf = be.hotel_filter || {};
@@ -57,6 +94,7 @@ export function toConsole(be: any): ConsoleRule {
     markup_value: Number(markup_type === 'percentage' ? be.markup_percentage : be.markup_fixed_amount) || 0,
     priority: be.priority ?? 5,
     is_active: be.is_active !== false,
+    room_filter: be.room_filter && Object.keys(be.room_filter).length ? be.room_filter : null,
     conditions: {
       hotel_id: hf.hotel_id != null ? Number(hf.hotel_id) : undefined,
       canonical_id: hf.canonical_id != null ? Number(hf.canonical_id) : undefined,
@@ -91,7 +129,7 @@ export function toBackend(input: Partial<ConsoleRule>) {
     markup_percentage: isPct ? input.markup_value : null,
     markup_fixed_amount: isPct ? null : input.markup_value,
     hotel_filter,
-    room_filter: null,
+    room_filter: input.room_filter && Object.keys(input.room_filter).length ? input.room_filter : null,
     date_range: null,
     priority: input.priority != null ? input.priority : TIER_PRIORITY[tier],
   };
@@ -100,7 +138,7 @@ export function toBackend(input: Partial<ConsoleRule>) {
 function autoName(c: RuleConditions, tier: Tier): string {
   if (tier === 'hotel') return c.hotel_name || `Hotel ${c.hotel_id ?? c.hotel_code}`;
   if (tier === 'destination') return [c.city, c.country].filter(Boolean).join(', ');
-  if (tier === 'segment') return [c.star_rating ? `${c.star_rating}★+` : '', c.supplier].filter(Boolean).join(' ');
+  if (tier === 'supplier' || tier === 'stars') return [c.star_rating ? `${c.star_rating}★+` : '', supplierLabel(c.supplier)].filter(Boolean).join(' ');
   return 'Global markup';
 }
 

@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers } from 'lucide-react';
+import { Plus, Trash2, Pencil, AlertTriangle, ArrowRight, Layers, Users } from 'lucide-react';
 import { HotelAutocomplete } from '@/components/ui/HotelAutocomplete';
-import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY } from '@/lib/pricingRulesMap';
+import { ConsoleRule, RuleConditions, Tier, tierOf, matchesHotel, TIER_PRIORITY, SUPPLIERS, supplierLabel, roomFilterSummary } from '@/lib/pricingRulesMap';
 import Link from 'next/link';
 import { MembersSection } from '../../_members';
 
@@ -13,7 +13,8 @@ const API = '/api/pricing/rules';
 
 const TIERS: { key: Tier; label: string; blurb: string }[] = [
   { key: 'global', label: 'Global', blurb: 'Every hotel — the base rate' },
-  { key: 'segment', label: 'Segment', blurb: 'By star rating / supplier' },
+  { key: 'stars', label: 'Star rating', blurb: 'Hotels of N★ and up' },
+  { key: 'supplier', label: 'Supplier', blurb: 'Every hotel from one supplier' },
   { key: 'destination', label: 'Destination', blurb: 'By country / city' },
   { key: 'hotel', label: 'Hotel', blurb: 'One specific property' },
 ];
@@ -39,7 +40,7 @@ function conditionSummary(c: RuleConditions): string {
   if (c.country) parts.push(`Country ${c.country}`);
   if (c.city) parts.push(`City ${c.city}`);
   if (c.star_rating) parts.push(`${c.star_rating}★+`);
-  if (c.supplier) parts.push(c.supplier);
+  if (c.supplier) parts.push(supplierLabel(c.supplier));
   return parts.join(' · ') || 'All hotels';
 }
 
@@ -110,7 +111,7 @@ export default function ConsoleRulesPage() {
   };
 
   const grouped = useMemo(() => {
-    const b: Record<Tier, ConsoleRule[]> = { hotel: [], destination: [], segment: [], global: [] };
+    const b: Record<Tier, ConsoleRule[]> = { hotel: [], destination: [], supplier: [], stars: [], global: [] };
     rules.forEach((r) => b[tierOf(r.conditions)].push(r));
     (Object.keys(b) as Tier[]).forEach((k) => b[k].sort((a, c) => c.priority - a.priority));
     return b;
@@ -177,7 +178,9 @@ export default function ConsoleRulesPage() {
     const byHotel = new Map<string, ConsoleRule[]>();
     for (const r of grouped.hotel) {
       const c = r.conditions || {};
-      const key = String(c.hotel_id ?? c.hotel_code ?? c.hotel_name ?? `rule-${r.id}`);
+      // A rule for some of the hotel's rates (breakfast, a room, member rates)
+      // sits beside the hotel-wide one, it does not replace it.
+      const key = String(c.hotel_id ?? c.hotel_code ?? c.hotel_name ?? `rule-${r.id}`) + '|' + JSON.stringify(r.room_filter || {});
       if (!byHotel.has(key)) byHotel.set(key, []);
       byHotel.get(key)!.push(r);
     }
@@ -186,8 +189,39 @@ export default function ConsoleRulesPage() {
         const ordered = rs.slice().sort((a, b) => b.priority - a.priority || b.id - a.id);
         return { key, winner: ordered[0], superseded: ordered.slice(1) };
       })
-      .sort((a, b) => (a.winner.conditions?.hotel_name || '').localeCompare(b.winner.conditions?.hotel_name || ''));
+      .sort((a, b) => (a.winner.conditions?.hotel_name || '').localeCompare(b.winner.conditions?.hotel_name || '')
+        || roomFilterSummary(a.winner.room_filter).localeCompare(roomFilterSummary(b.winner.room_filter)));
   }, [grouped]);
+
+  // For the cascade: hotels with a markup, and the part-of-hotel rules by kind.
+  const hotelCounts = useMemo(() => {
+    const hotels = new Set<string>();
+    const kinds = { meal: 0, room: 0, member: 0 };
+    for (const g of hotelGroups) {
+      if (!g.winner.is_active) continue;
+      hotels.add(g.key.split('|')[0]);
+      const f = g.winner.room_filter;
+      if (!f) continue;
+      if (f.rateAccount) kinds.member++;
+      else if (f.roomName || f.roomNameContains) kinds.room++;
+      else kinds.meal++;
+    }
+    return { hotels: hotels.size, ...kinds };
+  }, [hotelGroups]);
+
+  // Members discount, for the cascade (the section below edits it).
+  const [members, setMembers] = useState<{ levels: number; rules: number } | null>(null);
+  useEffect(() => {
+    (async () => {
+      try {
+        const [l, r] = await Promise.all(['levels', 'rules'].map((p) => fetch(`/api/members/${p}`, { cache: 'no-store' }).then((x) => x.json())));
+        setMembers({
+          levels: (l?.data || []).filter((x: any) => x.is_active).length,
+          rules: (r?.data || []).filter((x: any) => x.is_active && Number(x.discount_value) > 0).length,
+        });
+      } catch { setMembers(null); }
+    })();
+  }, []);
 
   return (
     <>
@@ -212,33 +246,65 @@ export default function ConsoleRulesPage() {
 
       {/* Cascade / waterfall overview */}
       <div className="c-card" style={{ marginBottom: 22, padding: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 13, fontWeight: 600 }}>
-          <Layers size={14} /> How rules cascade
-          <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--c-fg-muted)' }}>most specific wins →</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, fontSize: 13, fontWeight: 600 }}>
+          <Layers size={14} /> 1. Markup on the supplier net
+          <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--c-fg-muted)' }}>one rule per rate, the most specific →</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, flexWrap: 'wrap' }}>
-          {TIERS.map((t, i) => (
-            <div key={t.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{
-                border: '1px solid var(--c-border)', borderRadius: 8, padding: '8px 12px', minWidth: 150,
-                background: grouped[t.key].length ? 'var(--c-bg-subtle, #f7f7f8)' : 'transparent',
-              }}>
-                <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'capitalize' }}>{t.label}</div>
-                <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>{t.blurb}</div>
-                <div style={{ fontSize: 11, marginTop: 4 }}>
-                  <span className={`c-pill ${grouped[t.key].length ? 'c-pill-success' : 'c-pill-muted'}`}>
-                    {t.key === 'hotel'
-                      // Hotels, not rules — the rule count is inflated by the
-                      // duplicates and is not the number anyone is looking for.
-                      ? `${hotelGroups.length} hotel${hotelGroups.length === 1 ? '' : 's'}`
-                      : `${grouped[t.key].length} rule${grouped[t.key].length === 1 ? '' : 's'}`}
-                  </span>
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          {TIERS.map((t) => {
+            const n = t.key === 'hotel' ? hotelCounts.hotels : grouped[t.key].filter((r) => r.is_active).length;
+            return (
+              <div key={t.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{
+                  border: '1px solid var(--c-border)', borderRadius: 8, padding: '8px 12px', minWidth: 140,
+                  background: n ? 'var(--c-bg-subtle, #f7f7f8)' : 'transparent',
+                }}>
+                  <div style={{ fontSize: 12, fontWeight: 600 }}>{t.label}</div>
+                  <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>{t.blurb}</div>
+                  <div style={{ fontSize: 11, marginTop: 4 }}>
+                    <span className={`c-pill ${n ? 'c-pill-success' : 'c-pill-muted'}`}>
+                      {t.key === 'hotel' ? `${n} hotel${n === 1 ? '' : 's'}` : `${n} rule${n === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
                 </div>
+                <ArrowRight size={16} style={{ color: 'var(--c-fg-muted)' }} />
               </div>
-              <ArrowRight size={16} style={{ color: 'var(--c-fg-muted)' }} />
+            );
+          })}
+          <div style={{
+            border: '1px solid var(--c-border)', borderRadius: 8, padding: '8px 12px', minWidth: 170,
+            background: hotelCounts.meal + hotelCounts.room + hotelCounts.member ? 'var(--c-bg-subtle, #f7f7f8)' : 'transparent',
+          }}>
+            <div style={{ fontSize: 12, fontWeight: 600 }}>Some rates of a hotel</div>
+            <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>Set in B2B Search, Manage hotel</div>
+            <div style={{ fontSize: 11, marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {([['meal', 'meal plan'], ['room', 'room'], ['member', 'member rates']] as const).map(([k, label]) => (
+                <span key={k} className={`c-pill ${hotelCounts[k] ? 'c-pill-success' : 'c-pill-muted'}`}>{hotelCounts[k]} {label}</span>
+              ))}
             </div>
-          ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '16px 0 8px', fontSize: 13, fontWeight: 600 }}>
+          2. Then, on every price
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <CardFeeStep raw={cardRaw} onSave={saveCard} />
+          <ArrowRight size={16} style={{ color: 'var(--c-fg-muted)' }} />
+          <a href="#members-discount" style={{
+            border: '1px dashed var(--c-border)', borderRadius: 8, padding: '8px 12px', minWidth: 220, maxWidth: 320,
+            color: 'inherit', textDecoration: 'none', alignSelf: 'stretch',
+            background: members?.rules ? 'var(--c-bg-subtle, #f7f7f8)' : 'transparent',
+          }}>
+            <div style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Users size={12} /> Members discount</div>
+            <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>
+              Comes off the public price for logged-in members, per level. Never below cost plus the margin you keep.
+            </div>
+            <div style={{ fontSize: 11, marginTop: 4 }}>
+              <span className={`c-pill ${members?.rules ? 'c-pill-success' : 'c-pill-muted'}`}>
+                {members == null ? '…' : members.rules ? `${members.rules} on · ${members.levels} level${members.levels === 1 ? '' : 's'}` : 'Off'}
+              </span>
+            </div>
+          </a>
         </div>
       </div>
 
@@ -288,7 +354,10 @@ export default function ConsoleRulesPage() {
                       <td className="c-mono">{r.id}</td>
                       <td>
                         <div style={{ fontWeight: 500 }}>{r.name || '—'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>{conditionSummary(r.conditions)}</div>
+                        <div style={{ fontSize: 12, color: 'var(--c-fg-muted)' }}>
+                          {conditionSummary(r.conditions)}
+                          {r.room_filter ? <> · <strong style={{ fontWeight: 600 }}>only {roomFilterSummary(r.room_filter)}</strong></> : null}
+                        </div>
                         {(() => {
                           const hid = r.conditions?.hotel_id;
                           const sp = typeof hid === 'number' ? samples[hid] : undefined;
@@ -342,6 +411,7 @@ export default function ConsoleRulesPage() {
       ))}
 
       {/* Members discount, beside markup (member pricing plan, 29 Nov 2026). */}
+      <div id="members-discount" />
       <MembersSection />
     </>
   );
@@ -351,17 +421,27 @@ export default function ConsoleRulesPage() {
 function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: number }) {
   const [hotel, setHotel] = useState<{ hotel_id?: number; name?: string; country?: string; city?: string } | null>(null);
   const [star, setStar] = useState('');
+  const [supplier, setSupplier] = useState('');
   const [hotelInput, setHotelInput] = useState('');
 
   const probe = hotel
-    ? { hotel_id: hotel.hotel_id, country: hotel.country, city: hotel.city, star_rating: star ? Number(star) : undefined }
+    ? { hotel_id: hotel.hotel_id, country: hotel.country, city: hotel.city, star_rating: star ? Number(star) : undefined, supplier: supplier || undefined }
     : null;
 
   const winner = useMemo(() => {
     if (!probe) return null;
-    const matches = rules.filter((r) => r.is_active && matchesHotel(r.conditions, probe));
-    matches.sort((a, b) => b.priority - a.priority);
+    // Hotel-wide answer; rules for some of its rates are listed under it.
+    const matches = rules.filter((r) => r.is_active && !r.room_filter && matchesHotel(r.conditions, probe));
+    matches.sort((a, b) => b.priority - a.priority || b.id - a.id);
     return matches[0] || null;
+  }, [probe, rules]);
+  const partRules = useMemo(() => {
+    if (!probe || probe.hotel_id == null) return [];
+    const best = new Map<string, ConsoleRule>();
+    rules.filter((r) => r.is_active && r.room_filter && r.conditions?.hotel_id != null && matchesHotel(r.conditions, probe))
+      .sort((a, b) => b.priority - a.priority || b.id - a.id)
+      .forEach((r) => { const k = JSON.stringify(r.room_filter); if (!best.has(k)) best.set(k, r); });
+    return [...best.values()];
   }, [probe, rules]);
 
   return (
@@ -384,6 +464,13 @@ function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: numbe
             <option value="5">5★</option><option value="4">4★</option><option value="3">3★</option>
           </select>
         </div>
+        <div>
+          <label className="c-label">Supplier (optional)</label>
+          <select className="c-select" value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+            <option value="">any</option>
+            {SUPPLIERS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </div>
       </div>
       {probe && (
         <div style={{ marginTop: 12, fontSize: 13 }}>
@@ -398,6 +485,11 @@ function RuleResolver({ rules, cardPct }: { rules: ConsoleRule[]; cardPct: numbe
               → No rule matches — no markup on the net{cardPct > 0 ? <>, then <strong style={{ color: 'var(--c-fg)' }}>card fee +{cardPct}%</strong> on top</> : ', net rate passes through'}.
             </span>
           )}
+          {partRules.map((r) => (
+            <div key={r.id} style={{ marginTop: 4, fontSize: 12.5 }}>
+              Only {roomFilterSummary(r.room_filter)}: <strong>{markupLabel(r)}</strong> <span className="c-mono" style={{ color: 'var(--c-fg-muted)' }}>#{r.id}</span>
+            </div>
+          ))}
           {cardPct > 0 && (
             <div style={{ marginTop: 4, fontSize: 11.5, color: 'var(--c-fg-muted)' }}>
               Sell = net × (1 + markup) × {(1 + cardPct / 100).toFixed(3)}
@@ -441,6 +533,8 @@ function RuleForm({
         priority: priority === '' ? TIER_PRIORITY[tier] : Number(priority),
         is_active: initial?.is_active ?? true,
         conditions: c,
+        // Keep which rates it is for: this form does not edit it.
+        room_filter: initial?.room_filter ?? null,
       });
     } catch (err: any) {
       alert(`Save failed: ${err?.message || 'unknown'}`);
@@ -453,6 +547,11 @@ function RuleForm({
         <h3 className="c-card-title">{initial ? `Edit rule #${initial.id}` : 'New pricing rule'}</h3>
         <span style={{ fontSize: 11, color: 'var(--c-fg-muted)', textTransform: 'capitalize' }}>tier: {tier}</span>
       </div>
+      {initial?.room_filter && (
+        <div style={{ padding: '10px 16px 0', fontSize: 12.5 }}>
+          Only for <strong>{roomFilterSummary(initial.room_filter)}</strong>. That stays as it is when you save.
+        </div>
+      )}
       <form onSubmit={submit} style={{ padding: 16, display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
         <div style={{ gridColumn: '1 / -1' }}>
           <label className="c-label">Name (optional)</label>
@@ -516,7 +615,8 @@ function RuleForm({
             <div>
               <label className="c-label">Supplier</label>
               <select className="c-select" value={c.supplier || ''} onChange={(e) => setCond({ supplier: e.target.value || undefined })}>
-                <option value="">any</option><option value="ratehawk">ratehawk</option><option value="hummingbird">hummingbird</option><option value="demo">demo</option>
+                <option value="">any</option>
+                {SUPPLIERS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             </div>
           </div>
