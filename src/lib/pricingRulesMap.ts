@@ -60,7 +60,9 @@ export const supplierLabel = (k?: string) => SUPPLIERS.find((x) => x.key === k)?
 export function roomFilterSummary(f: RoomFilter | undefined): string {
   if (!f || !Object.keys(f).length) return '';
   const parts: string[] = [];
-  if (f.ratePlan != null) parts.push((Array.isArray(f.ratePlan) ? f.ratePlan : [f.ratePlan]).join(' or '));
+  const MEAL: Record<string, string> = { nomeal: 'room only', roomonly: 'room only', breakfast: 'breakfast', halfboard: 'half board',
+    'half-board': 'half board', fullboard: 'full board', 'full-board': 'full board', allinclusive: 'all inclusive', 'all-inclusive': 'all inclusive' };
+  if (f.ratePlan != null) parts.push((Array.isArray(f.ratePlan) ? f.ratePlan : [f.ratePlan]).map((m) => MEAL[String(m).toLowerCase()] || m).join(' or '));
   if (f.roomName) parts.push(`room "${f.roomName}"`);
   if (f.roomNameContains) parts.push(`rooms containing "${f.roomNameContains}"`);
   if (f.refundable != null) parts.push(f.refundable ? 'refundable rates' : 'non-refundable rates');
