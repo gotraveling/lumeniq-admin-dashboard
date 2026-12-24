@@ -3048,6 +3048,93 @@ interface WebsiteReason {
 // One colour per kind of reason, so a consultant can scan a list (Murali,
 // 23 Dec 2026): amber = a supplier setting, violet = a hotel setting,
 // slate = a supplier we never sell online, grey = the page's own choice.
+/**
+ * The same room with suppliers as columns (Murali, 24 Dec 2026: "another view
+ * where supplier is in column"). Per meal plan, each supplier's best rate,
+ * refundable first: net, paid at resort, our cost, markup, guest pays. Lowest
+ * cost to us is green; the rate on the website is blue.
+ */
+function SupplierCompare({ rates, siteAud }: { rates: AdminRate[]; siteAud?: Map<string, number> }) {
+  const colOf = (r: AdminRate) => supplierName(r.supplier)
+    + (hasChannelSplit(r.supplier) && r._channel ? (r._channel === 'cug' ? ' member' : ' public') : '');
+  const costOf = (r: AdminRate) => (r.pricing.net?.aud?.totalAmount != null ? r.pricing.net.aud.totalAmount + resortExtras(r).extrasAud : null);
+  const payOf = (r: AdminRate) => (r.pricing.aud?.totalAmount != null ? r.pricing.aud.totalAmount + resortExtras(r).extrasAud : null);
+  const cols = Array.from(new Set(rates.map(colOf))).sort();
+  const meals = Array.from(new Set(rates.map((r) => boardRank(r)))).sort((a, b) => a - b);
+  const better = (a: AdminRate, b: AdminRate) => {
+    if ((a.refundable === true) !== (b.refundable === true)) return a.refundable === true;
+    return (costOf(a) ?? payOf(a) ?? Infinity) < (costOf(b) ?? payOf(b) ?? Infinity);
+  };
+  const pick = new Map<string, AdminRate>();
+  for (const r of rates) {
+    const k = `${boardRank(r)}|${colOf(r)}`;
+    const cur = pick.get(k);
+    if (!cur || better(r, cur)) pick.set(k, r);
+  }
+  const cell: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontFamily: 'var(--c-mono)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', border: '1px solid var(--c-line-soft)' };
+  const head: React.CSSProperties = { ...thStyle, textAlign: 'right', border: '1px solid var(--c-line-soft)', background: 'var(--c-bg-soft)', whiteSpace: 'nowrap' };
+  const label: React.CSSProperties = { ...tdStyle, color: 'var(--c-fg-muted)', fontSize: 11.5, border: '1px solid var(--c-line-soft)', whiteSpace: 'nowrap' };
+  return (
+    <div style={{ marginBottom: 12, overflowX: 'auto' }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-fg-muted)', marginBottom: 6 }}>
+        Suppliers side by side (AUD, whole stay) · best rate per meal plan, refundable first · no markup on what is paid at the resort
+      </div>
+      <table style={{ borderCollapse: 'collapse', fontSize: 12, border: '1px solid var(--c-line)' }}>
+        <thead>
+          <tr>
+            <th style={{ ...head, textAlign: 'left' }}></th>
+            {cols.map((c) => <th key={c} style={head}>{c}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {meals.map((m) => {
+            const row = cols.map((c) => pick.get(`${m}|${c}`));
+            const costs = row.map((r) => (r ? costOf(r) : null)).filter((x): x is number => x != null);
+            const minCost = costs.length > 1 ? Math.min(...costs) : null;
+            const lines: { name: string; render: (r: AdminRate) => React.ReactNode; strong?: boolean }[] = [
+              { name: 'Net', render: (r) => fmtMoney(r.pricing.net?.aud?.totalAmount ?? undefined) },
+              { name: 'At resort', render: (r) => { const x = resortExtras(r); return x.extras.length ? fmtMoney(x.extrasAud) : <span style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 11 }}>{x.bundled || '—'}</span>; } },
+              { name: 'Our cost', strong: true, render: (r) => { const c = costOf(r); return <span style={{ color: minCost != null && c != null && c <= minCost + 0.5 ? 'var(--c-success)' : undefined }}>{c != null ? fmtMoney(c) : '—'}</span>; } },
+              { name: 'Markup', render: (r) => { const n = r.pricing.net?.aud?.totalAmount; const a = r.pricing.aud?.totalAmount; const card = typeof r.pricing.cardSurcharge?.aud === 'number' ? r.pricing.cardSurcharge.aud : 0; return <>{r.pricing.markup?.value ?? 0}%{n != null && a != null ? <span style={{ color: 'var(--c-fg-muted)' }}> · {fmtMoney(a - n - card)}</span> : null}</>; } },
+              { name: 'Guest pays', strong: true, render: (r) => { const site = sitePriceOf(r, siteAud); const p = payOf(r); return site != null ? <span style={{ color: '#1a56db' }} title="On the website">{fmtMoney(site)} · website</span> : <span style={{ color: 'var(--c-accent)' }}>{p != null ? fmtMoney(p) : '—'}</span>; } },
+            ];
+            return (
+              <React.Fragment key={m}>
+                <tr>
+                  <td colSpan={cols.length + 1} style={{ ...tdStyle, fontWeight: 700, background: 'var(--c-bg-soft)', border: '1px solid var(--c-line-soft)', textTransform: 'capitalize' }}>{BOARD_NAME[m]}</td>
+                </tr>
+                {lines.map((l) => (
+                  <tr key={l.name}>
+                    <td style={{ ...label, fontWeight: l.strong ? 700 : 400, color: l.strong ? 'var(--c-fg)' : label.color }}>{l.name}</td>
+                    {row.map((r, i) => (
+                      <td key={cols[i]} style={{ ...cell, fontWeight: l.strong ? 700 : 400 }}>
+                        {r ? l.render(r) : <span style={{ color: 'var(--c-fg-soft)' }}>—</span>}
+                        {r && l.name === 'Net' && r.refundable !== true && <div style={{ fontSize: 10, color: 'var(--c-danger)', fontFamily: 'var(--c-sans, inherit)' }}>non-refundable</div>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </React.Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Two or three words for the row; the full sentence is in Details. */
+const SHORT_REASON: Record<WebsiteReason['kind'], string> = {
+  preferred_supplier: 'other supplier set',
+  supplier_by_meal:   'supplier set per meal',
+  hidden_transfer:    'transfer hidden',
+  roomonly_hidden:    'room only hidden',
+  blocked:            'supplier blocked',
+  console_only:       'consultants only',
+  dearer:             'costs us more',
+  not_shown:          'not on the website',
+};
+
 const REASON_TONE: Record<WebsiteReason['kind'], { fg: string; bg: string }> = {
   preferred_supplier: { fg: '#8a5a00', bg: 'rgba(245,177,66,0.16)' },
   supplier_by_meal:   { fg: '#8a5a00', bg: 'rgba(245,177,66,0.16)' },
@@ -6329,6 +6416,8 @@ function RoomGroupedRates({
   const showRgDebug = sp.get('debug') === 'rgmatch';
   // Which rate's price is open for editing, by rateKey, plus the write state.
   const [pricingKey, setPricingKey] = useState<string | null>(null);
+  // Rate rows whose Details line is open.
+  const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
   const [pricingBusy, setPricingBusy] = useState(false);
   const [pricingErr, setPricingErr] = useState<string | null>(null);
   const [pricedKey, setPricedKey] = useState<string | null>(null);
@@ -6571,6 +6660,8 @@ function RoomGroupedRates({
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   // Per-room "Matrix" view: pivot this room's rates by meal (rows) × transfer (cols).
   const [matrixView, setMatrixView] = useState<Set<string>>(new Set());
+  // Per-room "Compare suppliers" view: suppliers as columns.
+  const [supplierView, setSupplierView] = useState<Set<string>>(new Set());
   // Per-room "Why this rate?" selection trace (from the API's presentation block).
   const [whyView, setWhyView] = useState<Set<string>>(new Set());
   // Per-room meal/transfer dropdown selections (keyed by group name). Empty →
@@ -6709,6 +6800,8 @@ function RoomGroupedRates({
         // A pivot table is worth offering when there's more than one meal or any transfer choice.
         const canMatrix = !!matrix && (matrix.meals.length > 1 || matrix.hasTransfers);
         const inMatrix = matrixView.has(g.name);
+        const inSuppliers = supplierView.has(g.name);
+        const supplierCount = new Set(g.rates.map((x) => `${x.supplier}|${hasChannelSplit(x.supplier) ? x._channel : ''}`)).size;
         const trace = presByName.get(g.name)?.trace as
           | { considered: number; shown: number; chosen: string; chosenReason: string; hidden: Array<{ option: string; beatenBy: string }> }
           | undefined;
@@ -6810,6 +6903,23 @@ function RoomGroupedRates({
                         ▦ Matrix
                       </button>
                     )}
+                    {supplierCount > 1 && (
+                      <button
+                        onClick={() => setSupplierView(s => { const n = new Set(s); n.has(g.name) ? n.delete(g.name) : n.add(g.name); return n; })}
+                        title="Suppliers side by side: net, at resort, our cost, markup, guest pays"
+                        aria-pressed={inSuppliers}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0,
+                          fontSize: 11.5, fontWeight: 600,
+                          color: inSuppliers ? 'var(--c-accent)' : 'var(--c-fg)',
+                          background: inSuppliers ? 'rgba(155,123,51,0.08)' : 'none',
+                          border: inSuppliers ? '1px solid var(--c-accent)' : '1px solid var(--c-line)',
+                          borderRadius: 6, padding: '3px 9px', cursor: 'pointer'
+                        }}
+                      >
+                        Compare suppliers
+                      </button>
+                    )}
                     {trace && (
                       <button
                         onClick={() => setWhyView(s => { const n = new Set(s); n.has(g.name) ? n.delete(g.name) : n.add(g.name); return n; })}
@@ -6877,6 +6987,7 @@ function RoomGroupedRates({
                     </div>
                   );
                 })()}
+                {inSuppliers && <SupplierCompare rates={g.rates} siteAud={b2cAudBySig} />}
                 {inMatrix && matrix && (() => {
                   const cols = matrix.hasTransfers && matrix.transfers.length ? matrix.transfers : [''];
                   const rows = matrix.meals.length ? matrix.meals : [''];
@@ -6936,9 +7047,11 @@ function RoomGroupedRates({
                       <th style={{ ...thStyle, minWidth: 118 }}>Supplier</th>
                       <th style={planThStyle}>Plan</th>
                       <th style={{ ...thStyle, minWidth: 150 }}>Cancellation</th>
-                      <th style={netThStyle}>Net cost</th>
+                      <th style={netThStyle}>Net</th>
+                      <th style={resortThStyle} title="Transfer and city tax the guest pays at the resort. No markup on these.">At resort</th>
+                      <th style={costThStyle} title="Net + what is paid at the resort. The website picks the supplier on this.">Our cost</th>
                       <th style={markupBandThStyle}>Markup</th>
-                      <th style={sellThStyle}>Sell price</th>
+                      <th style={sellThStyle} title="Everything the guest pays, at the resort too">Guest pays</th>
                       <th style={thStyle}></th>
                     </tr>
                   </thead>
@@ -6982,6 +7095,292 @@ function RoomGroupedRates({
                       const rowBg = rowBlocked
                         ? 'rgba(185,28,28,0.05)'
                         : isRecommended ? 'rgba(155,123,51,0.04)' : undefined;
+                      // One figure per column: net, paid at the resort, our cost,
+                      // markup, guest pays (Murali, 24 Dec 2026). Everything else
+                      // (USD, per night, was-prices, card fee, website reason) is
+                      // the Details line, built from the cells as they were.
+                      const resort = resortExtras(r);
+                      const netAud = r.pricing.net?.aud?.totalAmount ?? null;
+                      const ourCost = netAud != null ? netAud + resort.extrasAud : null;
+                      const guestPays = r.pricing.aud?.totalAmount != null ? r.pricing.aud.totalAmount + resort.extrasAud : null;
+                      const costs = visibleRates
+                        .map((x) => (x.pricing.net?.aud?.totalAmount != null ? x.pricing.net.aud.totalAmount + resortExtras(x).extrasAud : null))
+                        .filter((x): x is number => x != null);
+                      const lowestCost = ourCost != null && costs.length > 1 && ourCost <= Math.min(...costs) + 0.5;
+                      const markupPct = r.pricing.markup?.value ?? 0;
+                      const cardAudRow = typeof r.pricing.cardSurcharge?.aud === 'number' ? r.pricing.cardSurcharge.aud : 0;
+                      const markupAud = (typeof r.pricing.aud?.totalAmount === 'number' && netAud != null)
+                        ? r.pricing.aud.totalAmount - netAud - cardAudRow : null;
+                      const siteReason = r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r));
+                      const siteTag = sitePrice == null && (siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && siteReason
+                        ? { kind: siteReason.kind, text: SHORT_REASON[siteReason.kind] || 'not on the website', cheaperBy: siteReason.cheaperBy && siteReason.cheaperBy > 0.5 ? siteReason.cheaperBy : null }
+                        : null;
+                      const detailsOpen = openDetails.has(r.rateKey);
+                      const netDetail = (
+                        <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35, fontSize: 12 }}>
+                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
+                            {/* NET — total-first, decluttered. Primary = AUD total
+                                (bold). Secondary = USD total (small/muted). One
+                                combined per-night line (AUD/nt · USD/nt). Falls
+                                back to USD-only when no AUD block. */}
+                            {/* Struck "was" NET — the supplier gross before its
+                                promo, on the same basis as the struck sell. */}
+                            {(() => {
+                              const pw = promoWas(r);
+                              if (!pw) return null;
+                              return (
+                                <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--c-fg-muted)', textDecoration: 'line-through' }}>
+                                  was {fmtMoney(pw.netWas)} {pw.cur}
+                                </div>
+                              );
+                            })()}
+                            {r.pricing.net?.aud?.totalAmount != null ? (
+                              <>
+                                {/* Our full cost: net + what the guest pays at the resort.
+                                    The website picks suppliers on this figure (Murali, 23 Dec 2026). */}
+                                <PriceStack r={r} room={r.pricing.net.aud.totalAmount} totalLabel="our cost" strong={{ fontWeight: 700 }} />
+                                {nativeIsReal && (
+                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
+                                    {fmtMoney(r.pricing.net?.totalAmount)} {r.pricing.currency}
+                                  </div>
+                                )}
+                                {showPerNight && (
+                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
+                                    {fmtMoney(r.pricing.net.aud.nightlyAmount ?? undefined)} AUD/nt
+                                    {nativeIsReal && <> · {fmtMoney(r.pricing.net?.nightlyAmount)} {r.pricing.currency}/nt</>}
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <div style={{ fontWeight: 600 }}>
+                                  {fmtMoney(r.pricing.net?.totalAmount)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>{r.pricing.currency} total</span>
+                                </div>
+                                {showPerNight && (
+                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
+                                    {fmtMoney(r.pricing.net?.nightlyAmount)} {r.pricing.currency}/nt
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                      const markupDetail = (
+                        <div style={{ lineHeight: 1.35, fontSize: 12 }}>
+                          {/* Percentage first: it is the number a consultant
+                              recognises and compares between rooms. The amount
+                              is the consequence, so it sits underneath. */}
+                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
+                            {(() => {
+                              // 0% or negative is never a pricing decision — it
+                              // means no rule matched this rate, or a rule is
+                              // mis-scoped. Red so it can't be scrolled past.
+                              const pct = r.pricing.markup?.value ?? 0;
+                              const broken = !(pct > 0);
+                              return (
+                                <div
+                                  style={{ fontWeight: broken ? 700 : 600, color: broken ? 'var(--c-danger)' : undefined }}
+                                  title={broken ? 'No markup applied to this rate — selling at net. Check the pricing rule scope for this hotel.' : undefined}
+                                >{pct}%</div>
+                              );
+                            })()}
+                            {(() => {
+                              // Which markup priced this rate. A breakfast-only
+                              // markup overriding the hotel's figure looked like
+                              // an edit that never saved (Amane, Nov 2026).
+                              const label = markupScopeLabel(r.pricing.markup?.ruleScope);
+                              if (!label) return null;
+                              const narrowed = r.pricing.markup?.ruleScope?.kind === 'narrowed';
+                              return (
+                                <div style={{ fontSize: 10.5, fontFamily: 'var(--c-sans, inherit)', color: narrowed ? '#92600a' : 'var(--c-fg-muted)', fontWeight: narrowed ? 600 : 400 }}>
+                                  {label}
+                                  {narrowed && <div style={{ fontWeight: 400 }}>overrides hotel %</div>}
+                                </div>
+                              );
+                            })()}
+                            {(() => {
+                              // The margin in AUD, because that is what the
+                              // consultant is paid in and what they compare
+                              // between rooms. Taken as AUD sell minus AUD net
+                              // rather than the native amount times the rate:
+                              // it is then arithmetically the two columns
+                              // either side of it, so the row always adds up on
+                              // screen. Native amount stays underneath so
+                              // nothing is lost.
+                              // The card fee is inside sell but goes to the
+                              // bank, so it comes off before this is margin.
+                              const audSell = r.pricing.aud?.totalAmount;
+                              const audNet = r.pricing.net?.aud?.totalAmount;
+                              const nativeAmt = r.pricing.markup?.amount;
+                              const card = r.pricing.cardSurcharge;
+                              const cardAud = typeof card?.aud === 'number' ? card.aud : 0;
+                              const audAmt = (typeof audSell === 'number' && typeof audNet === 'number')
+                                ? audSell - audNet - cardAud
+                                : (typeof nativeAmt === 'number' && r.pricing.aud?.fxRate
+                                    ? nativeAmt * r.pricing.aud.fxRate
+                                    : null);
+                              if (audAmt == null) {
+                                return (
+                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
+                                    {fmtMoneyWithCode(nativeAmt, r.pricing.currency || 'USD')}
+                                  </div>
+                                );
+                              }
+                              return (
+                                <>
+                                  <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                                    {fmtMoney(audAmt)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD</span>
+                                  </div>
+                                  {nativeIsReal && (
+                                    <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
+                                      {fmtMoney(nativeAmt)} {r.pricing.currency}
+                                    </div>
+                                  )}
+                                  {card && card.percent > 0 && (
+                                    <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }} title="Card fee built into the sell price. Customers never see it.">
+                                      + card fee {card.percent}%{cardAud ? ` ${fmtMoney(cardAud)}` : ''}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      );
+                      const sellDetail = (
+                        <div style={{ lineHeight: 1.35, fontSize: 12, maxWidth: 320, marginLeft: 'auto' }}>
+                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
+                            {/* Struck "was" SELL — when a promo applied, apply the
+                                same markup ratio to the rack (gross) rate so the
+                                consultant sees the pre-offer sell price crossed out.
+                                Display only — the row still books at the offer sell
+                                price below. AUD when an fxRate exists, else native. */}
+                            {(() => {
+                              const pw = promoWas(r);
+                              if (!pw) return null;
+                              const wasLabel = `${fmtMoney(pw.sellWas)} ${pw.cur}`;
+                              return (
+                                <div style={{
+                                  fontSize: 11,
+                                  fontWeight: 500,
+                                  color: 'var(--c-fg-muted)',
+                                  textDecoration: 'line-through'
+                                }}>
+                                  was {wasLabel}
+                                </div>
+                              );
+                            })()}
+                            {/* SELL — total-first, decluttered. Primary = AUD
+                                total (bold accent). Secondary = USD total
+                                (small/muted). One combined per-night line.
+                                Falls back to USD-only when no AUD block.
+                                Display only — booking basis is still USD sell. */}
+                            {r.pricing.aud?.totalAmount != null ? (
+                              <>
+                                {/* A RateHawk transfer paid at the resort counts in the
+                                    total, the way Hummingbird's bundled transfer does,
+                                    so the two suppliers' rows compare like for like
+                                    (Tina, 25 Nov 2026). */}
+                                {/* Blue = on the website now, every fee in (markup, card
+                                    fee, transfer and city tax paid at the resort), with
+                                    the supplier named. Only rates the booking engine says
+                                    the hotel page shows (Tanmay, 23 Dec 2026: The Nautilus
+                                    had a "Website" price the website never showed). */}
+                                {/* Same three lines as the net side: room, + paid at the
+                                    resort, = guest pays. Blue box = on the website now. */}
+                                <PriceStack
+                                  r={r}
+                                  room={r.pricing.aud.totalAmount ?? 0}
+                                  totalLabel="guest pays"
+                                  strong={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}
+                                  total={sitePrice != null ? <WebsitePrice amount={sitePrice} supplier={r.supplier} /> : undefined}
+                                />
+                                {sitePrice == null && (siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
+                                  <WebsiteReasonNote
+                                    reason={r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r))}
+                                    allInAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
+                                    shownAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
+                                  />
+                                )}
+                                {nativeIsReal && (
+                                  <div style={{ ...SELL_FIG, color: 'var(--c-fg-soft)', fontSize: 11, fontWeight: 500 }}>
+                                    {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency}
+                                  </div>
+                                )}
+                                {showPerNight && (
+                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
+                                    {fmtMoney(r.pricing.aud.nightlyAmount ?? undefined)} AUD/nt
+                                    {nativeIsReal && <> · {fmtMoney(r.pricing.sell?.nightlyAmount)} {r.pricing.currency}/nt</>}
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                                  {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>total</span>
+                                </div>
+                                {showPerNight && (
+                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
+                                    {fmtMoney(r.pricing.sell?.nightlyAmount)} {r.pricing.currency}/nt
+                                  </div>
+                                )}
+                              </>
+                            )}
+                            {(() => {
+                              // Taxes the guest pays at the desk. These are NOT
+                              // in the sell price and were only visible after
+                              // clicking Choose, so a consultant quoting off
+                              // this table understated the trip. Tina,
+                              // 2026-09-17: "city tax is not shown in the
+                              // front.. we should, as consultants may be reading
+                              // that rate to quote over the phone."
+                              // One line per charge, named, in the money the
+                              // hotel asks for (Tina, Nov 2026: transfer and
+                              // city tax separately, with the transfer type).
+                              // The at-hotel transfer is already in the AUD total above.
+                              const counted = r.pricing.aud != null;
+                              const items = (r.taxes?.excluded || []).filter(t =>
+                                !(counted && r.transferAtHotel?.aud != null && /transfer/i.test(`${t.type || ''} ${t.name || ''}`))
+                                && !(counted && r.taxAtHotel?.aud != null && Number(t.amount) === Number(r.taxAtHotel.amount)
+                                  && String(t.currency || '').toUpperCase() === String(r.taxAtHotel.currency || '').toUpperCase()));
+                              if (!items.length) return null;
+                              const parts = items.map(t =>
+                                `${atHotelLabel(t, r.transferAtHotel?.type)} ${fmtMoney(t.amount)} ${String(t.currency || r.pricing.currency).toUpperCase()}`);
+                              return (
+                                <div
+                                  title="Paid by the guest at the hotel, not in the price above"
+                                  style={{ fontSize: 10.5, color: 'var(--c-warn)', marginTop: 2, whiteSpace: 'normal' }}
+                                >
+                                  {parts.map((p, i) => <div key={i}>+ {p}</div>)}
+                                  <div>at hotel</div>
+                                </div>
+                              );
+                            })()}
+                            {r._channel !== 'b2c' && <MemberPriceLines members={presentation?.members} rateKey={r.rateKey} />}
+                            {(() => {
+                              // Compare hint: on a Member row, show how much
+                              // cheaper (or dearer) it is than its Non-Member twin.
+                              if (!comparing || r._channel !== 'cug') return null;
+                              const pair = g.sellBySig.get(channelCmpKey(r));
+                              const mine = r.pricing.sell?.totalAmount;
+                              if (!pair || pair.b2c === undefined || typeof mine !== 'number') return null;
+                              // Show the gap in AUD, the currency of the prices on
+                              // screen; the supplier currency only if AUD is missing.
+                              const inAud = pair.b2cAud !== undefined && pair.cugAud !== undefined;
+                              const diff = inAud ? pair.b2cAud! - pair.cugAud! : pair.b2c - mine;
+                              const cur = inAud ? 'AUD' : (r.pricing.currency || 'USD');
+                              if (Math.abs(diff) < 0.5) return null;
+                              const cheaper = diff > 0;
+                              return (
+                                <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 2, color: cheaper ? 'var(--c-success)' : 'var(--c-danger)' }}>
+                                  {cheaper ? '−' : '+'}{fmtMoneyWithCode(Math.abs(diff), cur)} vs non-member
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      );
                       return (
                       <React.Fragment key={i}>
                       <tr className="c-rate-row" style={{ borderTop: rowBorder, background: rowBg, opacity: rowBlocked ? 0.55 : 1 }}>
@@ -7204,263 +7603,60 @@ function RoomGroupedRates({
                           })()}
                         </td>
                         <td style={netTdStyle}>
-                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
-                            {/* NET — total-first, decluttered. Primary = AUD total
-                                (bold). Secondary = USD total (small/muted). One
-                                combined per-night line (AUD/nt · USD/nt). Falls
-                                back to USD-only when no AUD block. */}
-                            {/* Struck "was" NET — the supplier gross before its
-                                promo, on the same basis as the struck sell. */}
-                            {(() => {
-                              const pw = promoWas(r);
-                              if (!pw) return null;
-                              return (
-                                <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--c-fg-muted)', textDecoration: 'line-through' }}>
-                                  was {fmtMoney(pw.netWas)} {pw.cur}
-                                </div>
-                              );
-                            })()}
-                            {r.pricing.net?.aud?.totalAmount != null ? (
-                              <>
-                                {/* Our full cost: net + what the guest pays at the resort.
-                                    The website picks suppliers on this figure (Murali, 23 Dec 2026). */}
-                                <PriceStack r={r} room={r.pricing.net.aud.totalAmount} totalLabel="our cost" strong={{ fontWeight: 700 }} />
-                                {nativeIsReal && (
-                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
-                                    {fmtMoney(r.pricing.net?.totalAmount)} {r.pricing.currency}
-                                  </div>
-                                )}
-                                {showPerNight && (
-                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
-                                    {fmtMoney(r.pricing.net.aud.nightlyAmount ?? undefined)} AUD/nt
-                                    {nativeIsReal && <> · {fmtMoney(r.pricing.net?.nightlyAmount)} {r.pricing.currency}/nt</>}
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <div style={{ fontWeight: 600 }}>
-                                  {fmtMoney(r.pricing.net?.totalAmount)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>{r.pricing.currency} total</span>
-                                </div>
-                                {showPerNight && (
-                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
-                                    {fmtMoney(r.pricing.net?.nightlyAmount)} {r.pricing.currency}/nt
-                                  </div>
-                                )}
-                              </>
-                            )}
+                          <div style={{ fontFamily: 'var(--c-mono)', fontWeight: 600 }}>
+                            {netAud != null ? fmtMoney(netAud) : <>{fmtMoney(r.pricing.net?.totalAmount)} <span style={{ fontSize: 10.5, color: 'var(--c-fg-muted)' }}>{r.pricing.currency}</span></>}
                           </div>
+                        </td>
+                        <td style={resortTdStyle}>
+                          {resort.extras.length > 0 ? (
+                            <div style={{ fontFamily: 'var(--c-mono)' }}>
+                              <div>{fmtMoney(resort.extrasAud)}</div>
+                              <div style={{ fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5, color: 'var(--c-fg-muted)', whiteSpace: 'normal' }}>
+                                {resort.extras.map((x) => x.label.replace(/ at resort$/, '')).join(' + ')}
+                              </div>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: 11, color: 'var(--c-fg-muted)', whiteSpace: 'normal' }}>
+                              {resort.bundled ? resort.bundled : '—'}
+                            </span>
+                          )}
+                        </td>
+                        <td style={costTdStyle}>
+                          <div style={{ fontFamily: 'var(--c-mono)', fontWeight: 700 }}>{ourCost != null ? fmtMoney(ourCost) : '—'}</div>
+                          {lowestCost && (
+                            <div title="Costs us the least of these rates for this room, counting what is paid at the resort"
+                              style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-success)' }}>lowest cost</div>
+                          )}
                         </td>
                         <td style={markupBandTdStyle}>
-                          {/* Percentage first: it is the number a consultant
-                              recognises and compares between rooms. The amount
-                              is the consequence, so it sits underneath. */}
-                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
-                            {(() => {
-                              // 0% or negative is never a pricing decision — it
-                              // means no rule matched this rate, or a rule is
-                              // mis-scoped. Red so it can't be scrolled past.
-                              const pct = r.pricing.markup?.value ?? 0;
-                              const broken = !(pct > 0);
-                              return (
-                                <div
-                                  style={{ fontWeight: broken ? 700 : 600, color: broken ? 'var(--c-danger)' : undefined }}
-                                  title={broken ? 'No markup applied to this rate — selling at net. Check the pricing rule scope for this hotel.' : undefined}
-                                >{pct}%</div>
-                              );
-                            })()}
-                            {(() => {
-                              // Which markup priced this rate. A breakfast-only
-                              // markup overriding the hotel's figure looked like
-                              // an edit that never saved (Amane, Nov 2026).
-                              const label = markupScopeLabel(r.pricing.markup?.ruleScope);
-                              if (!label) return null;
-                              const narrowed = r.pricing.markup?.ruleScope?.kind === 'narrowed';
-                              return (
-                                <div style={{ fontSize: 10.5, fontFamily: 'var(--c-sans, inherit)', color: narrowed ? '#92600a' : 'var(--c-fg-muted)', fontWeight: narrowed ? 600 : 400 }}>
-                                  {label}
-                                  {narrowed && <div style={{ fontWeight: 400 }}>overrides hotel %</div>}
-                                </div>
-                              );
-                            })()}
-                            {(() => {
-                              // The margin in AUD, because that is what the
-                              // consultant is paid in and what they compare
-                              // between rooms. Taken as AUD sell minus AUD net
-                              // rather than the native amount times the rate:
-                              // it is then arithmetically the two columns
-                              // either side of it, so the row always adds up on
-                              // screen. Native amount stays underneath so
-                              // nothing is lost.
-                              // The card fee is inside sell but goes to the
-                              // bank, so it comes off before this is margin.
-                              const audSell = r.pricing.aud?.totalAmount;
-                              const audNet = r.pricing.net?.aud?.totalAmount;
-                              const nativeAmt = r.pricing.markup?.amount;
-                              const card = r.pricing.cardSurcharge;
-                              const cardAud = typeof card?.aud === 'number' ? card.aud : 0;
-                              const audAmt = (typeof audSell === 'number' && typeof audNet === 'number')
-                                ? audSell - audNet - cardAud
-                                : (typeof nativeAmt === 'number' && r.pricing.aud?.fxRate
-                                    ? nativeAmt * r.pricing.aud.fxRate
-                                    : null);
-                              if (audAmt == null) {
-                                return (
-                                  <div style={{ color: 'var(--c-fg-soft)', fontSize: 11 }}>
-                                    {fmtMoneyWithCode(nativeAmt, r.pricing.currency || 'USD')}
-                                  </div>
-                                );
-                              }
-                              return (
-                                <>
-                                  <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                                    {fmtMoney(audAmt)} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}>AUD</span>
-                                  </div>
-                                  {nativeIsReal && (
-                                    <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
-                                      {fmtMoney(nativeAmt)} {r.pricing.currency}
-                                    </div>
-                                  )}
-                                  {card && card.percent > 0 && (
-                                    <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }} title="Card fee built into the sell price. Customers never see it.">
-                                      + card fee {card.percent}%{cardAud ? ` ${fmtMoney(cardAud)}` : ''}
-                                    </div>
-                                  )}
-                                </>
-                              );
-                            })()}
+                          <div style={{ fontFamily: 'var(--c-mono)' }}>
+                            <span style={{ fontWeight: 600, color: markupPct > 0 ? undefined : 'var(--c-danger)' }}
+                              title={markupPct > 0 ? undefined : 'No markup applied to this rate — selling at net. Check the pricing rule scope for this hotel.'}>{markupPct}%</span>
+                            {markupAud != null && <span style={{ color: 'var(--c-fg-muted)' }}> · {fmtMoney(markupAud)}</span>}
                           </div>
+                          {r.pricing.markup?.ruleScope?.kind === 'narrowed' && (
+                            <div style={{ fontSize: 10.5, fontWeight: 600, color: '#92600a' }}>{markupScopeLabel(r.pricing.markup?.ruleScope)}</div>
+                          )}
                         </td>
                         <td style={sellTdStyle}>
-                          <div style={{ fontFamily: 'var(--c-mono)', lineHeight: 1.35 }}>
-                            {/* Struck "was" SELL — when a promo applied, apply the
-                                same markup ratio to the rack (gross) rate so the
-                                consultant sees the pre-offer sell price crossed out.
-                                Display only — the row still books at the offer sell
-                                price below. AUD when an fxRate exists, else native. */}
-                            {(() => {
-                              const pw = promoWas(r);
-                              if (!pw) return null;
-                              const wasLabel = `${fmtMoney(pw.sellWas)} ${pw.cur}`;
-                              return (
-                                <div style={{
-                                  fontSize: 11,
-                                  fontWeight: 500,
-                                  color: 'var(--c-fg-muted)',
-                                  textDecoration: 'line-through'
-                                }}>
-                                  was {wasLabel}
-                                </div>
-                              );
-                            })()}
-                            {/* SELL — total-first, decluttered. Primary = AUD
-                                total (bold accent). Secondary = USD total
-                                (small/muted). One combined per-night line.
-                                Falls back to USD-only when no AUD block.
-                                Display only — booking basis is still USD sell. */}
-                            {r.pricing.aud?.totalAmount != null ? (
-                              <>
-                                {/* A RateHawk transfer paid at the resort counts in the
-                                    total, the way Hummingbird's bundled transfer does,
-                                    so the two suppliers' rows compare like for like
-                                    (Tina, 25 Nov 2026). */}
-                                {/* Blue = on the website now, every fee in (markup, card
-                                    fee, transfer and city tax paid at the resort), with
-                                    the supplier named. Only rates the booking engine says
-                                    the hotel page shows (Tanmay, 23 Dec 2026: The Nautilus
-                                    had a "Website" price the website never showed). */}
-                                {/* Same three lines as the net side: room, + paid at the
-                                    resort, = guest pays. Blue box = on the website now. */}
-                                <PriceStack
-                                  r={r}
-                                  room={r.pricing.aud.totalAmount ?? 0}
-                                  totalLabel="guest pays"
-                                  strong={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}
-                                  total={sitePrice != null ? <WebsitePrice amount={sitePrice} supplier={r.supplier} /> : undefined}
-                                />
-                                {sitePrice == null && (siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
-                                  <WebsiteReasonNote
-                                    reason={r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r))}
-                                    allInAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
-                                    shownAud={(r.pricing.aud.totalAmount ?? 0) + resortExtras(r).extrasAud}
-                                  />
-                                )}
-                                {nativeIsReal && (
-                                  <div style={{ ...SELL_FIG, color: 'var(--c-fg-soft)', fontSize: 11, fontWeight: 500 }}>
-                                    {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency}
-                                  </div>
-                                )}
-                                {showPerNight && (
-                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
-                                    {fmtMoney(r.pricing.aud.nightlyAmount ?? undefined)} AUD/nt
-                                    {nativeIsReal && <> · {fmtMoney(r.pricing.sell?.nightlyAmount)} {r.pricing.currency}/nt</>}
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <div style={{ ...SELL_FIG, fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
-                                  {fmtMoney(r.pricing.sell?.totalAmount)} {r.pricing.currency} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>total</span>
-                                </div>
-                                {showPerNight && (
-                                  <div style={{ color: 'var(--c-fg-muted)', fontSize: 10.5 }}>
-                                    {fmtMoney(r.pricing.sell?.nightlyAmount)} {r.pricing.currency}/nt
-                                  </div>
-                                )}
-                              </>
-                            )}
-                            {(() => {
-                              // Taxes the guest pays at the desk. These are NOT
-                              // in the sell price and were only visible after
-                              // clicking Choose, so a consultant quoting off
-                              // this table understated the trip. Tina,
-                              // 2026-09-17: "city tax is not shown in the
-                              // front.. we should, as consultants may be reading
-                              // that rate to quote over the phone."
-                              // One line per charge, named, in the money the
-                              // hotel asks for (Tina, Nov 2026: transfer and
-                              // city tax separately, with the transfer type).
-                              // The at-hotel transfer is already in the AUD total above.
-                              const counted = r.pricing.aud != null;
-                              const items = (r.taxes?.excluded || []).filter(t =>
-                                !(counted && r.transferAtHotel?.aud != null && /transfer/i.test(`${t.type || ''} ${t.name || ''}`))
-                                && !(counted && r.taxAtHotel?.aud != null && Number(t.amount) === Number(r.taxAtHotel.amount)
-                                  && String(t.currency || '').toUpperCase() === String(r.taxAtHotel.currency || '').toUpperCase()));
-                              if (!items.length) return null;
-                              const parts = items.map(t =>
-                                `${atHotelLabel(t, r.transferAtHotel?.type)} ${fmtMoney(t.amount)} ${String(t.currency || r.pricing.currency).toUpperCase()}`);
-                              return (
-                                <div
-                                  title="Paid by the guest at the hotel, not in the price above"
-                                  style={{ fontSize: 10.5, color: 'var(--c-warn)', marginTop: 2, whiteSpace: 'normal' }}
-                                >
-                                  {parts.map((p, i) => <div key={i}>+ {p}</div>)}
-                                  <div>at hotel</div>
-                                </div>
-                              );
-                            })()}
-                            {r._channel !== 'b2c' && <MemberPriceLines members={presentation?.members} rateKey={r.rateKey} />}
-                            {(() => {
-                              // Compare hint: on a Member row, show how much
-                              // cheaper (or dearer) it is than its Non-Member twin.
-                              if (!comparing || r._channel !== 'cug') return null;
-                              const pair = g.sellBySig.get(channelCmpKey(r));
-                              const mine = r.pricing.sell?.totalAmount;
-                              if (!pair || pair.b2c === undefined || typeof mine !== 'number') return null;
-                              // Show the gap in AUD, the currency of the prices on
-                              // screen; the supplier currency only if AUD is missing.
-                              const inAud = pair.b2cAud !== undefined && pair.cugAud !== undefined;
-                              const diff = inAud ? pair.b2cAud! - pair.cugAud! : pair.b2c - mine;
-                              const cur = inAud ? 'AUD' : (r.pricing.currency || 'USD');
-                              if (Math.abs(diff) < 0.5) return null;
-                              const cheaper = diff > 0;
-                              return (
-                                <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 2, color: cheaper ? 'var(--c-success)' : 'var(--c-danger)' }}>
-                                  {cheaper ? '−' : '+'}{fmtMoneyWithCode(Math.abs(diff), cur)} vs non-member
-                                </div>
-                              );
-                            })()}
-                          </div>
+                          {sitePrice != null ? (
+                            <WebsitePrice amount={sitePrice} supplier={r.supplier} />
+                          ) : (
+                            <div style={{ ...SELL_FIG, fontFamily: 'var(--c-mono)', fontWeight: 700, color: 'var(--c-accent)', fontSize: 14 }}>
+                              {guestPays != null ? fmtMoney(guestPays) : fmtMoney(r.pricing.sell?.totalAmount)}
+                              <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 500 }}> {guestPays != null ? 'AUD' : r.pricing.currency}</span>
+                            </div>
+                          )}
+                          {siteTag && (
+                            <div style={{ marginTop: 3 }}>
+                              <span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 4, fontSize: 10.5, fontWeight: 600, color: REASON_TONE[siteTag.kind].fg, background: REASON_TONE[siteTag.kind].bg }}>
+                                {siteTag.text}
+                              </span>
+                            </div>
+                          )}
+                          {siteTag?.cheaperBy ? (
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-danger)' }}>costs us {fmtMoney(siteTag.cheaperBy)} less</div>
+                          ) : null}
                         </td>
                         <td style={actionTdStyle}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
@@ -7494,12 +7690,43 @@ function RoomGroupedRates({
                               {pricingKey === r.rateKey ? 'Close' : 'Price'}
                             </button>
                           )}
+                          <button
+                            className="c-btn"
+                            style={{ padding: '4px 9px', fontSize: 11 }}
+                            aria-expanded={detailsOpen}
+                            title="USD, per night, was-prices, card fee and why the website shows what it does"
+                            onClick={() => setOpenDetails((cur) => {
+                              const next = new Set(cur);
+                              if (next.has(r.rateKey)) next.delete(r.rateKey); else next.add(r.rateKey);
+                              return next;
+                            })}
+                          >
+                            {detailsOpen ? 'Hide' : 'Details'}
+                          </button>
                           </div>
                         </td>
                       </tr>
+                      {detailsOpen && (
+                        <tr style={{ background: 'var(--c-bg-soft)' }}>
+                          <td colSpan={9} style={{ padding: '6px 10px 10px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
+                              {[
+                                { label: 'Net', body: netDetail },
+                                { label: 'Markup', body: markupDetail },
+                                { label: 'Sell', body: sellDetail },
+                              ].map((x) => (
+                                <div key={x.label} style={{ textAlign: 'right' }}>
+                                  <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--c-fg-muted)', marginBottom: 2 }}>{x.label}</div>
+                                  {x.body}
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                       {pricingKey === r.rateKey && (
                         <tr style={{ background: 'var(--c-bg-soft)' }}>
-                          <td colSpan={7} style={{ padding: '2px 10px 10px' }}>
+                          <td colSpan={9} style={{ padding: '2px 10px 10px' }}>
                             <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)' }}>
                               {r.roomTypeName}
                               {r.ratePlan ? ` · ${r.ratePlan}` : ''}
@@ -7526,7 +7753,7 @@ function RoomGroupedRates({
                       )}
                       {pricedKey === r.rateKey && pricingKey !== r.rateKey && (
                         <tr>
-                          <td colSpan={7} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
+                          <td colSpan={9} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
                             Saved. Refreshing the rates.
                           </td>
                         </tr>
@@ -7853,6 +8080,11 @@ const sellTdStyle: React.CSSProperties = {
   background: 'rgba(138,106,40,0.06)',
 };
 const SELL_FIG: React.CSSProperties = { whiteSpace: 'nowrap' };
+// At resort / Our cost sit inside the money block, between net and markup.
+const resortTdStyle: React.CSSProperties = { ...moneyTdStyle, minWidth: 96, maxWidth: 130, whiteSpace: 'normal', background: 'rgba(0,0,0,0.022)' };
+const resortThStyle: React.CSSProperties = { ...moneyThStyle, minWidth: 96, background: 'rgba(0,0,0,0.022)' };
+const costTdStyle: React.CSSProperties = { ...moneyTdStyle, minWidth: 104, background: 'rgba(0,0,0,0.035)' };
+const costThStyle: React.CSSProperties = { ...moneyThStyle, minWidth: 104, background: 'rgba(0,0,0,0.035)' };
 
 /** The total a guest sees on the public website for a rate, all fees in.
  *  Always blue on a blue background, so it is never mixed up with net,
