@@ -6082,10 +6082,44 @@ function admSellTotal(r: AdminRate): number {
 }
 // For ordering across suppliers: Hummingbird sells in USD and RateHawk in AUD,
 // so compare the AUD figure the drawer shows, not the raw supplier number.
+// That figure includes a RateHawk transfer paid at the resort (Hummingbird's
+// is already in its price), so it is added here too. Without it the rows were
+// ordered by a number nobody sees: a 22,101 AUD row sat above a 20,031 one
+// (The Nautilus, Murali 23 Dec 2026).
 function admSellAud(r: AdminRate | undefined): number {
   if (!r) return Infinity;
   const aud = Number((r.pricing as any)?.aud?.totalAmount);
-  return aud > 0 ? aud : admSellTotal(r);
+  return aud > 0 ? aud + (r.transferAtHotel?.aud ?? 0) : admSellTotal(r);
+}
+// A supplier promo (Hummingbird) gives gross − discount = net. The same markup
+// and card fee priced on the gross gives the "was" sell, so every column is
+// struck through on the same basis and the saving reads the same in each.
+// One place, so the net "was", the sell "was" and the "saved" line agree.
+// Amounts are AUD when the rate has an fxRate, else in the rate's currency.
+function promoWas(r: AdminRate): {
+  cur: string; netWas: number; net: number; sellWas: number; sell: number;
+  clientSaves: number; netSaves: number;
+} | null {
+  const gross = r.grossTotal ?? 0;
+  const disc = r.discountAmount ?? 0;
+  const nett = gross - disc;
+  if (!(disc > 0 && gross > 0 && nett > 0)) return null;
+  const ratio = gross / nett;
+  const audSell = r.pricing.aud?.totalAmount;
+  const audNet = r.pricing.net?.aud?.totalAmount;
+  const fx = r.pricing.aud?.fxRate;
+  const useAud = typeof audSell === 'number' && typeof audNet === 'number';
+  const sell = useAud ? audSell! : r.pricing.sell?.totalAmount;
+  const net = useAud ? audNet! : (r.pricing.net?.totalAmount ?? nett);
+  if (typeof sell !== 'number') return null;
+  const netSaves = useAud ? (fx ? disc * fx : (net * ratio - net)) : disc;
+  return {
+    cur: useAud ? 'AUD' : (r.pricing.currency || 'USD'),
+    net, netWas: net * ratio,
+    sell, sellWas: sell * ratio,
+    clientSaves: sell * ratio - sell,
+    netSaves,
+  };
 }
 const admKey = (meal: string, transfer: string) => `${meal}|${transfer}`;
 interface AdminMatrix {
@@ -6898,11 +6932,18 @@ function RoomGroupedRates({
                             const disc = r.discountAmount ?? 0;
                             const gross = r.grossTotal ?? 0;
                             const netTot = r.pricing.net?.totalAmount ?? (gross > 0 ? gross - disc : undefined);
-                            const savedLabel = disc > 0
-                              ? (fx
-                                  ? `saved ${fmtMoneyWithCode(disc * fx, 'AUD')}`
-                                  : `saved ${cur} ${fmtMoney(disc)}`)
-                              : '';
+                            // What the client saves is the struck sell minus the
+                            // sell, so it matches the SELL column. The supplier's
+                            // discount on our net is smaller (no markup on it), and
+                            // is named as such so the two are never confused.
+                            const pw = promoWas(r);
+                            const savedLabel = pw
+                              ? `client saves ${fmtMoneyWithCode(pw.clientSaves, pw.cur)} · ${fmtMoneyWithCode(pw.netSaves, pw.cur)} off our net`
+                              : disc > 0
+                                ? (fx
+                                    ? `saved ${fmtMoneyWithCode(disc * fx, 'AUD')} off our net`
+                                    : `saved ${cur} ${fmtMoney(disc)} off our net`)
+                                : '';
                             const offer = r.offers?.[0];
                             const name = offer?.name || undefined;
                             const code = offer?.code ? `code ${offer.code}` : undefined;
@@ -7011,6 +7052,17 @@ function RoomGroupedRates({
                                 (bold). Secondary = USD total (small/muted). One
                                 combined per-night line (AUD/nt · USD/nt). Falls
                                 back to USD-only when no AUD block. */}
+                            {/* Struck "was" NET — the supplier gross before its
+                                promo, on the same basis as the struck sell. */}
+                            {(() => {
+                              const pw = promoWas(r);
+                              if (!pw) return null;
+                              return (
+                                <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--c-fg-muted)', textDecoration: 'line-through' }}>
+                                  was {fmtMoney(pw.netWas)} {pw.cur}
+                                </div>
+                              );
+                            })()}
                             {r.pricing.net?.aud?.totalAmount != null ? (
                               <>
                                 <div style={{ fontWeight: 600 }}>
@@ -7130,16 +7182,9 @@ function RoomGroupedRates({
                                 Display only — the row still books at the offer sell
                                 price below. AUD when an fxRate exists, else native. */}
                             {(() => {
-                              const gross = r.grossTotal ?? 0;
-                              const disc = r.discountAmount ?? 0;
-                              const nett = gross - disc;
-                              const sellTotal = r.pricing.sell?.totalAmount;
-                              if (!(disc > 0 && gross > 0 && nett > 0 && typeof sellTotal === 'number')) return null;
-                              const wasSell = sellTotal * gross / nett;
-                              const fx = r.pricing.aud?.fxRate;
-                              const wasLabel = fx
-                                ? `${fmtMoney(wasSell * fx)} AUD`
-                                : `${fmtMoney(wasSell)} ${r.pricing.currency}`;
+                              const pw = promoWas(r);
+                              if (!pw) return null;
+                              const wasLabel = `${fmtMoney(pw.sellWas)} ${pw.cur}`;
                               return (
                                 <div style={{
                                   fontSize: 11,
