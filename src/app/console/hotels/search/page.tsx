@@ -7115,9 +7115,7 @@ function RoomGroupedRates({
                       <th style={{ ...thStyle, minWidth: 118 }}>Supplier</th>
                       <th style={planThStyle}>Plan</th>
                       <th style={{ ...thStyle, minWidth: 150 }}>Cancellation</th>
-                      <th style={netThStyle}>Net</th>
-                      <th style={resortThStyle} title="Transfer and city tax the guest pays at the resort. No markup on these.">At resort</th>
-                      <th style={costThStyle} title="Net + what is paid at the resort. The website picks the supplier on this.">Our cost</th>
+                      <th style={costThStyle} title="Room net, plus transfer and city tax paid at the resort (no markup on those). The website picks the supplier on this.">Our cost</th>
                       <th style={markupBandThStyle}>Markup</th>
                       <th style={sellThStyle} title="Everything the guest pays, at the resort too">Guest pays</th>
                       <th style={thStyle}></th>
@@ -7670,27 +7668,30 @@ function RoomGroupedRates({
                             );
                           })()}
                         </td>
-                        <td style={netTdStyle}>
-                          <div style={{ fontFamily: 'var(--c-mono)', fontWeight: 600 }}>
-                            {netAud != null ? fmtMoney(netAud) : <>{fmtMoney(r.pricing.net?.totalAmount)} <span style={{ fontSize: 10.5, color: 'var(--c-fg-muted)' }}>{r.pricing.currency}</span></>}
-                          </div>
-                        </td>
-                        <td style={resortTdStyle}>
-                          {resort.extras.length > 0 ? (
-                            <div style={{ fontFamily: 'var(--c-mono)' }}>
-                              <div>{fmtMoney(resort.extrasAud)}</div>
-                              <div style={{ fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5, color: 'var(--c-fg-muted)', whiteSpace: 'normal' }}>
-                                {resort.extras.map((x) => x.label.replace(/ at resort$/, '')).join(' + ')}
-                              </div>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 11, color: 'var(--c-fg-muted)', whiteSpace: 'normal' }}>
-                              {resort.bundled ? resort.bundled : '—'}
-                            </span>
-                          )}
-                        </td>
                         <td style={costTdStyle}>
-                          <div style={{ fontFamily: 'var(--c-mono)', fontWeight: 700 }}>{ourCost != null ? fmtMoney(ourCost) : '—'}</div>
+                          {/* One column, one line per item: room net, each charge
+                              paid at the resort, then our cost (Murali, 24 Dec 2026). */}
+                          <div style={{ fontFamily: 'var(--c-mono)', fontSize: 11.5, lineHeight: 1.55 }}>
+                            <div>
+                              <span style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5 }}>room </span>
+                              {netAud != null ? fmtMoney(netAud) : <>{fmtMoney(r.pricing.net?.totalAmount)} <span style={{ fontSize: 10.5, color: 'var(--c-fg-muted)' }}>{r.pricing.currency}</span></>}
+                            </div>
+                            {resort.extras.map((x) => (
+                              <div key={x.label}>
+                                <span style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5 }}>+ {x.label.replace(/ at resort$/, '')} </span>
+                                {fmtMoney(x.aud)}
+                              </div>
+                            ))}
+                            {resort.extras.length === 0 && resort.bundled && (
+                              <div style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5 }}>{resort.bundled}</div>
+                            )}
+                            {resort.extras.length > 0 && (
+                              <div style={{ borderTop: '1px solid var(--c-line-soft)', marginTop: 2, paddingTop: 2, fontWeight: 700, fontSize: 12.5 }}>
+                                <span style={{ color: 'var(--c-fg-muted)', fontFamily: 'var(--c-sans, inherit)', fontSize: 10.5, fontWeight: 600 }}>= </span>
+                                {ourCost != null ? fmtMoney(ourCost) : '—'}
+                              </div>
+                            )}
+                          </div>
                           {lowestCost && (
                             <div title="Costs us the least of these rates for this room, counting what is paid at the resort"
                               style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-success)' }}>lowest cost</div>
@@ -7776,7 +7777,7 @@ function RoomGroupedRates({
                       </tr>
                       {detailsOpen && (
                         <tr style={{ background: 'var(--c-bg-soft)' }}>
-                          <td colSpan={9} style={{ padding: '6px 10px 10px' }}>
+                          <td colSpan={7} style={{ padding: '6px 10px 10px' }}>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
                               {[
                                 { label: 'Net', body: netDetail },
@@ -7794,7 +7795,7 @@ function RoomGroupedRates({
                       )}
                       {pricingKey === r.rateKey && (
                         <tr style={{ background: 'var(--c-bg-soft)' }}>
-                          <td colSpan={9} style={{ padding: '2px 10px 10px' }}>
+                          <td colSpan={7} style={{ padding: '2px 10px 10px' }}>
                             <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)' }}>
                               {r.roomTypeName}
                               {r.ratePlan ? ` · ${r.ratePlan}` : ''}
@@ -7821,7 +7822,7 @@ function RoomGroupedRates({
                       )}
                       {pricedKey === r.rateKey && pricingKey !== r.rateKey && (
                         <tr>
-                          <td colSpan={9} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
+                          <td colSpan={7} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
                             Saved. Refreshing the rates.
                           </td>
                         </tr>
@@ -8151,7 +8152,7 @@ const SELL_FIG: React.CSSProperties = { whiteSpace: 'nowrap' };
 // At resort / Our cost sit inside the money block, between net and markup.
 const resortTdStyle: React.CSSProperties = { ...moneyTdStyle, minWidth: 96, maxWidth: 130, whiteSpace: 'normal', background: 'rgba(0,0,0,0.022)' };
 const resortThStyle: React.CSSProperties = { ...moneyThStyle, minWidth: 96, background: 'rgba(0,0,0,0.022)' };
-const costTdStyle: React.CSSProperties = { ...moneyTdStyle, minWidth: 104, background: 'rgba(0,0,0,0.035)' };
+const costTdStyle: React.CSSProperties = { ...moneyTdStyle, minWidth: 150, whiteSpace: 'nowrap', background: 'rgba(0,0,0,0.035)' };
 const costThStyle: React.CSSProperties = { ...moneyThStyle, minWidth: 104, background: 'rgba(0,0,0,0.035)' };
 
 /** The total a guest sees on the public website for a rate, all fees in.
