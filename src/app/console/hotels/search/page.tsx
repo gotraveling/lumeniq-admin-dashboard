@@ -2998,7 +2998,7 @@ function CostBreakdown({ r }: { r: AdminRate }) {
   return (
     <div style={{ color: 'var(--c-fg-soft)', fontSize: 10.5, lineHeight: 1.45, marginTop: 2 }}>
       {bundled
-        ? <>{String(r.transfer).toLowerCase()} included</>
+        ? <>{String(r.transfer).toLowerCase()} included<br /><span style={{ fontWeight: 700, color: 'var(--c-fg)' }}>= {fmtMoney(full)} AUD full cost</span></>
         : <>
             {tr != null && <>+ {t}transfer {fmtMoney(tr)} AUD at resort<br /></>}
             {tax != null && <>+ city tax {fmtMoney(tax)} AUD at resort<br /></>}
