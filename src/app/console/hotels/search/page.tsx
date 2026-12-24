@@ -7112,9 +7112,7 @@ function RoomGroupedRates({
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--c-fg-muted)' }}>
-                      <th style={{ ...thStyle, minWidth: 118 }}>Supplier</th>
-                      <th style={planThStyle}>Plan</th>
-                      <th style={{ ...thStyle, minWidth: 150 }}>Cancellation</th>
+                      <th style={rateThStyle}>Rate</th>
                       <th style={costThStyle} title="Room net, plus transfer and city tax paid at the resort (no markup on those). The website picks the supplier on this.">Our cost</th>
                       <th style={markupBandThStyle}>Markup</th>
                       <th style={sellThStyle} title="Everything the guest pays, at the resort too">Guest pays</th>
@@ -7450,7 +7448,8 @@ function RoomGroupedRates({
                       return (
                       <React.Fragment key={i}>
                       <tr className="c-rate-row" style={{ borderTop: rowBorder, background: rowBg, opacity: rowBlocked ? 0.55 : 1 }}>
-                        <td style={supplierTdStyle}>
+                        <td style={rateTdStyle}>{/* Supplier, plan and cancellation in one column: Tina works on a 14" laptop. */}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginBottom: 4 }}>
                           {r.supplier && (
                             <span style={{ ...badgeStyle(r.supplier), textDecoration: rowBlocked ? 'line-through' : undefined }}>{supplierName(r.supplier)}</span>
                           )}
@@ -7494,14 +7493,13 @@ function RoomGroupedRates({
                             );
                           })()}
                           {isRecommended && (
-                            <div style={{
-                              marginTop: 3,
+                            <span style={{
                               fontSize: 9.5, fontWeight: 700, letterSpacing: 0.04, textTransform: 'uppercase',
                               color: 'var(--c-accent)'
-                            }}>★ Recommended</div>
+                            }}>★ Recommended</span>
                           )}
-                        </td>
-                        <td style={planTdStyle}>
+                        </div>
+                        <div>
                           {/* Readable meal name, not the supplier code. No plan at
                               all means room only; a code we have no label for is
                               shown as sent rather than guessed. */}
@@ -7629,8 +7627,8 @@ function RoomGroupedRates({
                               no transfer · +{transferCurrency} {fmtMoney(transferSurcharge)}
                             </div>
                           ) : null}
-                        </td>
-                        <td style={cancelTdStyle}>
+                        </div>
+                        <div style={{ marginTop: 5 }}>
                           {/* On-request rates need supplier confirmation — flag it
                               here (amber) so the consultant treats it as a request,
                               not an instant book. */}
@@ -7667,6 +7665,7 @@ function RoomGroupedRates({
                               </div>
                             );
                           })()}
+                        </div>
                         </td>
                         <td style={costTdStyle}>
                           {/* One column, one line per item: room net, each charge
@@ -7777,7 +7776,7 @@ function RoomGroupedRates({
                       </tr>
                       {detailsOpen && (
                         <tr style={{ background: 'var(--c-bg-soft)' }}>
-                          <td colSpan={7} style={{ padding: '6px 10px 10px' }}>
+                          <td colSpan={5} style={{ padding: '6px 10px 10px' }}>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
                               {[
                                 { label: 'Net', body: netDetail },
@@ -7795,7 +7794,7 @@ function RoomGroupedRates({
                       )}
                       {pricingKey === r.rateKey && (
                         <tr style={{ background: 'var(--c-bg-soft)' }}>
-                          <td colSpan={7} style={{ padding: '2px 10px 10px' }}>
+                          <td colSpan={5} style={{ padding: '2px 10px 10px' }}>
                             <div style={{ fontSize: 11.5, color: 'var(--c-fg-soft)' }}>
                               {r.roomTypeName}
                               {r.ratePlan ? ` · ${r.ratePlan}` : ''}
@@ -7822,7 +7821,7 @@ function RoomGroupedRates({
                       )}
                       {pricedKey === r.rateKey && pricingKey !== r.rateKey && (
                         <tr>
-                          <td colSpan={7} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
+                          <td colSpan={5} style={{ padding: '0 10px 8px', fontSize: 11.5, color: 'var(--c-success)' }}>
                             Saved. Refreshing the rates.
                           </td>
                         </tr>
@@ -8203,6 +8202,8 @@ const markupBandThStyle: React.CSSProperties = { ...markupThStyle, background: '
 // "NON-" / "MEMBER" split across rows made every row two lines taller.
 const supplierTdStyle: React.CSSProperties = { ...tdStyle, whiteSpace: 'nowrap', minWidth: 118 };
 const cancelTdStyle: React.CSSProperties = { ...tdStyle, minWidth: 150, maxWidth: 210, lineHeight: 1.3 };
+const rateTdStyle: React.CSSProperties = { ...tdStyle, minWidth: 240, maxWidth: 380, whiteSpace: 'normal', lineHeight: 1.35 };
+const rateThStyle: React.CSSProperties = { ...thStyle, minWidth: 240 };
 const planTdStyle: React.CSSProperties = { ...tdStyle, minWidth: 200, maxWidth: 320, whiteSpace: 'normal', wordBreak: 'normal', overflowWrap: 'normal', lineHeight: 1.35 };
 
 // Loading placeholder for the rate table — shows the room-card shell
