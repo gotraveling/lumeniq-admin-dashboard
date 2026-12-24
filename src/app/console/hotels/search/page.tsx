@@ -235,6 +235,9 @@ type AdminRate = {
   transferAtHotel?: { amount: number; currency: string; aud: number | null; type?: string } | null;
   /** City tax paid at the hotel that the website counts in its total. */
   taxAtHotel?: { amount: number; currency: string; aud: number | null } | null;
+  /** Public (b2c) responses only: why the website leaves this rate out and
+   *  what it shows instead. Engine: services/websiteReasons. */
+  websiteReason?: WebsiteReason | null;
   pricing: {
     currency: string;
     net?: { totalAmount: number; nightlyAmount: number; aud?: AudBlock | null };
@@ -769,6 +772,9 @@ export default function ConsoleSearchPage() {
   // disagree with no way to see why (Tina, Dec 2026: Electra Palace, COCO-MAT).
   // Only rates the hotel page really shows (websiteSellable from the engine).
   const [b2cAudBySig, setB2cAudBySig] = useState<Map<string, number>>(new Map());
+  // Why the website leaves a rate out, by the same key, for rows from the
+  // member call (Hummingbird, RateHawk member) that carry no reason themselves.
+  const [b2cReasonBySig, setB2cReasonBySig] = useState<Map<string, WebsiteReason>>(new Map());
   // Until the website's own answer is in, the panel says so instead of guessing.
   const [siteStatus, setSiteStatus] = useState<SiteStatus>('loading');
   // Prebook state — set when the consultant picks a rate. We verify
@@ -1348,6 +1354,7 @@ export default function ConsoleSearchPage() {
     setB2cLoaded(false);
     setB2cSellBySig(new Map());
     setB2cAudBySig(new Map());
+    setB2cReasonBySig(new Map());
     setSiteStatus('loading');
     // Website (public) prices load alongside, so every member row always shows
     // what the hotel page charges. Runs in parallel; never blocks the list.
@@ -1520,7 +1527,9 @@ export default function ConsoleSearchPage() {
       if (!json.success) { setSiteStatus('failed'); return; }
       const m = new Map<string, number>();
       const aud = new Map<string, number>();
+      const why = new Map<string, WebsiteReason>();
       for (const r of (json.data.rates || []) as AdminRate[]) {
+        if (r.websiteReason && !why.has(channelCmpKey(r))) why.set(channelCmpKey(r), r.websiteReason);
         const key = channelCmpKey(r);
         const s = r.pricing?.sell?.totalAmount;
         if (typeof s === 'number' && (!m.has(key) || s < m.get(key)!)) m.set(key, s);
@@ -1532,6 +1541,7 @@ export default function ConsoleSearchPage() {
       }
       setB2cSellBySig(m);
       setB2cAudBySig(aud);
+      setB2cReasonBySig(why);
       setSiteStatus(siteStatusOf((json.data.rates || []) as AdminRate[]));
       // Show Member and Non-Member side by side by default, from this same
       // call, so no extra supplier request (Murali, 21 Dec 2026).
@@ -2684,6 +2694,7 @@ export default function ConsoleSearchPage() {
                 presentation={presentation}
                 b2cSellBySig={b2cSellBySig}
                 b2cAudBySig={b2cAudBySig}
+                b2cReasonBySig={b2cReasonBySig}
                 siteStatus={siteStatus}
                 oneSupplier={!!supplierFocus}
                 country={detailHotel?.country}
@@ -2974,6 +2985,62 @@ function siteStatusOf(rates: AdminRate[]): SiteStatus {
 }
 /** What the public hotel page charges for this exact row, or null when the
  *  page does not show it. A member row never is: its public twin has the box. */
+/** Why the website leaves a rate out (booking engine: services/websiteReasons). */
+interface WebsiteReason {
+  kind: 'preferred_supplier' | 'supplier_by_meal' | 'hidden_transfer' | 'roomonly_hidden' | 'blocked' | 'console_only' | 'dearer' | 'not_shown';
+  label: string;
+  insteadText: string | null;
+  instead: { rateKey: string; supplier: string; room: string; meal: string; transfer: string | null; allInAud: number; sameRoom: boolean } | null;
+  allInAud: number | null;
+  cheaperBy: number | null;
+}
+
+// One colour per kind of reason, so a consultant can scan a list (Murali,
+// 23 Dec 2026): amber = a supplier setting, violet = a hotel setting,
+// slate = a supplier we never sell online, grey = the page's own choice.
+const REASON_TONE: Record<WebsiteReason['kind'], { fg: string; bg: string }> = {
+  preferred_supplier: { fg: '#8a5a00', bg: 'rgba(245,177,66,0.16)' },
+  supplier_by_meal:   { fg: '#8a5a00', bg: 'rgba(245,177,66,0.16)' },
+  hidden_transfer:    { fg: '#5b3fa0', bg: 'rgba(124,92,214,0.11)' },
+  roomonly_hidden:    { fg: '#5b3fa0', bg: 'rgba(124,92,214,0.11)' },
+  blocked:            { fg: '#5b3fa0', bg: 'rgba(124,92,214,0.11)' },
+  console_only:       { fg: '#3f5568', bg: 'rgba(63,85,104,0.10)' },
+  dearer:             { fg: 'var(--c-fg-soft)', bg: 'var(--c-bg-soft)' },
+  not_shown:          { fg: 'var(--c-fg-soft)', bg: 'var(--c-bg-soft)' },
+};
+
+/**
+ * "Not on the website" with the reason, what the website shows instead, and a
+ * red line when this rate costs the guest less all-in than that (Joali: a
+ * RateHawk room price looked cheaper until its 4,362 AUD seaplane at the
+ * resort was added). Falls back to the plain words when the engine sent none.
+ */
+function WebsiteReasonNote({ reason, allInAud, shownAud }: { reason?: WebsiteReason | null; allInAud: number; shownAud: number }) {
+  if (!reason) return <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not on the website</div>;
+  const tone = REASON_TONE[reason.kind] || REASON_TONE.not_shown;
+  // Worked out from THIS row's price: a member row borrows the reason of its
+  // public twin, whose price is not the member's.
+  const cheaperBy = reason.instead && allInAud > 0 ? reason.instead.allInAud - allInAud : 0;
+  return (
+    <div style={{ marginTop: 3, maxWidth: 230, marginLeft: 'auto', textAlign: 'right', fontFamily: 'var(--c-sans, inherit)' }}>
+      <div style={{ display: 'inline-block', padding: '2px 6px', borderRadius: 4, background: tone.bg, color: tone.fg, fontSize: 10.5, fontWeight: 600, lineHeight: 1.3, textAlign: 'left' }}>
+        Not on the website: {reason.label}
+      </div>
+      {Math.abs(allInAud - shownAud) > 0.5 && (
+        <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>{fmtMoney(allInAud)} AUD all-in with city tax</div>
+      )}
+      {reason.insteadText && (
+        <div style={{ fontSize: 10.5, color: 'var(--c-fg-muted)', marginTop: 2, lineHeight: 1.3 }}>{reason.insteadText}</div>
+      )}
+      {cheaperBy > 0.5 && (
+        <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--c-danger, #b4232a)', marginTop: 2, lineHeight: 1.3 }}>
+          {fmtMoney(cheaperBy)} AUD cheaper all-in than the website
+        </div>
+      )}
+    </div>
+  );
+}
+
 function sitePriceOf(r: AdminRate, siteAud?: Map<string, number>): number | null {
   if (r._channel === 'b2c') {
     if (r.websiteSellable !== true || r.pricing?.aud?.totalAmount == null) return null;
@@ -6171,7 +6238,7 @@ function adminMatrixFromPresentation(p: any, list: AdminRate[]): AdminMatrix | n
 }
 
 function RoomGroupedRates({
-  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, b2cAudBySig, siteStatus = 'loading', oneSupplier = false, country,
+  rates, onChoose, marginTop = 0, control, rooms = [], roomMap, presentation, b2cSellBySig, b2cAudBySig, b2cReasonBySig, siteStatus = 'loading', oneSupplier = false, country,
   hotelId, hotelName, userEmail, onMarkupSaved
 }: {
   rates: AdminRate[];
@@ -6189,6 +6256,7 @@ function RoomGroupedRates({
   b2cSellBySig?: Map<string, number>;
   /** AUD total per room + meal plan, only for rates the public hotel page shows. */
   b2cAudBySig?: Map<string, number>;
+  b2cReasonBySig?: Map<string, WebsiteReason>;
   siteStatus?: SiteStatus;
   /** The list is filtered to one supplier, so the website's rate may be off screen. */
   oneSupplier?: boolean;
@@ -7255,7 +7323,11 @@ function RoomGroupedRates({
                                       {fmtMoney((r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0))} <span style={{ color: 'var(--c-fg-muted)', fontSize: 10.5, fontWeight: 600 }}>AUD total</span>
                                     </div>
                                     {(siteStatus === 'ready' || r.websiteSellable === false) && !memberOfSiteRate && (
-                                      <div style={{ fontSize: 10.5, color: 'var(--c-fg-soft)', marginTop: 2 }}>Not on the website</div>
+                                      <WebsiteReasonNote
+                                        reason={r._channel === 'b2c' ? r.websiteReason : b2cReasonBySig?.get(channelCmpKey(r))}
+                                        allInAud={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0) + (r.taxAtHotel?.aud ?? 0)}
+                                        shownAud={(r.pricing.aud.totalAmount ?? 0) + (r.transferAtHotel?.aud ?? 0)}
+                                      />
                                     )}
                                   </>
                                 )}
