@@ -103,7 +103,7 @@ export default function AssistantAccessPage() {
       <div className="c-card" style={{ marginTop: 16, padding: 16 }}>
         <h2 className="c-card-title" style={{ marginBottom: 8 }}>How they connect</h2>
         <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow. They sign in again every 30 days.</p>
-        <p style={{ marginTop: 8 }}>For Odoo, each person also adds their own key once at <a className="c-link" href="/assistant/keys">Connect Odoo</a>. They see what their Odoo login can see, including client names.</p>
+        <p style={{ marginTop: 8 }}>Odoo needs nothing extra: they work as their own Odoo user, the one with the same email as their console login, and see what that Odoo login can see, including client names. Odoo set to Edit lets them assign enquiries in chat.</p>
         <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}><code className="c-mono">{ADDRESS}</code></p>
       </div>
     </div>
