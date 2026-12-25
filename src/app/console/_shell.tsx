@@ -88,6 +88,7 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
       { href: '/console/flights',          label: 'Flight rules',      icon: Plane },
       { href: '/console/flights/insights', label: 'Fare insights',     icon: TrendingUp },
       { href: '/console/flights/fares',    label: 'All fares',         icon: ReceiptText },
+      { href: '/console/flights/amadeus',  label: 'Amadeus activity',  icon: Activity, adminOnly: true },
     ],
   },
   {

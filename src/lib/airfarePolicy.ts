@@ -21,5 +21,7 @@ export function airfareMayCall(pathname: string): boolean {
 
 /** The only console pages an airfare login may open. */
 export function airfareMayOpen(pathname: string): boolean {
+  // Amadeus activity shows what every consultant does, so it is for admins.
+  if (pathname === '/console/flights/amadeus' || pathname.startsWith('/console/flights/amadeus/')) return false;
   return pathname === '/console/flights' || pathname.startsWith('/console/flights/');
 }
