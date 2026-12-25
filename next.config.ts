@@ -16,6 +16,15 @@ const nextConfig: NextConfig & { eslint?: { ignoreDuringBuilds?: boolean } } = {
   output: 'standalone',
   async redirects() {
     return [
+      // The console's address is console.firstclass.com.au. Pages opened on the
+      // old Cloud Run address forward there. /api is left alone on purpose:
+      // other services call it on the old address.
+      ...['/', '/console/:path*', '/admin/:path*', '/auth/:path*', '/assistant/:path*'].map((source) => ({
+        source,
+        has: [{ type: 'host' as const, value: 'hotel-admin-dashboard-.*\\.run\\.app' }],
+        destination: `https://console.firstclass.com.au${source === '/' ? '/console' : source}`,
+        permanent: false,
+      })),
       ...MOVED_TO_HOTELS.flatMap((p) => [
         { source: `/console/${p}`, destination: `/console/hotels/${p}`, permanent: true },
         { source: `/console/${p}/:path*`, destination: `/console/hotels/${p}/:path*`, permanent: true },
