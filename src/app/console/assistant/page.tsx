@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 type Person = { email: string; name: string | null; areas: Record<string, string>; markup: boolean; active: boolean; updatedAt?: string; updatedBy?: string | null };
-const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }, { key: 'crm', label: 'Odoo', canEdit: false }];
+const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }, { key: 'crm', label: 'Odoo', canEdit: true }];
 const ADDRESS = 'https://mcp.firstclass.com.au/mcp';
 
 async function call(path: string, init?: RequestInit) {
