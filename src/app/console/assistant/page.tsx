@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 type Person = { email: string; name: string | null; areas: Record<string, string>; markup: boolean; active: boolean; updatedAt?: string; updatedBy?: string | null };
-const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }, { key: 'crm', label: 'Odoo', canEdit: true }];
+const AREAS = [{ key: 'hotels', label: 'Hotels', canEdit: true }, { key: 'flights', label: 'Flights', canEdit: false }, { key: 'crm', label: 'Odoo', canEdit: true }, { key: 'airfares', label: 'Website airfares', canEdit: true }];
 const ADDRESS = 'https://mcp.firstclass.com.au/mcp';
 
 async function call(path: string, init?: RequestInit) {
@@ -104,6 +104,7 @@ export default function AssistantAccessPage() {
         <h2 className="c-card-title" style={{ marginBottom: 8 }}>How they connect</h2>
         <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow. They sign in again every 30 days.</p>
         <p style={{ marginTop: 8 }}>Odoo needs nothing extra: they work as their own Odoo user, the one with the same email as their console login, and see what that Odoo login can see, including client names. Odoo set to Edit lets them assign enquiries in chat.</p>
+        <p style={{ marginTop: 8 }}>Website airfares work the same way: they act as their own WordPress user with the same email. Edit lets them change prices, dates and member fields, shown first and saved after they say yes.</p>
         <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}><code className="c-mono">{ADDRESS}</code></p>
       </div>
     </div>
