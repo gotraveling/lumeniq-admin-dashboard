@@ -279,7 +279,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             )}
             <button
               type="button"
-              onClick={() => { signingOut.current = true; auth.signOut().then(() => router.push('/auth/login')); }}
+              // A full load, not router.push: the router can reuse the login address
+              // it remembers, ?next= included, and send the next person to this page.
+              onClick={() => { signingOut.current = true; auth.signOut().then(() => window.location.assign('/auth/login')); }}
               className="c-nav-link"
               style={{ background: 'transparent', border: 0, width: '100%', textAlign: 'left' }}
             >
