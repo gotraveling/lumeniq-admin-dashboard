@@ -6,6 +6,7 @@ import { Zap, Mail, Lock, AlertCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { pageAfterSignIn } from '@/lib/signInReturn';
 import Link from 'next/link';
 
 export default function LoginPage() {
@@ -26,11 +27,8 @@ export default function LoginPage() {
       const tokenResult = await user.getIdTokenResult();
       const { role } = tokenResult.claims;
 
-      // Land on the new console (B2B search / bookings / pricing).
-      // Legacy /admin/* pages are reachable from the sidebar footer.
-      // Back to the assistant's connect page when the sign-in started there; that page only.
-      const next = new URLSearchParams(window.location.search).get('next') || '';
-      router.push(next.startsWith('/assistant/connect?') ? next : '/console');
+      // Back to the page they opened, or the console home if they came straight here.
+      router.replace(pageAfterSignIn(window.location.search));
 
     } catch (error: any) {
       console.error('Login error:', error);

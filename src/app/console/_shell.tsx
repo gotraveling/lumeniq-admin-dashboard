@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
+import { signInPath } from '@/lib/signInReturn';
 import { contentEditorMayOpen } from '@/lib/contentEditorPolicy';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import { useCrumbNameMap } from '@/lib/consoleCrumbs';
@@ -161,10 +162,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   // Same auth gate /admin uses — push the visitor to /auth/login the
   // moment we know they're not signed in. Without this, /console/*
   // pages were rendering shell + (possibly empty) content for anon
-  // visitors.
+  // visitors. Signing in brings them back to this page; signing out does not.
+  const signingOut = useRef(false);
   useEffect(() => {
-    if (!loading && !user) {
-      router.push('/auth/login');
+    if (!loading && !user && !signingOut.current) {
+      router.replace(signInPath());
     }
   }, [loading, user, router]);
 
@@ -277,7 +279,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             )}
             <button
               type="button"
-              onClick={() => auth.signOut().then(() => router.push('/auth/login'))}
+              onClick={() => { signingOut.current = true; auth.signOut().then(() => router.push('/auth/login')); }}
               className="c-nav-link"
               style={{ background: 'transparent', border: 0, width: '100%', textAlign: 'left' }}
             >

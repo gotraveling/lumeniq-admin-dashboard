@@ -5,6 +5,7 @@ import React,
 import { useRouter, usePathname } from 'next/navigation';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { signInPath } from '@/lib/signInReturn';
 import { installApiAuthFetch } from '@/lib/apiAuthFetch';
 import {
   LayoutDashboard,
@@ -54,7 +55,7 @@ export default function AdminLayout({
           console.error('Error getting token claims:', error);
         }
       } else {
-        router.push('/auth/login');
+        router.replace(signInPath());
       }
       setLoading(false);
     });
