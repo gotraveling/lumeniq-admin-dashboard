@@ -8,13 +8,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type View = 'pricing' | 'availability' | 'records' | 'computers';
+type View = 'pricing' | 'availability' | 'records' | 'noise' | 'computers';
 type Row = Record<string, any>;
 
-const TABS: Array<{ key: View; label: string }> = [
-  { key: 'pricing', label: 'Pricing' },
-  { key: 'availability', label: 'Availability' },
-  { key: 'records', label: 'Everything' },
+const TABS: Array<{ key: View; label: string; count?: string }> = [
+  { key: 'pricing', label: 'Pricing', count: 'pricing' },
+  { key: 'availability', label: 'Availability', count: 'availability' },
+  { key: 'records', label: 'All Amadeus pages', count: 'useful' },
   { key: 'computers', label: 'Computers' },
 ];
 
@@ -23,11 +23,30 @@ const day = (d?: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateS
 const money = (c?: string, v?: string | number | null) => (v == null ? '' : `${c || ''} ${Number(v).toLocaleString('en-AU', { minimumFractionDigits: 2 })}`.trim());
 const KIND: Record<string, string> = { screen: 'Screen text', fetch: 'Page data', xhr: 'Page data', ws: 'Page data' };
 
+const n = (v: unknown) => Number(v || 0);
+const count = (v: unknown) => n(v).toLocaleString('en-AU');
+/** One line per flight: "VA8004 · D · SYD-SFO · 19 May 2027 10:10". */
+const flights = (r: Row) => (r.segments || []).map((f: Row) =>
+  [f.flight, f.class, [f.from, f.to].filter(Boolean).join('-'), [day(f.date), String(f.dep || '').replace(/^(\d{2})(\d{2})$/, '$1:$2')].filter(Boolean).join(' ')].filter(Boolean).join(' · ')).join('\n');
+/** Is this computer really sending pricing, or only connected? */
+const status = (c: Row): { ok: boolean; label: string; text: string } => {
+  const old = c.version ? '' : ' It has the first version of the plugin, which misses the booking screen. Install the new one.';
+  if (n(c.pricing)) return { ok: true, label: 'Recording pricing', text: `Last price ${when({ at: c.last_price })}.` };
+  if (n(c.useful) || n(c.availability)) return { ok: false, label: 'No pricing yet', text: `Amadeus pages are coming in, last at ${when({ at: c.last_useful || c.at })}, with no pricing in them.${old}` };
+  if (n(c.noise)) return { ok: false, label: 'Not recording pricing', text: `Only Amadeus's help chat and ads are coming in (${count(c.noise)} records).${old}` };
+  return { ok: false, label: 'Nothing yet', text: 'The plugin is installed. Nothing from Amadeus so far.' };
+};
+const skipped = (c: Row) => (c.pages || []).filter((p: Row) => String(p.note).startsWith('skipped')).map((p: Row) => `${p.url} (${String(p.note).replace('skipped: ', '')})`).join('\n');
+
 type Col = { label: string; get: (r: Row) => string | number; num?: boolean };
+const RAW: Col[] = [
+    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'From', get: r => KIND[r.kind] || r.kind },
+    { label: 'Page', get: r => r.url }, { label: 'Sent', get: r => r.request }, { label: 'Characters', get: r => Number(r.size || 0).toLocaleString('en-AU'), num: true },
+  ];
 const COLS: Record<View, Col[]> = {
   pricing: [
     { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Route', get: r => r.route },
-    { label: 'Departs', get: r => day(r.depart) }, { label: 'Classes', get: r => r.classes }, { label: 'Fare basis', get: r => r.fare_basis },
+    { label: 'Flights', get: flights }, { label: 'Fare basis', get: r => r.fare_basis },
     { label: 'Fare', get: r => money(r.base_currency, r.base), num: true }, { label: 'Total', get: r => money(r.currency, r.total), num: true },
     { label: 'Ticket by', get: r => day(r.ticket_by) },
   ],
@@ -36,18 +55,22 @@ const COLS: Record<View, Col[]> = {
     { label: 'Flight', get: r => r.flight }, { label: 'Route', get: r => [r.origin, r.destination].filter(Boolean).join('-') },
     { label: 'Leaves', get: r => r.dep_time || '' }, { label: 'Seats by class', get: r => Object.entries(r.seats || {}).map(x => x.join('')).join(' ') },
   ],
-  records: [
-    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'From', get: r => KIND[r.kind] || r.kind },
-    { label: 'Page', get: r => r.url }, { label: 'Sent', get: r => r.request }, { label: 'Characters', get: r => Number(r.size || 0).toLocaleString('en-AU'), num: true },
-  ],
+  records: RAW,
+  noise: RAW,
   computers: [
-    { label: 'Computer', get: r => r.computer }, { label: 'Last seen', get: when }, { label: 'Pricing', get: r => r.pricing, num: true },
-    { label: 'Availability', get: r => r.availability, num: true }, { label: 'All records', get: r => r.records, num: true },
+    { label: 'Computer', get: r => r.computer }, { label: 'Status', get: r => status(r).label }, { label: 'Last seen', get: when }, { label: 'Plugin', get: r => r.version || 'First version' },
+    { label: 'Pricing', get: r => count(r.pricing), num: true },
+    { label: 'Availability', get: r => count(r.availability), num: true }, { label: 'Amadeus pages', get: r => count(r.useful), num: true },
+    { label: 'Help chat and ads', get: r => count(r.noise), num: true }, { label: 'Pages skipped', get: skipped },
   ],
 };
 
 // Long text may break over lines; dates, fares and codes stay on one line.
-const WRAPS = new Set(['Route', 'Seats by class', 'Page', 'Sent']);
+const WRAPS = new Set(['Route', 'Seats by class', 'Page', 'Sent', 'Pages skipped']);
+const EMPTY: Record<View, string> = {
+  pricing: 'No pricing recorded yet.', availability: 'No availability recorded yet.', noise: 'No help chat or ads.', computers: 'No computers yet.',
+  records: 'No Amadeus booking pages recorded yet.',
+};
 
 export default function AmadeusActivityPage() {
   const [view, setView] = useState<View>('pricing');
@@ -81,7 +104,7 @@ export default function AmadeusActivityPage() {
 
   useEffect(() => {
     void load();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 10_000);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000);
     return () => clearInterval(t);
   }, [load]);
 
@@ -106,6 +129,9 @@ export default function AmadeusActivityPage() {
   };
 
   const cols = COLS[view];
+  const tab = view === 'noise' ? 'records' : view;
+  const shown = computers.filter(c => !computer || c.id === computer);
+  const total = (k: string) => shown.reduce((a, c) => a + n(c[k]), 0);
   return (
     <div style={{ padding: 24, maxWidth: 1500 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -122,20 +148,43 @@ export default function AmadeusActivityPage() {
         </div>
       </div>
       <div style={{ fontSize: 13, color: 'var(--c-fg-muted)', marginTop: 2 }}>
-        What consultants price and search in Amadeus, saved by the Chrome plugin. Newest 300, refreshed every 10 seconds. Click a row for the full result.
+        What consultants price and search in Amadeus, saved by the Chrome plugin. Newest 300, refreshed every 30 seconds. Click a row for the full result.
       </div>
+
+      {computers.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, border: '1px solid var(--c-line)', borderRadius: 8 }}>
+          {shown.map((c, i) => {
+            const s = status(c);
+            return (
+              <li key={c.id} style={{ display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap', padding: '10px 14px', fontSize: 13, borderTop: i ? '1px solid var(--c-line)' : undefined }}>
+                <strong>{c.computer}</strong>
+                <span className={`c-pill ${s.ok ? 'c-pill-success' : 'c-pill-warn'}`}>{s.label}</span>
+                <span style={{ flex: '1 1 320px' }}>{s.text}</span>
+                <span style={{ color: 'var(--c-fg-muted)' }}>Last seen {when(c)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <div className="c-tabs" role="tablist">
         {TABS.map(t => (
-          <button key={t.key} role="tab" aria-selected={view === t.key} className={`c-tab${view === t.key ? ' is-active' : ''}`}
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={`c-tab${tab === t.key ? ' is-active' : ''}`}
             style={{ background: 'none', borderTop: 0, borderLeft: 0, borderRight: 0, font: 'inherit', cursor: 'pointer' }}
-            onClick={() => { if (t.key !== view) { setRows(null); setView(t.key); } }}>{t.label}</button>
+            onClick={() => { if (t.key !== view) { setRows(null); setView(t.key); } }}>{t.label}{t.count && computers.length ? ` (${count(total(t.count))})` : ''}</button>
         ))}
       </div>
 
+      {tab === 'records' && (
+        <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
+          <input type="checkbox" checked={view === 'noise'} onChange={e => { setRows(null); setView(e.target.checked ? 'noise' : 'records'); }} />
+          Show help chat and ads instead ({count(total('noise'))})
+        </label>
+      )}
+
       {err && <div className="c-error" style={{ marginBottom: 12 }}>{err}</div>}
       {!rows && !err && <div style={{ fontSize: 13, color: 'var(--c-fg-muted)' }}>Loading…</div>}
-      {rows && rows.length === 0 && <div style={{ fontSize: 13, color: 'var(--c-fg-muted)' }}>Nothing yet.</div>}
+      {rows && rows.length === 0 && <div style={{ fontSize: 13, color: 'var(--c-fg-muted)' }}>{EMPTY[view]}</div>}
       {rows && rows.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <table className="c-table">
@@ -144,9 +193,9 @@ export default function AmadeusActivityPage() {
               {rows.map((r, i) => (
                 <tr key={r.id || `${r.record_id}|${i}`} onClick={view === 'computers' ? undefined : () => open(r)} style={{ cursor: view === 'computers' ? undefined : 'pointer' }}>
                   {cols.map(c => (
-                    <td key={c.label} className={c.num ? 'num' : undefined} style={WRAPS.has(c.label) ? { maxWidth: 420, overflowWrap: 'anywhere' } : { whiteSpace: 'nowrap' }}>
+                    <td key={c.label} className={c.num ? 'num' : undefined} style={WRAPS.has(c.label) ? { minWidth: 190, maxWidth: 420, overflowWrap: 'anywhere', whiteSpace: 'pre-line' } : { whiteSpace: c.label === 'Flights' ? 'pre' : 'nowrap' }}>
                       {view === 'computers' && c.label === 'Computer'
-                        ? <input key={r.computer} className="c-input" aria-label="Computer name" defaultValue={r.computer} maxLength={80}
+                        ? <input key={r.computer} className="c-input" style={{ minWidth: 170 }} aria-label="Computer name" defaultValue={r.computer} maxLength={80}
                             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => rename(r.id, r.computer, e.target.value)} />
                         : c.get(r)}
                     </td>
