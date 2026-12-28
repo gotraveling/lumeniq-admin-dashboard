@@ -8,11 +8,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type View = 'pricing' | 'availability' | 'records' | 'noise' | 'computers';
+type View = 'pricing' | 'itineraries' | 'fares' | 'availability' | 'records' | 'noise' | 'computers';
 type Row = Record<string, any>;
 
 const TABS: Array<{ key: View; label: string; count?: string }> = [
   { key: 'pricing', label: 'Pricing', count: 'pricing' },
+  { key: 'itineraries', label: 'Itineraries', count: 'itineraries' },
+  { key: 'fares', label: 'Fare lists', count: 'fares' },
   { key: 'availability', label: 'Availability', count: 'availability' },
   { key: 'records', label: 'All Amadeus pages', count: 'useful' },
   { key: 'computers', label: 'Computers' },
@@ -45,10 +47,19 @@ const RAW: Col[] = [
   ];
 const COLS: Record<View, Col[]> = {
   pricing: [
-    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Route', get: r => r.route },
+    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Type', get: r => r.what || 'Quote' }, { label: 'Route', get: r => r.route },
     { label: 'Flights', get: flights }, { label: 'Fare basis', get: r => r.fare_basis },
-    { label: 'Fare', get: r => money(r.base_currency, r.base), num: true }, { label: 'Total', get: r => money(r.currency, r.total), num: true },
+    { label: 'Fare', get: r => money(r.base_currency, r.base), num: true }, { label: 'Total', get: r => money(r.currency, r.total) || 'Not shown', num: true },
     { label: 'Ticket by', get: r => day(r.ticket_by) },
+  ],
+  itineraries: [
+    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Route', get: r => r.route }, { label: 'Flights', get: flights },
+  ],
+  fares: [
+    { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Route', get: r => `${r.origin}-${r.destination}` }, { label: 'Travel date', get: r => day(r.depart) },
+    { label: 'Airline', get: r => r.airline || '' }, { label: 'Fare basis', get: r => r.fare_basis }, { label: 'Class', get: r => r.class || '' },
+    { label: 'One way', get: r => money(r.currency, r.one_way), num: true }, { label: 'Return', get: r => money(r.currency, r.return), num: true },
+    { label: 'Refund', get: r => (r.non_refundable ? 'Non-refundable' : 'See rules') },
   ],
   availability: [
     { label: 'Time', get: when }, { label: 'Computer', get: r => r.computer }, { label: 'Departs', get: r => day(r.depart) },
@@ -68,7 +79,7 @@ const COLS: Record<View, Col[]> = {
 // Long text may break over lines; dates, fares and codes stay on one line.
 const WRAPS = new Set(['Route', 'Seats by class', 'Page', 'Sent', 'Pages skipped']);
 const EMPTY: Record<View, string> = {
-  pricing: 'No pricing recorded yet.', availability: 'No availability recorded yet.', noise: 'No help chat or ads.', computers: 'No computers yet.',
+  pricing: 'No pricing recorded yet.', itineraries: 'No itineraries recorded yet.', fares: 'No fare lists recorded yet.', availability: 'No availability recorded yet.', noise: 'No help chat or ads.', computers: 'No computers yet.',
   records: 'No Amadeus booking pages recorded yet.',
 };
 
