@@ -46,7 +46,6 @@
   position: sticky; top: 0; height: 100vh;
   min-height: 0;
 }
-@media (max-width: 720px) { .c-sidebar { position: static; height: auto; } }
 .c-brand {
   font-weight: 700; font-size: 14px; letter-spacing: 0.04em;
   padding: 4px 10px 18px; color: var(--c-fg);
@@ -65,7 +64,6 @@
 .c-sidebar .c-nav::-webkit-scrollbar { width: 6px; }
 .c-sidebar .c-nav::-webkit-scrollbar-thumb { background: var(--c-line); border-radius: 3px; }
 .c-sidebar .c-nav::-webkit-scrollbar-track { background: transparent; }
-@media (max-width: 720px) { .c-sidebar .c-nav { overflow: visible; } }
 .c-nav-section {
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em;
   text-transform: uppercase; color: var(--c-fg-muted);
@@ -96,6 +94,30 @@
 .c-userbox { font-size: 12px; color: var(--c-fg-soft); display: flex; align-items: center; gap: 10px; }
 .c-userbox .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c-success); }
 .c-content { padding: 28px 32px 60px; max-width: 1320px; }
+
+/* Phones: a burger button in the top bar opens the whole menu over the page. */
+.c-menu-btn { display: none; }
+@media (max-width: 720px) {
+  .c-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px;
+    background: transparent; color: var(--c-fg); cursor: pointer;
+  }
+  .c-sidebar { display: none; }
+  .c-menu-open .c-sidebar {
+    display: flex; position: fixed; inset: 0; z-index: 50; height: auto; border-right: 0;
+    padding: 4px 16px max(12px, env(safe-area-inset-bottom));
+  }
+  .c-menu-open .c-main { visibility: hidden; }
+  html:has(.c-menu-open) { overflow: hidden; }
+  .c-brand { display: flex; align-items: center; justify-content: space-between; padding: 0 0 4px 10px; }
+  .c-nav-link { padding: 11px 10px; font-size: 15px; }
+  .c-topbar { padding: 0 16px 0 6px; gap: 6px; }
+  .c-crumbs { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-userbox { min-width: 0; max-width: 45%; }
+  .c-userbox span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-userbox .dot { flex: none; }
+}
 
 /* Page header */
 .c-page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 22px; gap: 16px; flex-wrap: wrap; }

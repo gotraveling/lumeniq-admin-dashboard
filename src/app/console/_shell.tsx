@@ -1,7 +1,7 @@
 'use client';
 import { installApiAuthFetch } from '@/lib/apiAuthFetch';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
@@ -27,7 +27,7 @@ import { ArrowLeftRight, MessageCircle,
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone } from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone, Menu, X } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
 import { BellDot } from 'lucide-react';
@@ -187,6 +187,21 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     }
   }, [loading, user, roleLoading, isAdmin, isCertifier, isRoomMapper, isContentEditor, isAirfare, pathname, router]);
 
+  // Phones: the menu is closed until the burger button opens it over the page
+  // (see .c-sidebar in _console.css). Wider screens always show it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const burger = burgerRef.current;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); burger?.focus({ preventScroll: true }); };
+  }, [menuOpen]);
+
   // The nav is its own scroll area (see .c-nav in _console.css). Bring the
   // current page's link into view inside it, without moving the page itself.
   const navRef = useRef<HTMLElement>(null);
@@ -199,7 +214,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     if (top < nav.scrollTop || top + link.offsetHeight > nav.scrollTop + nav.clientHeight) {
       nav.scrollTop = Math.max(0, top - nav.clientHeight / 3);
     }
-  }, [pathname, shellReady]);
+  }, [pathname, shellReady, menuOpen]);
 
   // Block render until firebase has answered. Otherwise the shell
   // flashes briefly before the redirect on slow connections — that
@@ -224,12 +239,16 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
     .sort((a, b) => b.length - a.length)[0];
 
   return (
-    <div className="console-shell">
-      <aside className="c-sidebar">
+    <div className={`console-shell ${menuOpen ? 'c-menu-open' : ''}`}>
+      <aside className="c-sidebar" id="console-menu">
         <div className="c-brand">
-          First<span className="accent">Class</span> · Console
+          <span>First<span className="accent">Class</span> · Console</span>
+          <button type="button" ref={closeRef} className="c-menu-btn" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+            <X size={22} />
+          </button>
         </div>
-        <nav className="c-nav" ref={navRef}>
+        {/* A link to the page already open does not change the path, so close here too. */}
+        <nav className="c-nav" ref={navRef} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setMenuOpen(false); }}>
           {!scopedOpen && (
             <Link
               href="/console"
@@ -293,6 +312,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
 
       <div className="c-main">
         <header className="c-topbar">
+          <button type="button" ref={burgerRef} className="c-menu-btn" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="console-menu" onClick={() => setMenuOpen(true)}>
+            <Menu size={22} />
+          </button>
           <nav className="c-crumbs" aria-label="Breadcrumb">
             {crumbs.map((c, i) => (
               <span key={i}>
