@@ -30,7 +30,7 @@ import { ArrowLeftRight, MessageCircle,
   LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone, Menu, X } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
-import { BellDot } from 'lucide-react';
+import { BellDot, Inbox } from 'lucide-react';
 import { TaskCountBadge } from './_needsAttention';
 
 /**
@@ -53,6 +53,7 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
   {
     section: 'Today',
     items: [
+      { href: '/console/enquiries',        label: 'Enquiries',       icon: Inbox, adminOnly: true },
       { href: '/console/bookings',         label: 'Bookings',        icon: ClipboardList },
       { href: '/console/approvals',        label: 'Approvals',       icon: ShieldCheck },
       { href: '/console/rebook',           label: 'Rebook watch',    icon: TrendingDown },

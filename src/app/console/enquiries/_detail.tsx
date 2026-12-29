@@ -1,0 +1,152 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, X } from 'lucide-react';
+import { api, when, type Detail, type Drafted, type Enquiry, type Person, type Stage } from './_types';
+
+const LABEL = { ask: 'Ask for missing details', answer: 'Answer from approved facts', leave: 'For a consultant' } as const;
+const TRIP = [['from', 'From'], ['to', 'To'], ['dates', 'Dates'], ['travellers', 'Travellers'], ['cabin', 'Cabin'], ['budget', 'Budget']] as const;
+
+/** One enquiry: the thread, what the AI suggests, and saving to Odoo. Keyed by id, so state never leaks between clients. */
+export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, reload, onAssigned, onClose }: {
+  enquiry: Enquiry | null; id: number; stages: Stage[]; people: Person[]; emailOn: boolean;
+  load: (id: number) => Promise<Detail>; reload: (id: number) => Promise<Detail>;
+  onAssigned: (id: number, p: Person | null) => void; onClose: () => void;
+}) {
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ai, setAi] = useState<Drafted | null>(null);
+  const [aiErr, setAiErr] = useState<string | null>(null);
+  const [thinking, setThinking] = useState(true);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const typed = useRef(false);
+
+  const think = useCallback(async (force: boolean) => {
+    setThinking(true); setAiErr(null);
+    try {
+      const d = await api<Drafted>(`/api/console/enquiries/${id}/draft`, { force });
+      setAi(d);
+      // Never overwrite what the person has started writing.
+      if (d.suggestion?.draft && !typed.current) setText(d.suggestion.draft);
+    } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }
+  }, [id]);
+
+  useEffect(() => {
+    let on = true;
+    load(id).then((d) => { if (on) setDetail(d); }, (e) => { if (on) setErr(e.message); });
+    // Skimming past an enquiry should not cost an AI call.
+    const t = setTimeout(() => { if (on) void think(false); }, 400);
+    return () => { on = false; clearTimeout(t); };
+  }, [id, load, think]);
+
+  async function save(kind: 'note' | 'email') {
+    setBusy(kind); setSaveErr(null); setNotice(null); setConfirming(false);
+    const draft = ai?.suggestion?.draft || null;
+    try {
+      await api(`/api/console/enquiries/${id}`, {
+        do: kind, text, partnerId: detail?.replyGoesTo?.partnerId,
+        ai: draft ? ai?.suggestion?.action : null, edited: draft ? text.trim() !== draft.trim() : null,
+      });
+      setNotice(kind === 'note' ? 'Saved in Odoo as a note. Nothing went to the client.' : `Emailed to ${detail?.replyGoesTo?.email}.`);
+      setText(''); typed.current = false; setAi(null);
+      setDetail(await reload(id));
+    } catch (e) { setSaveErr((e as Error).message); } finally { setBusy(null); }
+  }
+
+  async function pick(v: string) {
+    const p = people.find((x) => x.id === Number(v)) || null;
+    setBusy('assign'); setSaveErr(null);
+    try { await api(`/api/console/enquiries/${id}`, { do: 'assign', userId: p ? p.id : false }); onAssigned(id, p); }
+    catch (e) { setSaveErr((e as Error).message); } finally { setBusy(null); }
+  }
+
+  const s = ai?.suggestion;
+  const client = detail?.client?.trim() || enquiry?.client || 'No client name';
+  const stage = stages.find((x) => x.id === enquiry?.stageId)?.name;
+
+  return (
+    <article className="enq-detail" aria-label={`Enquiry from ${client}`}>
+      <header className="enq-dhead">
+        <div className="enq-dtitle">
+          <h2>{client}</h2>
+          <p>{enquiry?.title || detail?.enquiry}</p>
+        </div>
+        <div className="enq-dtools">
+          {stage && <span className="enq-stage">{stage}</span>}
+          {enquiry && (
+            <select className="c-select" aria-label="Consultant" value={enquiry.consultantId ?? ''} disabled={busy === 'assign'} onChange={(e) => void pick(e.target.value)}>
+              <option value="">Not assigned</option>
+              {enquiry.consultantId && !people.some((p) => p.id === enquiry.consultantId) && <option value={enquiry.consultantId}>{enquiry.consultant}</option>}
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          {detail && <a className="c-btn" href={detail.odooUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Odoo</a>}
+        </div>
+        <button type="button" className="enq-x" aria-label="Close enquiry" onClick={onClose}><X size={18} /></button>
+      </header>
+
+      <div className="enq-dbody">
+        <section className="enq-thread" aria-label="Emails and notes">
+          {err && <div className="c-error">{err}</div>}
+          {!detail && !err && <div className="enq-skel" aria-label="Loading"><i /><i /><i /><i /></div>}
+          {detail && !!detail.duplicates.length && (
+            <p className="enq-dupes">Same client may also be in: {detail.duplicates.map((d, i) => (
+              <span key={d.id}>{i > 0 && ', '}<a href={detail.odooUrl.replace(/\d+$/, String(d.id))} target="_blank" rel="noreferrer">{d.title}</a></span>
+            ))}</p>
+          )}
+          {detail && !detail.messages.length && <p className="enq-quiet">Odoo has no emails or notes on this one.</p>}
+          {detail?.messages.map((m) => (
+            <div key={m.id} className={`enq-msg${m.kind === 'internal note' ? ' is-note' : ''}`}>
+              <div className="enq-msghead"><b>{m.from || 'Unknown'}</b><span>{m.kind === 'internal note' ? 'Note' : 'Email'} · {when(m.date)}</span></div>
+              <div className="enq-msgtext">{m.text.replace(/\n\s*\n\s*(\n\s*)+/g, '\n\n').replace(/^\s*\{"[\s\S]*?\}\s*$/gm, '') || (m.attachments.length ? '' : '(empty)')}</div>
+              {!!m.attachments.length && <div className="enq-quiet">Attached in Odoo: {m.attachments.join(', ')}</div>}
+            </div>
+          ))}
+        </section>
+
+        <aside className="enq-side" aria-label="Reply">
+          <div aria-live="polite">
+            {thinking && <p className="enq-quiet">Reading the enquiry…</p>}
+            {aiErr && <p className="enq-bad">The AI could not read this one. {aiErr} <button type="button" className="enq-link" onClick={() => void think(false)}>Try again</button></p>}
+            {!thinking && ai?.answeredBy && !s && (
+              <p className="enq-quiet">{ai.answeredBy} has already worked on this, so there is no draft. <button type="button" className="enq-link" onClick={() => void think(true)}>Draft one anyway</button></p>
+            )}
+            {!thinking && s && (
+              <div className="enq-ai">
+                <h3>{LABEL[s.action]}</h3>
+                <p>{s.reason}</p>
+                {s.source && <p className="enq-quiet">Source: {s.source}</p>}
+                {s.trip && (
+                  <dl>{TRIP.map(([k, label]) => (s.trip![k] ? <div key={k}><dt>{label}</dt><dd>{s.trip![k]}</dd></div> : null))}</dl>
+                )}
+                {!!s.missing.length && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
+              </div>
+            )}
+          </div>
+
+          <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Suggested reply. Check it and change anything.' : 'Reply'}</label>
+          <textarea id="enq-reply" className="c-input enq-reply" value={text} maxLength={4900} placeholder="Write a reply"
+            onChange={(e) => { typed.current = true; setText(e.target.value); setConfirming(false); }} />
+          {saveErr && <p className="enq-bad" role="alert">{saveErr}</p>}
+          {notice && <p className="enq-ok" role="status">{notice}</p>}
+          <div className="enq-actions">
+            <button type="button" className={`c-btn${emailOn ? '' : ' c-btn-primary'}`} disabled={!text.trim() || !!busy} onClick={() => void save('note')}>
+              {busy === 'note' ? 'Saving…' : 'Approve and save in Odoo'}
+            </button>
+            {emailOn && detail?.replyGoesTo && (confirming
+              ? <button type="button" className="c-btn c-btn-primary" disabled={!!busy} onClick={() => void save('email')}>Yes, email {detail.replyGoesTo.email}</button>
+              : <button type="button" className="c-btn c-btn-primary" disabled={!text.trim() || !!busy} onClick={() => setConfirming(true)}>{busy === 'email' ? 'Sending…' : 'Email client'}</button>)}
+          </div>
+          <p className="enq-quiet">
+            {!emailOn ? 'Saves a staff note in Odoo. Emailing clients from here is off for now.'
+              : detail && !detail.replyGoesTo ? 'No client email on this enquiry, so it can only be saved as a note.' : 'A note is for staff only.'}
+          </p>
+        </aside>
+      </div>
+    </article>
+  );
+}
