@@ -33,7 +33,7 @@ const datesOf = (r: Row): string[] => (r.segments || []).filter((s: Row, i: numb
 export function groupTrips(rows: Row[]): Trip[] {
   const trips = new Map<string, Trip>();
   for (const r of rows) {
-    const found = stopsOf(r), stops = found.length ? found : [r.route || 'Route not shown'], dates = datesOf(r);
+    const found = r.info?.stops ? r.info.stops.split('-') : stopsOf(r), stops = found.length ? found : [r.route || 'Route not shown'], dates = r.info?.dates || datesOf(r);
     const key = `${stops.join('-')}|${dates.join()}|${r.currency || ''}`;
     if (!trips.has(key)) trips.set(key, { key, stops, dates, rows: [], low: null, currency: r.currency || '' });
     trips.get(key)!.rows.push(r);
@@ -57,4 +57,42 @@ export function typedSummary(commands: string[]): string {
   const seen = new Map<string, number>();
   for (const c of commands) if (!isScroll(c)) { const l = typedLabel(c) === 'Typed' ? 'Other' : typedLabel(c); seen.set(l, (seen.get(l) || 0) + 1); }
   return [...seen].map(([l, k]) => (k > 1 ? `${l} ×${k}` : l)).join(', ');
+}
+
+export type Lowest = { key: string; stops: string[]; currency: string; oneWay: boolean; rows: Row[]; best: Row[] };
+/**
+ * A session's prices by trip. `rows` is the lowest for each airline and cabin, cheapest first;
+ * `best` is the lowest in each single cabin. One direction priced on its own never mixes with return prices.
+ */
+export function lowestByTrip(quotes: Row[]): Lowest[] {
+  const trips = new Map<string, Lowest>();
+  for (const r of quotes) {
+    if (r.total == null || !r.info?.stops) continue;
+    const oneWay = !!r.info.part, key = `${r.info.stops}|${oneWay}|${r.currency || ''}`;
+    if (!trips.has(key)) trips.set(key, { key, stops: r.info.stops.split('-'), currency: r.currency || '', oneWay, rows: [], best: [] });
+    trips.get(key)!.rows.push(r);
+  }
+  for (const t of trips.values()) {
+    t.rows.sort((a, b) => Number(a.total) - Number(b.total));
+    for (const r of t.rows) if (!t.best.some(x => cabinOf(x) === cabinOf(r)) && !cabinOf(r).includes('+')) t.best.push(r);
+    // A cabin Amadeus did not name only matters when it is the cheapest of all.
+    t.best = t.best.filter((r, i) => cabinOf(r) || i === 0);
+    if (!t.best.length) t.best = [t.rows[0]];
+  }
+  return [...trips.values()].sort((a, b) => Number(a.oneWay) - Number(b.oneWay) || b.rows.length - a.rows.length);
+}
+export const cabinOf = (r: Row): string => r.info?.cabin || '';
+export const datesText = (dates: string[] = []) => dates.map((d, i) => day(d, i === dates.length - 1)).join(' → ');
+
+const AIRLINES: Record<string, string> = {
+  AA: 'American', AC: 'Air Canada', AF: 'Air France', AI: 'Air India', AY: 'Finnair', BA: 'British Airways', BR: 'EVA Air', CA: 'Air China', CI: 'China Airlines', CX: 'Cathay Pacific', CZ: 'China Southern', DL: 'Delta',
+  EK: 'Emirates', EY: 'Etihad', FJ: 'Fiji Airways', GA: 'Garuda', JL: 'Japan Airlines', JQ: 'Jetstar', KE: 'Korean Air', KL: 'KLM', LA: 'LATAM', LH: 'Lufthansa', LX: 'SWISS', MH: 'Malaysia Airlines', MU: 'China Eastern', NH: 'ANA',
+  NZ: 'Air New Zealand', OS: 'Austrian', OZ: 'Asiana', QF: 'Qantas', QR: 'Qatar Airways', SQ: 'Singapore Airlines', TG: 'Thai', TK: 'Turkish Airlines', UA: 'United', VA: 'Virgin Australia', VN: 'Vietnam Airlines', VS: 'Virgin Atlantic', ZH: 'Shenzhen Airlines',
+};
+export const airlineName = (codes = ''): string => codes.split('/').map(c => AIRLINES[c] || c).join(' + ');
+/** A session's own address. The time finds it again even if its start moves a little. */
+export const sessionLink = (device: string, at: string) => `/console/flights/amadeus?session=${encodeURIComponent(`${device.slice(0, 8)}_${new Date(at).toISOString()}`)}`;
+export function findSession(sessions: Row[], id: string): Row | undefined {
+  const [device, at] = id.split('_'), t = Date.parse(at || '');
+  return sessions.find(s => s.device.startsWith(device) && Date.parse(s.at) - 60_000 <= t && t <= Date.parse(s.ended) + 60_000);
 }

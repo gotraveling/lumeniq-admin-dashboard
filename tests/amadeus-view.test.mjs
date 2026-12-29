@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money } from '../src/lib/amadeusView.ts';
+import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName } from '../src/lib/amadeusView.ts';
 
 const seg = (from, to, date, connection = false) => ({ from, to, date, connection, flight: 'MU1', class: 'I' });
 const viaNKG = { currency: 'AUD', total: '6357.7', segments: [seg('SYD', 'SHA', '2027-05-06', true), seg('SHA', 'PAR', '2027-05-07'), seg('PAR', 'NKG', '2027-05-12', true), seg('NKG', 'SYD', '2027-05-13')] };
@@ -28,4 +28,21 @@ test('time and money', () => {
   assert.match(span('2026-12-28T17:25:00Z', '2026-12-28T17:54:30Z'), /\(30 min\)$/);
   assert.match(span('2026-12-28T17:00:00Z', '2026-12-28T18:05:00Z'), /\(1 h 5 min\)$/);
   assert.equal(money('AUD', '5733.7'), 'AUD 5,733.70'); assert.equal(money('AUD', null), '');
+});
+
+test('session: lowest in each cabin, one way kept apart from return', () => {
+  const q = (total, airline, cabin, part = false) => ({ total: String(total), currency: 'AUD', info: { stops: part ? 'SYD-LON' : 'SYD-LON-SYD', dates: ['2027-03-24'], airline, cabin, part } });
+  const [whole, oneWay, ...rest] = lowestByTrip([q(16873, 'BA', 'First'), q(4868, 'EK', 'Business', true), q(12609, 'SQ', 'Business'), q(6372, 'AI', 'Business'), q(16084, 'EK', 'Business + First'), q(12310, 'EK', '')]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(whole.best.map(r => r.info.airline), ['AI', 'BA']);
+  assert.deepEqual([whole.rows.length, oneWay.oneWay, oneWay.rows[0].total], [5, true, '4868']);
+});
+
+test('a session link finds its session, also when the start moved a little', () => {
+  const list = [{ device: '4bc8d19e-11e9', at: '2026-12-29T08:56:27.102Z', ended: '2026-12-29T10:53:00Z' }, { device: '4bc8d19e-11e9', at: '2026-12-29T06:23:28Z', ended: '2026-12-29T07:46:00Z' }];
+  const id = at => new URL(sessionLink('4bc8d19e-11e9', at), 'https://x').searchParams.get('session');
+  assert.equal(findSession(list, id(list[0].at)), list[0]);
+  assert.equal(findSession(list, id('2026-12-29T07:00:00Z')), list[1]);
+  assert.deepEqual([findSession(list, 'zzz_2026-12-29T07:00:00Z'), findSession(list, 'bad')], [undefined, undefined]);
+  assert.equal(airlineName('QF/BA'), 'Qantas + British Airways');
 });

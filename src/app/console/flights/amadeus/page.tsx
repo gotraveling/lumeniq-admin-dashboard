@@ -7,26 +7,28 @@
  */
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { groupTrips, isScroll, money, day, span, stopsOf, typedLabel, typedSummary, when, type Row } from '@/lib/amadeusView';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { airlineName, cabinOf, datesText, findSession, groupTrips, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
 
-type View = 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
+type View = 'lowest' | 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
 
-const TABS: Array<{ key: View; label: string }> = [
-  { key: 'pricing', label: 'Prices' },
-  { key: 'sessions', label: 'Sessions' },
-  { key: 'fares', label: 'Fare lists' },
-  { key: 'availability', label: 'Seats' },
-  { key: 'computers', label: 'Computers' },
-  { key: 'records', label: 'Raw data' },
+const PATH = '/console/flights/amadeus';
+const TABS: Array<{ key: View; label: string }> = [{ key: 'lowest', label: 'Lowest prices' }, { key: 'sessions', label: 'Sessions' }];
+/** For checking and setting up, not for everyday use. */
+const MORE: Array<{ key: View; label: string }> = [
+  { key: 'pricing', label: 'Every price' }, { key: 'fares', label: 'Fare lists' }, { key: 'availability', label: 'Seats' }, { key: 'computers', label: 'Computers' }, { key: 'records', label: 'Raw data' },
 ];
+const ALL = [...TABS, ...MORE];
 const SEARCH: Partial<Record<View, string>> = {
+  lowest: 'Route, airline code or cabin, e.g. SYD LON SQ',
   pricing: 'Route, airline, flight or fare basis, e.g. SYD PAR MU',
   fares: 'Route, airline or fare basis, e.g. SYD LON',
   availability: 'Route or flight, e.g. PVG SYD',
   records: 'Text the consultant sent',
 };
 const EMPTY: Record<View, string> = {
-  pricing: 'No prices yet.', sessions: 'No sessions yet.', fares: 'No fare lists yet.', availability: 'No seats yet.', computers: 'No computers yet.', records: 'Nothing yet.',
+  lowest: 'No prices yet.', pricing: 'No prices yet.', sessions: 'No sessions yet.', fares: 'No fare lists yet.', availability: 'No seats yet.', computers: 'No computers yet.', records: 'Nothing yet.',
 };
 const KIND: Record<string, string> = { screen: 'Screen text', fetch: 'Page data', xhr: 'Page data', ws: 'Page data' };
 const n = (v: unknown) => Number(v || 0);
@@ -69,25 +71,29 @@ const step = (e: Row): { label: string; text: string } => {
   const d = e.data || {};
   if (e.type === 'command') return { label: typedLabel(e.txt), text: e.txt };
   if (e.type === 'price') return { label: e.txt === 'Quote' ? 'Price' : e.txt, text: [money(d.currency, d.total) || 'Total not shown', stopsOf(d).join(' – ') || d.route, d.fare_basis].filter(Boolean).join(' · ') };
+  if (e.type === 'search') return { label: e.txt === 'Fare option' ? 'Fares offered' : e.txt, text: [`${d.part === 'true' ? 'one way ' : ''}from ${money(d.currency, d.low)}`, String(d.stops || '').replaceAll('-', ' – '), datesText(d.dates || [])].filter(Boolean).join(' · ') };
   if (e.type === 'fares') return { label: 'Fares seen', text: [e.txt, d.airline, count(d.count, 'fare'), d.low != null && `return from ${money(d.currency, d.low)}`, day(d.depart)].filter(Boolean).join(' · ') };
   if (e.type === 'seats') return { label: 'Seats seen', text: [e.txt, count(d.count, 'flight'), day(d.depart)].filter(Boolean).join(' · ') };
   return { label: 'Itinerary', text: [e.txt, day(d.depart)].filter(Boolean).join(' · ') };
 };
 
 export default function AmadeusPricesPage() {
-  const [view, setView] = useState<View>('pricing');
+  const params = useSearchParams(), router = useRouter();
+  const sessionId = params.get('session') || '';
+  const view: View = sessionId ? 'sessions' : ALL.find(t => t.key === params.get('view'))?.key || 'lowest';
+  const [cabin, setCabin] = useState('');
+  const [oneWay, setOneWay] = useState(false);
   const [computer, setComputer] = useState('');
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
   const [computers, setComputers] = useState<Row[]>([]);
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [shown, setShown] = useState<View | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [raw, setRaw] = useState<Row | null>(null);
-  const [openSession, setOpenSession] = useState('');
   const [steps, setSteps] = useState<Row[] | null>(null);
   const latest = useRef('');
-  const latestSession = useRef('');
 
   const get = useCallback(async (path: string) => {
     const r = await fetch(`/api/admin/amadeus/${path}`, { cache: 'no-store' });
@@ -105,7 +111,7 @@ export default function AmadeusPricesPage() {
       const p = new URLSearchParams({ computer: view === 'computers' ? '' : computer, q: SEARCH[view] ? q : '' });
       const [list, pcs] = await Promise.all([get(`${view}?${p}`), get('computers')]);
       if (latest.current !== mine) return;
-      setRows(list); setComputers(pcs); setErr(null);
+      setRows(list); setShown(view); setComputers(pcs); setErr(null);
     } catch (e: any) { if (latest.current === mine) setErr(e.message); }
   }, [view, computer, q, get]);
 
@@ -134,15 +140,12 @@ export default function AmadeusPricesPage() {
     if (!id) return;
     try { setRaw(await get(`record?id=${encodeURIComponent(id)}`)); } catch (e: any) { setErr(e.message); }
   };
-  const toggleSession = async (s: Row) => {
-    const key = `${s.device}|${s.at}`;
-    if (openSession === key) { setOpenSession(''); latestSession.current = ''; return; }
-    setOpenSession(key); setSteps(null); latestSession.current = key;
-    try {
-      const list = await get(`session?${new URLSearchParams({ computer: s.device, from: s.at, to: s.ended })}`);
-      if (latestSession.current === key) setSteps(list);
-    } catch (e: any) { setErr(e.message); }
+  const ready = rows !== null && shown === view;
+  const current = sessionId && ready ? findSession(rows, sessionId) : undefined;
+  const showSteps = async (x: Row) => {
+    try { setSteps(await get(`session?${new URLSearchParams({ computer: x.device, from: x.at, to: x.ended })}`)); } catch (e: any) { setErr(e.message); }
   };
+  useEffect(() => { setSteps(null); }, [sessionId]);
 
   const prices = () => groupTrips(rows!).map(t => (
     <section key={t.key} className="c-card" style={{ marginBottom: 16 }}>
@@ -162,10 +165,10 @@ export default function AmadeusPricesPage() {
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <strong>{money(r.currency, r.total) || 'Not shown'}</strong>
                   {r.base != null && <div style={{ ...muted, fontSize: 12 }}>Fare {money(r.base_currency, r.base)}</div>}
-                  {r.what && r.what !== 'Quote' && <div style={{ ...muted, fontSize: 12 }}>{r.what}</div>}
+                  {r.what && r.what !== 'Quote' && <div style={{ ...muted, fontSize: 12 }}>{r.what}{r.info?.part ? ', one way' : ''}</div>}
                 </td>
                 <td>{[...new Set((r.segments || []).map((f: Row) => String(f.flight || '').slice(0, 2)))].join(', ')}</td>
-                <td>{r.classes}</td>
+                <td>{r.classes || (r.info?.rebook ? 'Needs another class' : '')}{r.info?.cabin && <div style={{ ...muted, fontSize: 12 }}>{r.info.cabin}</div>}</td>
                 <td style={{ whiteSpace: 'pre', fontSize: 13 }}>{flights(r)}</td>
                 <td>{r.fare_basis}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{day(r.ticket_by)}</td>
@@ -178,51 +181,107 @@ export default function AmadeusPricesPage() {
     </section>
   ));
 
-  const sessions = () => rows!.map(s => {
-    const key = `${s.device}|${s.at}`, open = openSession === key, trips = groupTrips(s.quotes || []);
-    const list = open && steps ? steps.filter(e => e.type !== 'command' || !isScroll(e.txt)) : null;
+  const price = (r: Row) => <><strong style={{ whiteSpace: 'nowrap' }}>{money(r.currency, r.total)}</strong>{r.info.rebook && <div style={{ ...muted, fontSize: 12 }}>Needs another booking class</div>}</>;
+  const nowrap = { whiteSpace: 'nowrap' } as const;
+
+  const lowest = () => {
+    const list = rows!.filter(r => !!r.info.part === oneWay && (!cabin || cabinOf(r) === cabin));
+    if (!list.length) return <div style={{ ...muted, fontSize: 13 }}>No prices match.</div>;
     return (
-      <section key={key} className="c-card" style={{ marginBottom: 12 }}>
-        <button type="button" onClick={() => toggleSession(s)} aria-expanded={open}
-          style={{ display: 'block', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', background: 'none', border: 0, padding: '14px 16px', cursor: 'pointer' }}>
-          <span style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <span><strong>{s.computer}</strong><span style={{ ...muted, marginLeft: 10 }}>{span(s.at, s.ended)}</span></span>
-            <span style={{ fontSize: 13 }}>{[n(s.prices) && count(s.prices, 'price'), n(s.fares) && count(s.fares, 'fare'), n(s.flights) && count(s.flights, 'flight checked', 'flights checked')].filter(Boolean).join(' · ') || 'No new prices'}</span>
-          </span>
-          {typedSummary(s.typed || []) && <span style={{ display: 'block', marginTop: 6, fontSize: 13.5 }}><span style={muted}>Typed: </span>{typedSummary(s.typed)}</span>}
-          {trips.map(t => (
-            <span key={t.key} style={{ display: 'block', marginTop: 6, fontSize: 13.5 }}>
-              {t.stops.join(' – ')} <span style={muted}>{t.dates.map((d, i) => day(d, i === t.dates.length - 1)).join(' → ')}</span>
-              {t.low != null && <> · {t.rows.length > 1 ? 'from ' : ''}<strong>{money(t.currency, t.low)}</strong></>}
-            </span>
-          ))}
-          {(s.lists || []).length > 0 && (
-            <span style={{ display: 'block', marginTop: 6, fontSize: 13.5 }}>
-              <span style={muted}>Fare lists: </span>{s.lists.map((f: Row) => `${f.origin}-${f.destination}${f.airline ? ` ${f.airline}` : ''}`).join(', ')}
-            </span>
-          )}
-          <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--c-accent)' }}>{open ? 'Hide steps' : 'Show every step'}</span>
-        </button>
-        {open && !list && <div style={{ ...muted, padding: '0 16px 14px', fontSize: 13 }}>Loading…</div>}
+      <section className="c-card" style={{ overflowX: 'auto' }}>
+        <table className="c-table">
+          <thead><tr>{['Trip', 'Lowest per adult', 'Airline', 'Cabin', 'Travel dates', 'Seen', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{list.map((r, i) => (
+            <tr key={i}>
+              <td style={nowrap}><strong>{r.info.stops.replaceAll('-', ' – ')}</strong></td>
+              <td>{price(r)}</td><td>{airlineName(r.info.airline)}</td><td>{cabinOf(r) || 'Not shown'}</td>
+              <td style={nowrap}>{datesText(r.info.dates)}</td><td style={nowrap}>{when(r.at)}</td>
+              <td style={nowrap}><Link href={sessionLink(r.device, r.at)} style={{ color: 'var(--c-accent)' }}>Open session</Link></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </section>
+    );
+  };
+
+  const best = (t: Lowest) => (
+    <div key={t.key} style={{ marginTop: 8, fontSize: 14 }}>
+      <strong>{t.stops.join(' – ')}</strong>{t.oneWay && <span style={muted}> one way</span>}
+      {t.best.map((r, i) => (
+        <div key={i} style={{ marginTop: 2 }}>
+          Lowest {cabinOf(r).toLowerCase() || 'price'}: <strong>{money(r.currency, r.total)}</strong> {airlineName(r.info.airline)} <span style={muted}>{datesText(r.info.dates)}{r.info.rebook ? ', needs another booking class' : ''}</span>
+        </div>
+      ))}
+    </div>
+  );
+  const tripsOf = (x: Row) => { const all = lowestByTrip(x.quotes || []), whole = all.filter(t => !t.oneWay); return { all, main: whole.length ? whole : all }; };
+
+  const sessions = () => {
+    const priced = rows!.filter(x => (x.quotes || []).length), rest = rows!.length - priced.length;
+    return (
+      <>
+        {priced.map(x => {
+          const { main } = tripsOf(x);
+          return (
+            <section key={`${x.device}|${x.at}`} className="c-card" style={{ marginBottom: 12, padding: '14px 16px' }}>
+              <div><strong>{span(x.at, x.ended)}</strong><span style={{ ...muted, marginLeft: 10 }}>{x.computer}</span></div>
+              {main.slice(0, 3).map(best)}
+              {main.length > 3 && <div style={{ ...muted, fontSize: 13, marginTop: 8 }}>and {count(main.length - 3, 'more trip')}</div>}
+              <div style={{ marginTop: 10, fontSize: 13 }}><Link href={sessionLink(x.device, x.at)} style={{ color: 'var(--c-accent)' }}>Open session</Link></div>
+            </section>
+          );
+        })}
+        {rest > 0 && <p style={{ ...muted, fontSize: 13 }}>{count(rest, 'session')} with no prices not shown.</p>}
+      </>
+    );
+  };
+
+  const oneSession = (x: Row) => {
+    const { all } = tripsOf(x), list = steps?.filter(e => e.type !== 'command' || !isScroll(e.txt));
+    return (
+      <>
+        <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 2px' }}>{span(x.at, x.ended)}</h2>
+        <div style={{ ...muted, fontSize: 13, marginBottom: 14 }}>{x.computer}</div>
+        {!all.length && <div style={{ ...muted, fontSize: 13 }}>No prices in this session.</div>}
+        {all.map(t => (
+          <section key={t.key} className="c-card" style={{ marginBottom: 14 }}>
+            <div className="c-card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 15 }}>{t.stops.join(' – ')}</strong>
+              <span style={{ ...muted, fontSize: 13 }}>{t.oneWay ? 'One way only, not a return price' : 'Lowest for each airline and cabin'}</span>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="c-table">
+                <thead><tr>{['Airline', 'Lowest per adult', 'Cabin', 'Travel dates', 'Booking class', 'Fare basis'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>{t.rows.map((r, i) => (
+                  <tr key={i}>
+                    <td>{airlineName(r.info.airline)}</td><td>{price(r)}</td><td>{cabinOf(r) || 'Not shown'}</td>
+                    <td style={nowrap}>{datesText(r.info.dates)}</td><td>{r.classes}</td><td>{r.fare_basis}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+        <button className="c-btn" onClick={() => (steps ? setSteps(null) : showSteps(x))}>{steps ? 'Hide steps' : 'Show every step'}</button>
         {list && (
-          <div style={{ borderTop: '1px solid var(--c-line-soft)', maxHeight: 520, overflow: 'auto' }}>
+          <section className="c-card" style={{ marginTop: 12, maxHeight: 560, overflow: 'auto' }}>
             <table className="c-table"><tbody>
               {list.map((e, i) => {
-                const x = step(e);
+                const y = step(e);
                 return (
                   <tr key={i} onClick={() => showRaw(e.record_id)} style={{ cursor: 'pointer' }}>
-                    <td style={{ whiteSpace: 'nowrap', ...muted }}>{when(e.at)}</td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: e.type === 'price' ? 700 : 500 }}>{x.label}</td>
-                    <td style={{ overflowWrap: 'anywhere' }}>{x.text}</td>
+                    <td style={{ ...nowrap, ...muted }}>{when(e.at)}</td>
+                    <td style={{ ...nowrap, fontWeight: e.type === 'price' ? 700 : 500 }}>{y.label}</td>
+                    <td style={{ overflowWrap: 'anywhere' }}>{y.text}</td>
                   </tr>
                 );
               })}
             </tbody></table>
-          </div>
+          </section>
         )}
-      </section>
+      </>
     );
-  });
+  };
 
   const computerList = () => rows!.map(c => {
     const s = status(c), skip = skipped(c);
@@ -257,27 +316,44 @@ export default function AmadeusPricesPage() {
     </div>
   );
 
-  const go = (v: View) => { if (v !== view) { setRows(null); setView(v); } };
+  const go = (v: View) => { setTyped(''); setQ(''); router.push(`${PATH}?view=${v}`); };
+  const technical = MORE.some(t => t.key === view);
   return (
     <div>
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Amadeus prices</h1>
-          <p className="c-page-sub">Every search, price and quote from Amadeus, from every computer with the plugin.</p>
+          <p className="c-page-sub">The lowest prices our consultants found in Amadeus.</p>
         </div>
       </div>
 
-      <div className="c-tabs" role="tablist" style={{ overflowX: 'auto' }}>
-        {TABS.map(t => (
-          <button key={t.key} role="tab" aria-selected={view === t.key} className={`c-tab${view === t.key ? ' is-active' : ''}`}
-            style={{ background: 'none', borderTop: 0, borderLeft: 0, borderRight: 0, font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}
-            onClick={() => go(t.key)}>{t.label}</button>
-        ))}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div className="c-tabs" role="tablist" style={{ flex: 1, minWidth: 0, overflowX: 'auto' }}>
+          {TABS.map(t => (
+            <button key={t.key} role="tab" aria-selected={view === t.key} className={`c-tab${view === t.key ? ' is-active' : ''}`}
+              style={{ background: 'none', borderTop: 0, borderLeft: 0, borderRight: 0, font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}
+              onClick={() => go(t.key)}>{t.label}</button>
+          ))}
+        </div>
+        <select className="c-select" style={{ width: 'auto' }} aria-label="More" value={technical ? view : ''} onChange={e => go((e.target.value || 'lowest') as View)}>
+          <option value="">More</option>
+          {MORE.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
       </div>
 
-      {view !== 'computers' && (
+      {!sessionId && view !== 'computers' && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
           {SEARCH[view] && <input className="c-input" type="search" style={{ flex: '1 1 260px', maxWidth: 460 }} aria-label="Search" placeholder={SEARCH[view]} value={typed} maxLength={100} onChange={e => setTyped(e.target.value)} />}
+          {view === 'lowest' && (
+            <>
+              <select className="c-select" style={{ width: 'auto' }} aria-label="Cabin" value={cabin} onChange={e => setCabin(e.target.value)}>
+                <option value="">All cabins</option><option>Business</option><option>First</option><option value="Business + First">Business and first mixed</option>
+              </select>
+              <select className="c-select" style={{ width: 'auto' }} aria-label="Return or one way" value={oneWay ? '1' : ''} onChange={e => setOneWay(!!e.target.value)}>
+                <option value="">Whole trip</option><option value="1">One direction only</option>
+              </select>
+            </>
+          )}
           {(computers.length > 1 || computer) && (
             <select className="c-select" style={{ width: 'auto' }} aria-label="Computer" value={computer} onChange={e => { setRows(null); setComputer(e.target.value); }}>
               <option value="">All computers</option>
@@ -288,14 +364,16 @@ export default function AmadeusPricesPage() {
           {view === 'records' && msg && <span style={{ ...muted, fontSize: 13, alignSelf: 'center' }}>{msg}</span>}
         </div>
       )}
+      {sessionId && <p style={{ margin: '0 0 14px', fontSize: 13 }}><Link href={`${PATH}?view=sessions`} style={{ color: 'var(--c-accent)' }}>← All sessions</Link></p>}
 
       {err && <div className="c-error" style={{ marginBottom: 12 }}>{err}</div>}
-      {!rows && !err && <div style={{ ...muted, fontSize: 13 }}>Loading…</div>}
-      {rows && rows.length === 0 && <div style={{ ...muted, fontSize: 13 }}>{SEARCH[view] && q ? `Nothing found for "${q}".` : EMPTY[view]}</div>}
-      {rows && rows.length > 0 && (
+      {!ready && !err && <div style={{ ...muted, fontSize: 13 }}>Loading…</div>}
+      {ready && sessionId && (current ? oneSession(current) : <div style={{ ...muted, fontSize: 13 }}>This session was not found.</div>)}
+      {ready && !sessionId && rows.length === 0 && <div style={{ ...muted, fontSize: 13 }}>{SEARCH[view] && q ? `Nothing found for "${q}".` : EMPTY[view]}</div>}
+      {ready && !sessionId && rows.length > 0 && (
         <Fragment key={view}>
-          {view === 'pricing' ? prices() : view === 'sessions' ? sessions() : view === 'computers' ? computerList() : table(COLS[view])}
-          {rows.length >= 500 && <p style={{ ...muted, fontSize: 13 }}>Showing the newest 500. Search to find older ones.</p>}
+          {view === 'lowest' ? lowest() : view === 'pricing' ? prices() : view === 'sessions' ? sessions() : view === 'computers' ? computerList() : table(COLS[view])}
+          {technical && view !== 'computers' && rows.length >= (view === 'pricing' ? 1000 : 500) && <p style={{ ...muted, fontSize: 13 }}>Showing the newest {rows.length}. Search to find older ones.</p>}
         </Fragment>
       )}
 
