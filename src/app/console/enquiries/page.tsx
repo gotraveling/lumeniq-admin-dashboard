@@ -8,35 +8,27 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Columns3, Inbox, RefreshCw, Search } from 'lucide-react';
 import { EnquiryDetail } from './_detail';
-import { ago, api, day, type Detail, type Enquiry, type Person, type Stage } from './_types';
+import { Card } from './_card';
+import { api, type Detail, type Enquiry, type Person, type Setup } from './_types';
 import './enquiries.css';
 
-type List = { me: number; enquiries: Enquiry[]; counts: Record<string, number>; emailOn: boolean; stages?: Stage[]; consultants?: Person[] };
+type List = { me: number; enquiries: Enquiry[]; counts: Record<string, { n: number; revenue: number }>; emailOn: boolean } & Partial<Setup>;
 type View = 'pipeline' | 'inbox';
 type Who = 'all' | 'mine' | 'none';
 const PER_COLUMN = 40;
+const EMPTY: Setup = { stages: [], consultants: [], tags: {}, canMove: false };
 const REFRESH = 60_000;
 const VIEW_KEY = 'fc-enquiries-view';
 
-function Card({ e, on, inbox, onOpen, onHover }: { e: Enquiry; on: boolean; inbox?: string; onOpen: (id: number) => void; onHover: (id: number | null) => void }) {
-  return (
-    <button type="button" className={`enq-card${on ? ' is-on' : ''}`} data-id={e.id} aria-current={on || undefined}
-      onClick={() => onOpen(e.id)} onPointerEnter={() => onHover(e.id)} onPointerLeave={() => onHover(null)}>
-      <span className="enq-row"><b>{e.client || 'No client name'}</b><time dateTime={e.cameIn} title={new Date(e.cameIn).toLocaleString('en-AU', { timeZone: 'Australia/Sydney' })}>{ago(e.cameIn)}</time></span>
-      <span className="enq-t">{e.title}</span>
-      <span className="enq-meta">
-        <span className={e.consultant ? '' : 'enq-none'}>{e.consultant || 'Not assigned'}</span>
-        {e.departs && <span>Departs {day(e.departs)}</span>}
-        {inbox && <span>{inbox}</span>}
-        {e.archived && <span>Archived</span>}
-      </span>
-    </button>
-  );
-}
+/** Kept while the console is open, so coming back to this page shows the board at once. */
+let last: { list: List; setup: Setup } | null = null;
 
 export default function EnquiriesPage() {
-  const [list, setList] = useState<List | null>(null);
-  const [setup, setSetup] = useState<{ stages: Stage[]; people: Person[] }>({ stages: [], people: [] });
+  const [list, setList] = useState<List | null>(last?.list || null);
+  const [setup, setSetup] = useState<Setup>(last?.setup || EMPTY);
+  const [folded, setFolded] = useState<Record<number, Enquiry[] | 'loading'>>({});
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [over, setOver] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<View>('pipeline');
@@ -48,12 +40,17 @@ export default function EnquiriesPage() {
   const threads = useRef(new Map<number, { at: number; p: Promise<Detail> }>());
   const hover = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasSetup = useRef(false);
+  const moving = useRef(0);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const j = await api<List>(`/api/console/enquiries${hasSetup.current ? '' : '?setup=1'}`);
-      if (j.stages) { hasSetup.current = true; setSetup({ stages: j.stages, people: j.consultants || [] }); }
+      // A refresh that started before a move would put the card back where it was.
+      if (moving.current) return;
+      const next: Setup | null = j.stages ? { stages: j.stages, consultants: j.consultants || [], tags: j.tags || {}, canMove: !!j.canMove } : null;
+      if (next) { hasSetup.current = true; setSetup(next); }
+      last = { list: j, setup: next || last?.setup || EMPTY };
       setList(j); setErr(null);
     } catch (e) { setErr((e as Error).message); } finally { setLoading(false); }
   }, []);
@@ -117,15 +114,24 @@ export default function EnquiriesPage() {
   const filtered = who !== 'all' || term.length >= 2;
   const columns = useMemo(() => {
     const by = new Map<number, Enquiry[]>();
-    for (const e of rows) if (e.stageId) (by.get(e.stageId) || by.set(e.stageId, []).get(e.stageId)!).push(e);
+    // An opened folded stage adds its own rows; the list may already hold some of them.
+    const seen = new Set(rows.map((e) => e.id));
+    const extra = filtered ? [] : Object.values(folded).flatMap((f) => (f === 'loading' ? [] : f)).filter((e) => !seen.has(e.id));
+    for (const e of [...rows, ...extra]) if (e.stageId) (by.get(e.stageId) || by.set(e.stageId, []).get(e.stageId)!).push(e);
     return setup.stages
-      .map((s) => ({ s, rows: by.get(s.id) || [], total: filtered ? (by.get(s.id) || []).length : list?.counts[s.id] || (by.get(s.id) || []).length }))
-      .filter((c) => (c.s.won ? c.rows.length : c.rows.length || !filtered));
-  }, [rows, setup.stages, list, filtered]);
+      .map((s) => ({ s, rows: by.get(s.id) || [], total: filtered ? (by.get(s.id) || []).length : list?.counts[s.id]?.n || (by.get(s.id) || []).length, revenue: filtered ? 0 : list?.counts[s.id]?.revenue || 0 }))
+      .filter((c) => c.rows.length || !filtered);
+  }, [rows, setup.stages, list, filtered, folded]);
+
+  // The pipeline keeps Odoo's order (stars first). The inbox is newest first and leaves out booked trips unless searched for.
+  const inbox = useMemo(() => {
+    const won = new Set(setup.stages.filter((s) => s.won).map((s) => s.id));
+    return rows.filter((e) => term.length >= 2 || !won.has(e.stageId || 0)).sort((a, b) => b.cameIn.localeCompare(a.cameIn));
+  }, [rows, setup.stages, term]);
 
   const stageName = useMemo(() => new Map(setup.stages.map((s) => [s.id, s.name])), [setup.stages]);
-  const order = useMemo(() => (view === 'inbox' ? rows : columns.flatMap((c) => c.rows.slice(0, PER_COLUMN))).map((e) => e.id), [view, rows, columns]);
-  const open = openId ? rows.find((e) => e.id === openId) || list?.enquiries.find((e) => e.id === openId) || null : null;
+  const order = useMemo(() => (view === 'inbox' ? inbox : columns.filter((c) => filtered || !c.s.folded || folded[c.s.id]).flatMap((c) => c.rows.slice(0, PER_COLUMN))).map((e) => e.id), [view, inbox, columns, filtered, folded]);
+  const open = openId ? rows.find((e) => e.id === openId) || list?.enquiries.find((e) => e.id === openId) || columns.flatMap((c) => c.rows).find((e) => e.id === openId) || null : null;
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -150,12 +156,44 @@ export default function EnquiriesPage() {
     setList((l) => (l ? { ...l, enquiries: l.enquiries.map(set) } : l));
     setFound((f) => (f ? { ...f, rows: f.rows.map(set) } : f));
   }, []);
+  const onMove = useCallback(async (e: Enquiry, to: number) => {
+    const from = e.stageId;
+    if (!from || from === to) return;
+    const place = (stageId: number, a: number, b: number) => {
+      const set = (x: Enquiry) => (x.id === e.id ? { ...x, stageId } : x);
+      setList((l) => {
+        if (!l) return l;
+        const bump = (id: number, by: number) => ({ n: Math.max(0, (l.counts[id]?.n || 0) + by), revenue: Math.max(0, (l.counts[id]?.revenue || 0) + by * e.revenue) });
+        const has = l.enquiries.some((x) => x.id === e.id);
+        return { ...l, enquiries: has ? l.enquiries.map(set) : [{ ...e, stageId }, ...l.enquiries], counts: { ...l.counts, [a]: bump(a, -1), [b]: bump(b, 1) } };
+      });
+      setFound((f) => (f ? { ...f, rows: f.rows.map(set) } : f));
+      setFolded((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === 'loading' ? v : v.map(set)])));
+    };
+    place(to, from, to); setToast(null); moving.current++;
+    try {
+      await api(`/api/console/enquiries/${e.id}`, { do: 'stage', from, to });
+      threads.current.delete(e.id);
+      const name = setup.stages.find((s) => s.id === to)?.name;
+      setToast({ text: `${e.client || 'Enquiry'} moved to ${name}.`, undo: () => { void onMoveRef.current({ ...e, stageId: to }, from).catch(() => {}); } });
+    } catch (x) { place(from, to, from); setToast({ text: `Not moved. ${(x as Error).message}` }); throw x; } finally { moving.current--; }
+  }, [setup.stages]);
+  const onMoveRef = useRef(onMove);
+  useEffect(() => { onMoveRef.current = onMove; }, [onMove]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 8000); return () => clearTimeout(t); }, [toast]);
+
+  const openStage = useCallback((id: number) => {
+    setFolded((f) => ({ ...f, [id]: 'loading' }));
+    api<{ enquiries: Enquiry[] }>(`/api/console/enquiries?stage=${id}`).then(
+      (j) => setFolded((f) => ({ ...f, [id]: j.enquiries })),
+      (e) => { setErr(e.message); setFolded(({ [id]: _, ...f }) => f); });
+  }, []);
   const change = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private window */ } };
 
-  const total = list ? Object.values(list.counts).reduce((a, b) => a + b, 0) : 0;
+  const total = setup.stages.filter((s) => !s.won).reduce((a, s) => a + (list?.counts[s.id]?.n || 0), 0);
   const detail = openId ? (
-    <EnquiryDetail key={openId} id={openId} enquiry={open} stages={setup.stages} people={setup.people} emailOn={!!list?.emailOn}
-      load={load} reload={reload} onAssigned={onAssigned} onClose={() => setOpenId(null)} />
+    <EnquiryDetail key={openId} id={openId} enquiry={open} setup={setup} emailOn={!!list?.emailOn}
+      load={load} reload={reload} onAssigned={onAssigned} onMove={onMove} onClose={() => setOpenId(null)} />
   ) : null;
 
   return (
@@ -172,7 +210,7 @@ export default function EnquiriesPage() {
           ))}
         </div>
         <label className="enq-search"><Search size={14} /><input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Client, title, VTO or PNR" aria-label="Search enquiries" /></label>
-        <span className="enq-count">{list && (filtered ? `${rows.length} shown` : `${total || rows.length} open`)}</span>
+        <span className="enq-count">{list && (filtered ? `${view === 'inbox' ? inbox.length : rows.length} shown` : `${total || rows.length} open`)}</span>
         <button type="button" className="enq-x" aria-label="Refresh" onClick={() => void refresh()}><RefreshCw size={15} className={loading ? 'enq-spin' : ''} /></button>
       </div>
       {err && <div className="c-error enq-err" role="alert">{err}</div>}
@@ -180,16 +218,26 @@ export default function EnquiriesPage() {
       {view === 'pipeline' ? (
         <div className="enq-board">
           {!list && !err && [0, 1, 2, 3].map((i) => <div key={i} className="enq-col"><div className="enq-skel"><i /><i /><i /></div></div>)}
-          {columns.map(({ s, rows: r, total: n }) => (
-            <section key={s.id} className="enq-col" aria-label={s.name}>
-              <h2>{s.name}<span>{n}</span></h2>
+          {columns.map(({ s, rows: r, total: n, revenue }) => (s.folded && !filtered && !folded[s.id] ? (
+            <button key={s.id} type="button" className="enq-fold" onClick={() => openStage(s.id)} aria-label={`Open ${s.name}, ${n}`}><span>{s.name}</span><span>{n}</span></button>
+          ) : (
+            <section key={s.id} className={`enq-col${over === s.id ? ' is-over' : ''}`} aria-label={s.name}
+              onDragOver={(ev) => { if (setup.canMove && ev.dataTransfer.types.includes('text/enquiry')) { ev.preventDefault(); setOver(s.id); } }}
+              onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node)) setOver(null); }}
+              onDrop={(ev) => {
+                ev.preventDefault(); setOver(null);
+                const e = columns.flatMap((c) => c.rows).find((x) => x.id === Number(ev.dataTransfer.getData('text/enquiry')));
+                if (e) void onMove(e, s.id).catch(() => {});
+              }}>
+              <h2>{s.name}<span>{revenue > 0 && `$${Math.round(revenue).toLocaleString('en-AU')} · `}{n}</span></h2>
               <div className="enq-cards">
-                {r.slice(0, PER_COLUMN).map((e) => <Card key={e.id} e={e} on={e.id === openId} onOpen={setOpenId} onHover={onHover} />)}
-                {n > Math.min(r.length, PER_COLUMN) && <p className="enq-quiet">Newest {Math.min(r.length, PER_COLUMN)} of {n}. Search to find older ones.</p>}
+                {folded[s.id] === 'loading' && <div className="enq-skel"><i /><i /></div>}
+                {r.slice(0, PER_COLUMN).map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} draggable={setup.canMove} onOpen={setOpenId} onHover={onHover} />)}
+                {n > Math.min(r.length, PER_COLUMN) && folded[s.id] !== 'loading' && <p className="enq-quiet">First {Math.min(r.length, PER_COLUMN)} of {n}. Search to find the rest.</p>}
                 {!r.length && !n && <p className="enq-quiet">Nothing here.</p>}
               </div>
             </section>
-          ))}
+          )))}
           {list && !columns.length && <p className="enq-quiet enq-empty">No enquiries match.</p>}
           {detail && <div className="enq-drawer">{detail}</div>}
         </div>
@@ -197,12 +245,13 @@ export default function EnquiriesPage() {
         <div className="enq-inbox">
           <div className="enq-list">
             {!list && !err && <div className="enq-skel"><i /><i /><i /><i /><i /></div>}
-            {rows.map((e) => <Card key={e.id} e={e} on={e.id === openId} inbox={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
-            {list && !rows.length && <p className="enq-quiet enq-empty">No enquiries match.</p>}
+            {inbox.map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} stage={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
+            {list && !inbox.length && <p className="enq-quiet enq-empty">No enquiries match.</p>}
           </div>
           {detail || <div className="enq-pick"><p>Pick an enquiry to read it.</p><p className="enq-quiet"><kbd>j</kbd> next, <kbd>k</kbd> previous, <kbd>/</kbd> search, <kbd>Esc</kbd> close</p></div>}
         </div>
       )}
+      {toast && <div className="enq-toast" role="status">{toast.text}{toast.undo && <button type="button" onClick={() => { toast.undo!(); setToast(null); }}>Undo</button>}</div>}
     </div>
   );
 }

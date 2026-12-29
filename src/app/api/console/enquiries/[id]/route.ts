@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleAdmin, actorEmail } from '@/lib/apiAuth';
-import { getThread, countDuplicates, assign, post, ODOO_URL } from '@/lib/enquiries/odoo';
+import { getThread, getFacts, countDuplicates, assign, moveStage, post, ODOO_URL } from '@/lib/enquiries/odoo';
 import { failed, emailOn, enquiryId, badId } from '@/lib/enquiries/http';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET → the emails and notes on one enquiry, newest first. */
+/** GET → one enquiry: its details, emails and notes (newest first), activities and history. */
 export async function GET(request: NextRequest, { params }: Ctx) {
   const auth = await requireConsoleAdmin(request);
   if ('response' in auth) return auth.response;
@@ -13,13 +13,13 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   if (!id) return badId();
   const email = actorEmail(auth.user);
   try {
-    const [thread, duplicates] = await Promise.all([getThread(email, id), countDuplicates(email, id).catch(() => [])]);
-    return NextResponse.json({ ...thread, duplicates, odooUrl: `${ODOO_URL}/odoo/crm/${id}` }, { headers: { 'Cache-Control': 'no-store' } });
+    const [thread, facts, duplicates] = await Promise.all([getThread(email, id), getFacts(email, id), countDuplicates(email, id).catch(() => [])]);
+    return NextResponse.json({ ...thread, ...facts, duplicates, odooUrl: `${ODOO_URL}/odoo/crm/${id}` }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { return failed(e); }
 }
 
 /**
- * POST { do: 'assign', userId } | { do: 'note' | 'email', text, partnerId?, ai?, edited? }
+ * POST { do: 'assign', userId } | { do: 'stage', from, to } | { do: 'note' | 'email', text, partnerId?, ai?, edited? }
  * Saves in Odoo as the signed-in person. 'email' goes to the client, only when
  * switched on, and only to the client the person was looking at (partnerId).
  */
@@ -34,6 +34,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (b.do === 'assign') {
       if (b.userId !== false && !(Number.isInteger(b.userId) && b.userId > 0)) return NextResponse.json({ error: 'Pick a consultant.' }, { status: 400 });
       await assign(email, id, b.userId);
+    } else if (b.do === 'stage') {
+      if (![b.from, b.to].every((v) => Number.isInteger(v) && v > 0)) return NextResponse.json({ error: 'Pick a stage.' }, { status: 400 });
+      await moveStage(email, id, b.from, b.to);
     } else if (b.do === 'note' || b.do === 'email') {
       const text = String(b.text || '').trim();
       if (!text || text.length > 5000) return NextResponse.json({ error: 'The reply needs text, up to 5000 characters.' }, { status: 400 });

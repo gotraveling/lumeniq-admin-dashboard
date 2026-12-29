@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import { api, when, type Detail, type Drafted, type Enquiry, type Person, type Stage } from './_types';
+import { CopyLine, Stars, Tags } from './_card';
+import { MessageView } from './_message';
+import { api, day, due, when, type Detail, type Drafted, type Enquiry, type Person, type Setup } from './_types';
 
 const LABEL = { ask: 'Ask for missing details', answer: 'Answer from approved facts', leave: 'For a consultant' } as const;
 const TRIP = [['from', 'From'], ['to', 'To'], ['dates', 'Dates'], ['travellers', 'Travellers'], ['cabin', 'Cabin'], ['budget', 'Budget']] as const;
 
 /** One enquiry: the thread, what the AI suggests, and saving to Odoo. Keyed by id, so state never leaks between clients. */
-export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, reload, onAssigned, onClose }: {
-  enquiry: Enquiry | null; id: number; stages: Stage[]; people: Person[]; emailOn: boolean;
+export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, onAssigned, onMove, onClose }: {
+  enquiry: Enquiry | null; id: number; setup: Setup; emailOn: boolean;
   load: (id: number) => Promise<Detail>; reload: (id: number) => Promise<Detail>;
-  onAssigned: (id: number, p: Person | null) => void; onClose: () => void;
+  onAssigned: (id: number, p: Person | null) => void; onMove: (e: Enquiry, to: number) => Promise<void>; onClose: () => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -24,6 +26,9 @@ export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, relo
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const typed = useRef(false);
+  const people = setup.consultants;
+  // Opened from a link or an old search, it may not be on the board; its own details then stand in.
+  const enquiry = row || detail?.card || null;
 
   const think = useCallback(async (force: boolean) => {
     setThinking(true); setAiErr(null);
@@ -60,23 +65,36 @@ export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, relo
   async function pick(v: string) {
     const p = people.find((x) => x.id === Number(v)) || null;
     setBusy('assign'); setSaveErr(null);
-    try { await api(`/api/console/enquiries/${id}`, { do: 'assign', userId: p ? p.id : false }); onAssigned(id, p); }
+    try { await api(`/api/console/enquiries/${id}`, { do: 'assign', userId: p ? p.id : false }); onAssigned(id, p); if (!row) setDetail(await reload(id)); }
     catch (e) { setSaveErr((e as Error).message); } finally { setBusy(null); }
   }
 
   const s = ai?.suggestion;
   const client = detail?.client?.trim() || enquiry?.client || 'No client name';
-  const stage = stages.find((x) => x.id === enquiry?.stageId)?.name;
+  const steps = setup.stages.filter((x) => !x.folded || x.id === enquiry?.stageId);
+  // Emails, notes and history in one line of time, newest first, as Odoo shows them.
+  const feed = detail ? [
+    ...detail.messages.map((m) => ({ at: m.date, key: `m${m.id}`, m, h: null })),
+    ...detail.history.map((h) => ({ at: h.date, key: `h${h.id}`, m: null, h })),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)) : [];
+
+  async function move(to: number) {
+    if (!enquiry || to === enquiry.stageId) return;
+    setBusy('move'); setSaveErr(null);
+    try { await onMove(enquiry, to); setDetail(await reload(id)); } catch { /* the page shows why */ } finally { setBusy(null); }
+  }
 
   return (
     <article className="enq-detail" aria-label={`Enquiry from ${client}`}>
       <header className="enq-dhead">
         <div className="enq-dtitle">
           <h2>{client}</h2>
-          <p>{enquiry?.title || detail?.enquiry}</p>
+          {enquiry?.title && <p>{enquiry.title}</p>}
+          {enquiry?.note && <p className="enq-dnote">{enquiry.note}</p>}
+          {enquiry && <div className="enq-dline"><Stars n={enquiry.stars} /><Tags ids={enquiry.tagIds} setup={setup} />{enquiry.member.map((m) => <span key={m} className="enq-tag t9">{m}</span>)}</div>}
+          {(enquiry?.phone || enquiry?.email) && <div className="enq-dline">{enquiry.phone && <CopyLine icon="phone" text={enquiry.phone} />}{enquiry.email && <CopyLine icon="email" text={enquiry.email} />}</div>}
         </div>
         <div className="enq-dtools">
-          {stage && <span className="enq-stage">{stage}</span>}
           {enquiry && (
             <select className="c-select" aria-label="Consultant" value={enquiry.consultantId ?? ''} disabled={busy === 'assign'} onChange={(e) => void pick(e.target.value)}>
               <option value="">Not assigned</option>
@@ -89,6 +107,16 @@ export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, relo
         <button type="button" className="enq-x" aria-label="Close enquiry" onClick={onClose}><X size={18} /></button>
       </header>
 
+      {enquiry && (
+        <ol className="enq-steps" aria-label="Stage">
+          {steps.map((x) => (
+            <li key={x.id}>
+              <button type="button" aria-current={x.id === enquiry.stageId ? 'step' : undefined} disabled={!setup.canMove || !!busy} onClick={() => void move(x.id)}>{x.name}</button>
+            </li>
+          ))}
+        </ol>
+      )}
+
       <div className="enq-dbody">
         <section className="enq-thread" aria-label="Emails and notes">
           {err && <div className="c-error">{err}</div>}
@@ -99,13 +127,18 @@ export function EnquiryDetail({ enquiry, id, stages, people, emailOn, load, relo
             ))}</p>
           )}
           {detail && !detail.messages.length && <p className="enq-quiet">Odoo has no emails or notes on this one.</p>}
-          {detail?.messages.map((m) => (
-            <div key={m.id} className={`enq-msg${m.kind === 'internal note' ? ' is-note' : ''}`}>
-              <div className="enq-msghead"><b>{m.from || 'Unknown'}</b><span>{m.kind === 'internal note' ? 'Note' : 'Email'} · {when(m.date)}</span></div>
-              <div className="enq-msgtext">{m.text.replace(/\n\s*\n\s*(\n\s*)+/g, '\n\n').replace(/^\s*\{"[\s\S]*?\}\s*$/gm, '') || (m.attachments.length ? '' : '(empty)')}</div>
-              {!!m.attachments.length && <div className="enq-quiet">Attached in Odoo: {m.attachments.join(', ')}</div>}
+          {!!detail?.facts.length && <dl className="enq-facts">{detail.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+          {detail?.activities ? !!detail.activities.length && (
+            <div className="enq-acts">
+              <h3>Planned</h3>
+              {detail.activities.map((a) => <p key={a.id}><b className={`is-${a.state}`}>{due(a.due)}</b> {a.summary || a.type} <span>{a.user}, {day(a.due)}</span></p>)}
             </div>
-          ))}
+          ) : detail?.card.todo && (
+            <div className="enq-acts"><h3>Next planned</h3><p><b className={`is-${detail.card.todo.state}`}>{due(detail.card.todo.due)}</b> {detail.card.todo.summary || 'To-do'} <span>{day(detail.card.todo.due)}</span></p></div>
+          )}
+          {feed.map((f) => (f.m ? <MessageView key={f.key} m={f.m} /> : (
+            <p key={f.key} className="enq-hist"><span>{f.h!.text}</span><span>{f.h!.by && `${f.h!.by} · `}{when(f.h!.date)}</span></p>
+          )))}
         </section>
 
         <aside className="enq-side" aria-label="Reply">
