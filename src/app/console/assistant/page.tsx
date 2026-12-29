@@ -104,8 +104,8 @@ export default function AssistantAccessPage() {
         <h2 className="c-card-title" style={{ marginBottom: 8 }}>How they connect</h2>
         <p>In Claude, add a custom connector with this address, then sign in with the console login and press Allow. They sign in again every 30 days.</p>
         <p style={{ marginTop: 8 }}>Odoo needs nothing extra: they work as their own Odoo user, the one with the same email as their console login, and see what that Odoo login can see, including client names. Odoo set to Edit lets them assign enquiries in chat.</p>
-        <p style={{ marginTop: 8 }}>Website airfares work the same way: they act as their own WordPress user with the same email. Edit lets them change prices, dates and member fields, shown first and saved after they say yes.</p>
-        <p style={{ marginTop: 8 }}>Amadeus prices lets them ask about prices our consultants already saw in Amadeus. It does not search Amadeus, and shows no client details.</p>
+        <p style={{ marginTop: 8 }}>Website airfares work the same way: they act as their own WordPress user with the same email. Edit lets them change the prices, dates and member fields customers see on firstclass.com.au, shown first and saved after they say yes.</p>
+        <p style={{ marginTop: 8 }}>Amadeus prices lets them ask about prices our consultants already saw in Amadeus. It does not search Amadeus or change our website, and shows no client details.</p>
         <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}><code className="c-mono">{ADDRESS}</code></p>
       </div>
     </div>

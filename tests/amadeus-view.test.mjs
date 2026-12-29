@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName, questionText, answerText } from '../src/lib/amadeusView.ts';
+import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName, questionText, answerText, cabinLabel, priceNotes } from '../src/lib/amadeusView.ts';
 
 const seg = (from, to, date, connection = false) => ({ from, to, date, connection, flight: 'MU1', class: 'I' });
 const viaNKG = { currency: 'AUD', total: '6357.7', segments: [seg('SYD', 'SHA', '2027-05-06', true), seg('SHA', 'PAR', '2027-05-07'), seg('PAR', 'NKG', '2027-05-12', true), seg('NKG', 'SYD', '2027-05-13')] };
@@ -53,4 +53,18 @@ test('assistant questions read as plain words', () => {
   assert.equal(answerText({ searched: false, matches: 0 }), 'Nobody has searched this trip yet');
   assert.match(answerText({ searched: true, matches: 100, lowest: '16084.96', currency: 'AUD' }), /^100 prices, lowest AUD 16,084.96$/);
   assert.match(answerText({ error: 'from and to are the same city.' }), /same city/);
+});
+
+test('cabin by direction, and what to know before using a price', () => {
+  const r = (info, x = {}) => ({ currency: 'AUD', total: '14309.32', info, ...x });
+  assert.equal(cabinLabel(r({ cabin: 'Business + First', legs: ['Business', 'First'] })), 'Business out, First back');
+  assert.equal(cabinLabel(r({ cabin: 'Business', legs: ['Business', 'Business'] })), 'Business');
+  assert.equal(cabinLabel(r({ cabin: 'First', unsure: true })), 'First fare, check each flight');
+  assert.equal(cabinLabel(r({ cabin: '' })), 'Not shown');
+  assert.deepEqual(priceNotes(r({ rebook: false })), []);
+  assert.deepEqual(priceNotes(r({ rebook: true, deal: true }, { older: { total: 13000, at: '2026-12-20T01:00:00Z' } })).map(n => n.slice(0, 13)), ['Needs another', 'Needs our dis', 'Was AUD 13,00']);
+});
+test('a First fare we are not sure of is never the "lowest first"', () => {
+  const q = (total, info) => ({ total, currency: 'AUD', info: { stops: 'SYD-LON-SYD', cabin: 'First', airline: 'JL', ...info } });
+  assert.deepEqual(lowestByTrip([q(14891, { unsure: true }), q(16873, {})])[0].best.map(x => x.total), [16873]);
 });

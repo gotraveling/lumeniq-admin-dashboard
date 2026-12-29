@@ -9,7 +9,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { airlineName, cabinOf, datesText, findSession, groupTrips, answerText, questionText, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
+import { airlineName, cabinLabel, cabinOf, priceNotes, datesText, findSession, groupTrips, answerText, questionText, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
 
 type View = 'lowest' | 'questions' | 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
 
@@ -173,7 +173,7 @@ export default function AmadeusPricesPage() {
                   {r.what && r.what !== 'Quote' && <div style={{ ...muted, fontSize: 12 }}>{r.what}{r.info?.part ? ', one way' : ''}</div>}
                 </td>
                 <td>{[...new Set((r.segments || []).map((f: Row) => String(f.flight || '').slice(0, 2)))].join(', ')}</td>
-                <td>{r.classes || (r.info?.rebook ? 'Needs another class' : '')}{r.info?.cabin && <div style={{ ...muted, fontSize: 12 }}>{r.info.cabin}</div>}</td>
+                <td>{r.classes || (r.info?.rebook ? 'Needs another class' : '')}{r.info?.cabin && <div style={{ ...muted, fontSize: 12 }}>{cabinLabel(r)}</div>}</td>
                 <td style={{ whiteSpace: 'pre', fontSize: 13 }}>{flights(r)}</td>
                 <td>{r.fare_basis}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{day(r.ticket_by)}</td>
@@ -186,7 +186,7 @@ export default function AmadeusPricesPage() {
     </section>
   ));
 
-  const price = (r: Row) => <><strong style={{ whiteSpace: 'nowrap' }}>{money(r.currency, r.total)}</strong>{r.info.rebook && <div style={{ ...muted, fontSize: 12 }}>Needs another booking class</div>}</>;
+  const price = (r: Row) => <><strong style={{ whiteSpace: 'nowrap' }}>{money(r.currency, r.total)}</strong>{priceNotes(r).map(n => <div key={n} style={{ ...muted, fontSize: 12 }}>{n}</div>)}</>;
   const nowrap = { whiteSpace: 'nowrap' } as const;
 
   const lowest = () => {
@@ -199,7 +199,7 @@ export default function AmadeusPricesPage() {
           <tbody>{list.map((r, i) => (
             <tr key={i}>
               <td style={nowrap}><strong>{r.info.stops.replaceAll('-', ' – ')}</strong></td>
-              <td>{price(r)}</td><td>{airlineName(r.info.airline)}</td><td>{cabinOf(r) || 'Not shown'}</td>
+              <td>{price(r)}</td><td>{airlineName(r.info.airline)}</td><td>{cabinLabel(r)}</td>
               <td style={nowrap}>{datesText(r.info.dates)}</td><td style={nowrap}>{when(r.at)}</td>
               <td style={nowrap}><Link href={sessionLink(r.device, r.at)} style={{ color: 'var(--c-accent)' }}>Open session</Link></td>
             </tr>
@@ -214,7 +214,7 @@ export default function AmadeusPricesPage() {
       <strong>{t.stops.join(' – ')}</strong>{t.oneWay && <span style={muted}> one way</span>}
       {t.best.map((r, i) => (
         <div key={i} style={{ marginTop: 2 }}>
-          Lowest {cabinOf(r).toLowerCase() || 'price'}: <strong>{money(r.currency, r.total)}</strong> {airlineName(r.info.airline)} <span style={muted}>{datesText(r.info.dates)}{r.info.rebook ? ', needs another booking class' : ''}</span>
+          Lowest {cabinOf(r).toLowerCase() || 'price'}: <strong>{money(r.currency, r.total)}</strong> {airlineName(r.info.airline)} <span style={muted}>{datesText(r.info.dates)}{priceNotes(r).map(n => `, ${n[0].toLowerCase()}${n.slice(1)}`).join('')}</span>
         </div>
       ))}
     </div>
@@ -259,7 +259,7 @@ export default function AmadeusPricesPage() {
                 <thead><tr>{['Airline', 'Lowest per adult', 'Cabin', 'Travel dates', 'Booking class', 'Fare basis'].map(h => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>{t.rows.map((r, i) => (
                   <tr key={i}>
-                    <td>{airlineName(r.info.airline)}</td><td>{price(r)}</td><td>{cabinOf(r) || 'Not shown'}</td>
+                    <td>{airlineName(r.info.airline)}</td><td>{price(r)}</td><td>{cabinLabel(r)}</td>
                     <td style={nowrap}>{datesText(r.info.dates)}</td><td>{r.classes}</td><td>{r.fare_basis}</td>
                   </tr>
                 ))}</tbody>

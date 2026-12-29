@@ -74,7 +74,7 @@ export function lowestByTrip(quotes: Row[]): Lowest[] {
   }
   for (const t of trips.values()) {
     t.rows.sort((a, b) => Number(a.total) - Number(b.total));
-    for (const r of t.rows) if (!t.best.some(x => cabinOf(x) === cabinOf(r)) && !cabinOf(r).includes('+')) t.best.push(r);
+    for (const r of t.rows) if (!r.info.unsure && !t.best.some(x => cabinOf(x) === cabinOf(r)) && !cabinOf(r).includes('+')) t.best.push(r);
     // A cabin Amadeus did not name only matters when it is the cheapest of all.
     t.best = t.best.filter((r, i) => cabinOf(r) || i === 0);
     if (!t.best.length) t.best = [t.rows[0]];
@@ -82,6 +82,15 @@ export function lowestByTrip(quotes: Row[]): Lowest[] {
   return [...trips.values()].sort((a, b) => Number(a.oneWay) - Number(b.oneWay) || b.rows.length - a.rows.length);
 }
 export const cabinOf = (r: Row): string => r.info?.cabin || '';
+/** The cabin in words, by direction when Amadeus showed it: "Business out, First back". */
+export function cabinLabel(r: Row): string {
+  const legs: string[] = r.info?.legs || [];
+  if (r.info?.unsure) return `${cabinOf(r)} fare, check each flight`;
+  if (legs.length && legs.every(Boolean) && new Set(legs).size > 1) return legs.length === 2 ? `${legs[0]} out, ${legs[1]} back` : legs.join(', then ');
+  return cabinOf(r) || 'Not shown';
+}
+/** What to know before using a price. */
+export const priceNotes = (r: Row): string[] => [r.info?.rebook && 'Needs another booking class', r.info?.deal && 'Needs our discount step', r.older && `Was ${money(r.currency, r.older.total)} on ${when(r.older.at)}`].filter(Boolean) as string[];
 export const datesText = (dates: string[] = []) => dates.map((d, i) => day(d, i === dates.length - 1)).join(' → ');
 
 const AIRLINES: Record<string, string> = {
