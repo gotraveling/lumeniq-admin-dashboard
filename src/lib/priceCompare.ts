@@ -25,6 +25,27 @@ export type Row = {
 };
 export type OurHotel = { hotelId: number; name: string };
 export type HiddenHotel = OurHotel & { rowIds: number[] };
+
+/** All-competitors view: every competitor side by side for each hotel. */
+export type Band = 'good' | 'thin' | 'dearer' | 'not_comparable' | 'check' | 'none';
+export type CompetitorResult = {
+  status: Status; headline: string; gapAud: number | null; band: Band;
+  oursPerNight: number | null; theirsPerNight: number | null; theirsTotalAud: number | null;
+  differs: { field: string; label: string }[]; last: { status: Status; headline: string; gapAud: number | null } | null;
+};
+export type CompetitorCell = { competitor: string; theirs: Entry; ours: Stay; result: CompetitorResult };
+export type AllRow = {
+  place: number; hotelId: number; name: string; rowIds: number[]; card: Stay | null; ours: Stay | null;
+  competitors: CompetitorCell[];
+  overall: { status: Status; headline: string; gapAud: number | null; band: Band; competitor: string | null };
+  lowest: { competitor: string; theirsTotalAud: number; band: Band } | null;
+  credit: number | null; lowestAfterCredit: number | null;
+};
+export type AllBoard = {
+  collection: { id: number; slug: string; title: string; pinned: boolean }; competitors: string[]; day: string; total: number;
+  counts: Record<'all' | 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'to_check', number>;
+  rows: AllRow[]; hidden: HiddenHotel[]; hotels: OurHotel[];
+};
 export type Board = {
   collection: { id: number; slug: string; title: string; pinned: boolean }; competitor: string; competitors: string[]; day: string; total: number;
   counts: Record<'all' | 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'to_check', number>;
@@ -60,7 +81,7 @@ export function includes(s: Pick<Entry | Stay, 'meals' | 'transfer' | 'transferT
 }
 
 /** Our price is not always the card's; say which stay it is. */
-export function oursNote(r: Row): string {
+export function oursNote(r: { ours: Stay | null }): string {
   if (!r.ours) return 'No price saved for this hotel';
   if (r.ours.basis === 'their_dates') return 'Our price for the same dates';
   if (r.ours.basis === 'same_nights') return `Our lowest ${r.ours.nights}-night price, on other dates`;

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ClipboardPaste, Download, ExternalLink, EyeOff, History as HistoryIcon, Pencil } from 'lucide-react';
 import {
   BASES, COMPETITOR, MEALS, SOURCES, aud, dates, guests, includes, nightsText, oursNote, quoted, toCsv, when, who, yesNo,
-  type Board, type HiddenHotel, type Row, type Status,
+  type AllBoard, type AllRow, type Band, type Board, type HiddenHotel, type Row, type Status,
 } from '@/lib/priceCompare';
 import EntryForm from './_entry';
 import History from './_history';
@@ -29,18 +29,27 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'not_comparable', label: 'Not comparable' }, { key: 'to_check', label: 'To check' },
 ];
 const isToCheck = (s: Status) => s === 'check_again' || s === 'no_entry';
-const matches = (r: Row, f: Filter) => f === 'all' || (f === 'to_check' ? isToCheck(r.result.status) : r.result.status === f);
+/** The standing we filter on: a competitor's result in single mode, the overall standing in all mode. */
+const rowStatus = (r: Row | AllRow): Status => ('overall' in r ? r.overall.status : r.result.status);
+const matches = (r: Row | AllRow, f: Filter) => f === 'all' || (f === 'to_check' ? isToCheck(rowStatus(r)) : rowStatus(r) === f);
 const PILL: Record<Status, string> = {
   dearer: 'c-pill-danger', cheaper: 'c-pill-success', same: 'c-pill-muted', not_comparable: 'c-pill-muted', check_again: 'c-pill-warn', no_entry: 'c-pill-muted',
 };
+/** Tina's colours: a clear win is green, a thin one amber, dearer red, the rest grey. */
+const BAND: Record<Band, string> = {
+  good: 'c-pill-success', thin: 'c-pill-warn', dearer: 'c-pill-danger', not_comparable: 'c-pill-muted', check: 'c-pill-muted', none: 'c-pill-muted',
+};
+const bandClass = (b: Band) => BAND[b];
 const OTHER = '+';
+const ALL = 'all';
+const isAll = (b: Board | AllBoard): b is AllBoard => !('competitor' in b);
 
 export default function PriceComparePage() {
   const [slug, setSlug] = useState(DEFAULT);
   const [competitor, setCompetitor] = useState(COMPETITOR);
   const [naming, setNaming] = useState(false);
   const [collections, setCollections] = useState<{ slug: string; title: string; status: string }[]>([]);
-  const [board, setBoard] = useState<Board | null>(null);
+  const [board, setBoard] = useState<Board | AllBoard | null>(null);
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [pasting, setPasting] = useState(false);
@@ -74,12 +83,13 @@ export default function PriceComparePage() {
   async function setHidden(h: HiddenHotel, hidden: boolean) {
     if (!board) return;
     setNotice('');
+    const where = isAll(board) ? 'all competitors' : board.competitor;
     const r = await fetch(`/api/admin/collections/${board.collection.id}/changes`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         actions: h.rowIds.map((rowId) => ({
           do: 'hotel.update', rowId, name: h.name, was: { hidden: !hidden },
-          set: hidden ? { hidden: true, hiddenReason: `Hidden from Price compare (${board.competitor})` } : { hidden: false },
+          set: hidden ? { hidden: true, hiddenReason: `Hidden from Price compare (${where})` } : { hidden: false },
         })),
       }),
     });
@@ -92,11 +102,15 @@ export default function PriceComparePage() {
   }
   const show = (h: HiddenHotel) => setHidden(h, false).catch((e) => setNotice(e.message));
 
+  const all = board && isAll(board) ? board : null;
+  const single = board && !isAll(board) ? board : null;
   const rows = useMemo(() => (board ? board.rows.filter((r) => matches(r, filter)) : []), [board, filter]);
-  const none = !!board && board.rows.every((r) => !r.theirs);
+  const none = !!board && (isAll(board)
+    ? board.rows.every((r) => !r.competitors.length)
+    : board.rows.every((r) => !r.theirs));
 
   function download() {
-    if (!board) return;
+    if (!board || isAll(board)) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff', toCsv(board)], { type: 'text/csv;charset=utf-8' }));
     a.download = `price-compare-${board.collection.slug}-${board.day}.csv`;
@@ -112,8 +126,8 @@ export default function PriceComparePage() {
           <p className="c-page-sub">What our website cards charge, next to competitor prices. Luxury Escapes prices for the Maldives are read every morning.</p>
         </div>
         <div className="pc-actions">
-          <button className="c-btn c-btn-primary" onClick={() => { setPasting(true); setNotice(''); }} disabled={!board || pasting}><ClipboardPaste size={14} /> Paste a page</button>
-          <button className="c-btn" onClick={download} disabled={!board}><Download size={14} /> Download CSV</button>
+          <button className="c-btn c-btn-primary" onClick={() => { setPasting(true); setNotice(''); }} disabled={!board || pasting || competitor === ALL}><ClipboardPaste size={14} /> Paste a page</button>
+          <button className="c-btn" onClick={download} disabled={!board || competitor === ALL}><Download size={14} /> Download CSV</button>
         </div>
       </div>
 
@@ -138,8 +152,13 @@ export default function PriceComparePage() {
         ) : (
           <label className="pc-field">
             <span className="c-label">Compared with</span>
-            <select className="c-select" value={board?.competitor || competitor} onChange={(e) => { if (e.target.value === OTHER) setNaming(true); else { setCompetitor(e.target.value); reset(); } }}>
-              {[...new Set([...(board?.competitors || [COMPETITOR]), board?.competitor || competitor])].map((c) => <option key={c}>{c}</option>)}
+            <select
+              className="c-select"
+              value={competitor === ALL ? ALL : (single ? single.competitor : competitor)}
+              onChange={(e) => { if (e.target.value === OTHER) setNaming(true); else { setCompetitor(e.target.value); reset(); } }}
+            >
+              <option value={ALL}>All competitors</option>
+              {[...new Set([...(board?.competitors || [COMPETITOR]), ...(competitor === ALL ? [] : [competitor])])].map((c) => <option key={c}>{c}</option>)}
               <option value={OTHER}>Another site…</option>
             </select>
           </label>
@@ -156,15 +175,15 @@ export default function PriceComparePage() {
       {err && <div className="c-error" role="alert">{err} <button className="c-btn" onClick={load}>Try again</button></div>}
       {!board && !err && <div className="c-loading">Loading prices…</div>}
 
-      {board && pasting && (
-        <Paste hotels={board.hotels} competitor={board.competitor} onClose={() => setPasting(false)}
-          onSaved={async (n) => { await load(); setPasting(false); setNotice(`${n} ${board.competitor} price${n === 1 ? '' : 's'} saved.`); window.scrollTo(0, 0); }} />
+      {single && pasting && (
+        <Paste hotels={single.hotels} competitor={single.competitor} onClose={() => setPasting(false)}
+          onSaved={async (n) => { await load(); setPasting(false); setNotice(`${n} ${single.competitor} price${n === 1 ? '' : 's'} saved.`); window.scrollTo(0, 0); }} />
       )}
 
       {board && !pasting && <>
         {none ? (
           <div className="pc-notice">
-            <span><strong>No {board.competitor} prices yet.</strong> Below is what our cards charge today. Paste a page, or enter a price on a hotel, to see who is dearer.</span>
+            <span><strong>{single ? `No ${single.competitor} prices yet.` : 'No competitor prices yet.'}</strong> Below is what our cards charge today. {single ? 'Paste a page, or enter a price on a hotel, to see who is dearer.' : 'Enter prices under a single competitor to see who is dearer.'}</span>
           </div>
         ) : (
           <div className="pc-filters" role="group" aria-label="Show">
@@ -175,7 +194,9 @@ export default function PriceComparePage() {
         )}
         {!rows.length && <div className="c-card c-empty"><div className="c-empty-title">No hotels here</div>{filter === 'all' ? 'This collection has no hotels.' : 'Choose All to see the rest.'}</div>}
         <div className="pc-list">
-          {rows.map((r) => <HotelCard key={r.hotelId} r={r} board={board} quiet={none} onSaved={load} onHide={() => setHidden(r, true)} />)}
+          {all
+            ? (rows as AllRow[]).map((r) => <AllHotelCard key={r.hotelId} r={r} board={all} onHide={() => setHidden(r, true)} />)
+            : (rows as Row[]).map((r) => <HotelCard key={r.hotelId} r={r} board={single!} quiet={none} onSaved={load} onHide={() => setHidden(r, true)} />)}
         </div>
         <p className="c-field-help pc-foot">
           {board.total > board.rows.length ? `The first ${board.rows.length} of ${board.total} hotels. ` : ''}
@@ -256,6 +277,99 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
       {open === 'details' && <Details r={r} competitor={board.competitor} />}
       {open === 'enter' && <EntryForm row={r} competitor={board.competitor} onClose={() => setOpen('')} onSaved={async () => { await onSaved(); setOpen(''); }} />}
       {open === 'history' && <History row={r} slug={board.collection.slug} competitor={board.competitor} />}
+      {open === 'hide' && (
+        <div className="pc-confirm" role="alertdialog" aria-label={`Hide ${r.name}`}>
+          <strong>Hide {r.name} from {board.collection.title}?</strong>
+          <p>It leaves this collection everywhere on the website: the collection page, its row on the luxury hotels homepage, and offers taken from it. Its own hotel page, search and other collections do not change. You can undo this.</p>
+          {err && <div className="c-error" role="alert">{err}</div>}
+          <div className="pc-actions">
+            <button className="c-btn c-btn-danger" disabled={busy} onClick={hide}>{busy ? 'Hiding…' : 'Yes, hide it'}</button>
+            <button className="c-btn" disabled={busy} onClick={() => setOpen('')}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** The all-competitors card: every competitor for this hotel, side by side, read-only. */
+function AllHotelCard({ r, board, onHide }: { r: AllRow; board: AllBoard; onHide: () => Promise<void> }) {
+  const [open, setOpen] = useState<'' | 'hide'>('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const { ours, overall, lowest } = r;
+  const lead = r.competitors.find((c) => c.competitor === overall.competitor);
+  const oursPerNight = lead?.result.oursPerNight ?? (ours && ours.nights ? Math.round(ours.totalAud / ours.nights) : null);
+
+  async function hide() {
+    setBusy(true); setErr('');
+    try { await onHide(); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save. Try again.'); setBusy(false); }
+  }
+
+  return (
+    <article className="c-card pc-card">
+      <div className="pc-head">
+        <div>
+          <h2 className="pc-name">{r.name}</h2>
+          <span className="c-field-help">Number {r.place} on the website</span>
+        </div>
+        <div className="pc-result">
+          <span className={`c-pill ${bandClass(overall.band)}`}>{overall.status === 'not_comparable' ? 'Not comparable' : overall.headline}</span>
+          {overall.competitor && <span className="c-field-help">vs {overall.competitor}</span>}
+        </div>
+      </div>
+
+      <div className="pc-two">
+        <div>
+          <span className="c-label">First Class</span>
+          {ours ? <>
+            <div className="pc-price">{aud(ours.totalAud)} <span>{aud(oursPerNight)} a night</span></div>
+            <div>{[nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ')}</div>
+            <div>{[ours.room, includes(ours)].filter(Boolean).join('. ')}</div>
+            <div className="c-field-help">{oursNote(r)}</div>
+          </> : <div className="c-field-help">{oursNote(r)}</div>}
+        </div>
+        <div>
+          <span className="c-label">Competitors</span>
+          {r.competitors.length ? (
+            <ul className="pc-comp-list">
+              {r.competitors.map((c) => {
+                const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
+                const summary = [c.theirs.room, includes(c.theirs)].filter(Boolean).join('. ');
+                return (
+                  <li key={c.competitor} className="pc-comp">
+                    <div className="pc-comp-head">
+                      <span className="pc-comp-name">{c.competitor}</span>
+                      <span className={`c-pill ${bandClass(c.result.band)}`}>{c.result.status === 'not_comparable' ? 'Not comparable' : c.result.headline}</span>
+                    </div>
+                    <div className="pc-comp-price">
+                      {quoted(shown, c.theirs.currency) || 'Price not stated'}
+                      {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help"> · {aud(c.result.theirsTotalAud)}</span>}
+                      {c.theirs.link && <a className="pc-comp-open" href={c.theirs.link} target="_blank" rel="noopener noreferrer nofollow"><ExternalLink size={12} /> Open</a>}
+                    </div>
+                    <div className="c-field-help">{[nightsText(c.theirs.nights), dates(c.theirs)].filter(Boolean).join(', ') || 'Dates not stated'}</div>
+                    {summary && <div className="c-field-help">{summary}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <div className="c-field-help">No competitor price yet</div>}
+        </div>
+      </div>
+
+      <div className="pc-lowest">
+        <span className="c-label">Lowest</span>
+        {lowest
+          ? <span className={`c-pill ${bandClass(lowest.band)}`}>{lowest.competitor} {aud(lowest.theirsTotalAud)}</span>
+          : <span className="c-field-help">No competitor price yet</span>}
+        <span className="pc-credit c-field-help">Credit: {r.credit == null ? '—' : aud(r.credit)}</span>
+      </div>
+
+      {r.rowIds.length > 0 && (
+        <div className="pc-actions">
+          <button className="c-btn c-btn-danger pc-hide" aria-expanded={open === 'hide'} onClick={() => setOpen((o) => (o === 'hide' ? '' : 'hide'))}><EyeOff size={13} /> Hide</button>
+        </div>
+      )}
       {open === 'hide' && (
         <div className="pc-confirm" role="alertdialog" aria-label={`Hide ${r.name}`}>
           <strong>Hide {r.name} from {board.collection.title}?</strong>
