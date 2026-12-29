@@ -1,6 +1,6 @@
 'use client';
 
-/** /console/assistant — who may use Muli, and what each person can look up or edit. */
+/** /console/assistant — who may use FirstClass Tools in Claude, and what each person can look up or edit. */
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
@@ -56,7 +56,7 @@ export default function AssistantAccessPage() {
     <div style={{ minWidth: 0 }}>
       <div className="c-page-head">
         <div>
-          <h1 className="c-page-title">Muli access</h1>
+          <h1 className="c-page-title">FirstClass Tools</h1>
           <p className="c-page-sub">Who can use the assistant, and what they can look up or edit. Edit lets them change hotel settings by chat; Markup lets them see it, and change it if they can edit hotels. Changes work within a minute. When someone leaves, turn them off here as well as closing their console login.</p>
         </div>
       </div>

@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     const access = r.ok ? await r.json() : null;
     const areas = Object.keys(access?.areas || {});
     if (!access?.active || !areas.length) {
-      return NextResponse.json({ message: `${email} is not set up for Muli yet. Ask an admin to turn it on.` }, { status: 403 });
+      return NextResponse.json({ message: `${email} is not set up for FirstClass Tools yet. Ask an admin to turn it on.` }, { status: 403 });
     }
     if (body.allow !== true) return NextResponse.json({ app: appName(request.uri), email, areas, edit: areas.filter((a) => access.areas[a] === 'edit'), markup: access.markup === true });
     return NextResponse.json({ redirect: `${ASSISTANT_URL}/authorize/complete?grant=${encodeURIComponent(makeGrant(body.request, email))}` });

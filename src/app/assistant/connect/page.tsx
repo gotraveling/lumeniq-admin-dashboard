@@ -1,6 +1,6 @@
 'use client';
 
-/** An app (Claude) is asking to use Muli as the signed-in person. They allow it here. */
+/** An app (Claude) is asking to use FirstClass Tools as the signed-in person. They allow it here. */
 import { useCallback, useEffect, useState } from 'react';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { Loader2 } from 'lucide-react';
@@ -44,11 +44,11 @@ export default function ConnectPage() {
   return (
     <div className="console-shell" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', placeItems: 'center', minHeight: '100dvh', padding: 16 }}>
       <main className="c-card" style={{ width: '100%', maxWidth: 420, padding: 24 }}>
-        <h1 className="c-page-title" style={{ marginBottom: 12 }}>Connect Muli</h1>
+        <h1 className="c-page-title" style={{ marginBottom: 12 }}>Connect FirstClass Tools</h1>
         {!info && !error && <p role="status"><Loader2 size={14} className="animate-spin" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />Checking sign-in…</p>}
         {info && (
           <>
-            <p style={{ marginBottom: 12 }}>Let <strong>{info.app}</strong> use Muli as {info.email}?</p>
+            <p style={{ marginBottom: 12 }}>Let <strong>{info.app}</strong> use FirstClass Tools as {info.email}?</p>
             <p className="c-label">It can use</p>
             <ul style={{ margin: '4px 0 12px', paddingLeft: 18, listStyle: 'disc' }}>
               {info.areas.map((a) => <li key={a}>{AREA[a] || a}{info.edit?.includes(a) ? ': look up and change' : ''}</li>)}
