@@ -18,7 +18,7 @@ import Link from 'next/link';
 import { viaResizer } from '@/lib/imageUrl';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
-import { Link2, Check, X, Save, RefreshCw, Search, ExternalLink } from 'lucide-react';
+import { Link2, Check, X, Save, RefreshCw, Search, ExternalLink, Undo2 } from 'lucide-react';
 
 interface HotelRow {
   hotel_id: number;
@@ -49,6 +49,7 @@ interface MappingRow {
   updated_at?: string;
   updated_by?: string | null;
 }
+type Supplier = 'hummingbird' | 'ratehawk';
 type Rooms = {
   hummingbird?: string[];
   ratehawk?: string[];
@@ -162,6 +163,11 @@ export default function RoomMappingsPage() {
       loadHotels();
     } catch (e) { setError((e as Error).message); }
   }
+
+  // Picking the name to show also says the two rooms are the same, so a pair
+  // takes one click (Tanmay, 29 Dec 2026). null = Hummingbird's name.
+  const sameRoom = (id: number, which: Supplier) =>
+    saveRow(id, { status: 'confirmed', display_name: which === 'hummingbird' ? null : which });
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -290,13 +296,10 @@ export default function RoomMappingsPage() {
                   {rows.length === 0 && <div className="c-empty" style={{ marginBottom: 14 }}>No rooms to match for this hotel.</div>}
                   <Section
                     title={`To check (${toCheck.length})`}
-                    hint="The system thinks these are the same room. Is it right?"
+                    hint="Same room? Click Use this name under the name to show; that matches them. If not, say so on the right."
                     rows={toCheck}
                     render={(row) => (
-                      <PairRow key={row.id} row={row} photos={rooms.photos}>
-                        <button className="c-btn c-btn-primary" onClick={() => saveRow(row.id, { status: 'confirmed' })}>
-                          <Check size={13} /> Same room
-                        </button>
+                      <PairRow key={row.id} row={row} photos={rooms.photos} onUseName={(which) => sameRoom(row.id, which)}>
                         <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
                           <X size={13} /> Not the same
                         </button>
@@ -307,13 +310,11 @@ export default function RoomMappingsPage() {
                   {unsure.length > 0 && (
                     <Section
                       title={`Not sure (${unsure.length})`}
-                      hint="Someone wasn't sure. Kept apart in search until decided."
+                      hint="Someone wasn't sure. Kept apart in search until decided. Use this name matches them."
                       rows={unsure}
                       render={(row) => (
-                        <PairRow key={row.id} row={row} note={row.review_note ? `Why: ${row.review_note}` : undefined} photos={rooms.photos}>
-                          <button className="c-btn c-btn-primary" onClick={() => saveRow(row.id, { status: 'confirmed' })}>
-                            <Check size={13} /> Same room
-                          </button>
+                        <PairRow key={row.id} row={row} note={row.review_note ? `Why: ${row.review_note}` : undefined} photos={rooms.photos}
+                                 onUseName={(which) => sameRoom(row.id, which)}>
                           <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
                             <X size={13} /> Not the same
                           </button>
@@ -323,7 +324,7 @@ export default function RoomMappingsPage() {
                   )}
                   <Section
                     title={`No match yet (${noMatch.length})`}
-                    hint="Pick the other supplier's room, or leave it if they don't sell it."
+                    hint="Pick the other supplier's room, then the name to show. Leave it if they don't sell it."
                     rows={noMatch}
                     render={(row) => (
                       <PickRow key={row.id} row={row} rhOptions={rhOptions} hbOptions={rooms.hummingbird || []}
@@ -345,7 +346,7 @@ export default function RoomMappingsPage() {
                   />
                   <Section
                     title={`Not the same (${notSame.length})`}
-                    hint="Kept apart in search. Pick a different room if there is one."
+                    hint="Kept apart in search. Restore puts the pair back in To check. Or pick a different room."
                     rows={notSame}
                     render={(row) => (
                       <PickRow key={row.id} row={row} rhOptions={rhOptions} hbOptions={rooms.hummingbird || []}
@@ -541,7 +542,8 @@ function PairRow({ row, note, photos, matched, onUseName, children }: {
 }) {
   const hb = photos && row.hb_room_name ? photosFor(photos.hummingbird, row.hb_room_name) : undefined;
   const rh = photos && row.rh_room_name ? photosFor(photos.ratehawk, row.rh_room_name) : undefined;
-  const shown = row.display_name === 'ratehawk' ? 'ratehawk' : 'hummingbird';
+  // Only a matched pair shows a name; before that both sides offer the choice.
+  const shown = !matched ? null : row.display_name === 'ratehawk' ? 'ratehawk' : 'hummingbird';
   const choice = (which: 'hummingbird' | 'ratehawk') =>
     onUseName && row.hb_room_name && row.rh_room_name ? { shown: shown === which, onUse: () => onUseName(which) } : undefined;
   return (
@@ -565,9 +567,15 @@ function PickRow({ row, rhOptions, hbOptions, used, onSave, photos }: {
   const pickRh = !!row.hb_room_name;            // usual case: HB room needs a RateHawk partner
   const options = pickRh ? rhOptions : hbOptions;
   const [choice, setChoice] = useState('');
+  // Same as a suggested pair: the name to show is picked and the rooms matched in one click.
+  const match = (which: Supplier) => onSave(row.id, {
+    ...(pickRh ? { rh_room_name: choice } : { hb_room_name: choice }),
+    status: 'manual', display_name: which === 'hummingbird' ? null : which,
+  });
+  const nameChoice = (which: Supplier) => (choice ? { shown: false, onUse: () => match(which) } : undefined);
   return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', borderTop: '1px solid var(--c-line)', paddingTop: 8 }}>
-      {pickRh ? <RoomName supplier="Hummingbird" name={row.hb_room_name} photos={photos} /> : null}
+      {pickRh ? <RoomName supplier="Hummingbird" name={row.hb_room_name} photos={photos} nameChoice={nameChoice('hummingbird')} /> : null}
       <div style={{ flex: '1 1 220px', minWidth: 0 }}>
         <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
           {pickRh ? 'RateHawk' : 'Hummingbird'}
@@ -580,18 +588,18 @@ function PickRow({ row, rhOptions, hbOptions, used, onSave, photos }: {
             <option key={n} value={n}>{n}{pickRh && used.has(n) ? ' (already matched)' : ''}</option>
           ))}
         </select>
+        {choice && (
+          <button className="c-btn" style={{ marginTop: 4, height: 26, fontSize: 12 }} onClick={() => match(pickRh ? 'ratehawk' : 'hummingbird')}>Use this name</button>
+        )}
         {choice && photos ? <RoomPhotos urls={photosFor(photos[pickRh ? 'ratehawk' : 'hummingbird'], choice)} /> : null}
       </div>
-      {!pickRh ? <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos} /> : null}
-      <button
-        className="c-btn c-btn-primary"
-        disabled={!choice}
-        onClick={() => onSave(row.id, pickRh
-          ? { rh_room_name: choice, status: 'manual' }
-          : { hb_room_name: choice, status: 'manual' })}
-      >
-        <Save size={13} /> Match
-      </button>
+      {!pickRh ? <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos} nameChoice={nameChoice('ratehawk')} /> : null}
+      {/* Ticked "Not the same" by mistake: back to To check, to decide again. */}
+      {row.status === 'rejected' && row.hb_room_name && row.rh_room_name && (
+        <button className="c-btn" onClick={() => onSave(row.id, { status: 'review_low' })}>
+          <Undo2 size={13} /> Restore
+        </button>
+      )}
     </div>
   );
 }
