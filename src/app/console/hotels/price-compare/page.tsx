@@ -40,13 +40,17 @@ const BAND: Record<Band, string> = {
   good: 'c-pill-success', thin: 'c-pill-warn', dearer: 'c-pill-danger', not_comparable: 'c-pill-muted', check: 'c-pill-muted', none: 'c-pill-muted',
 };
 const bandClass = (b: Band) => BAND[b];
+/** The same colours as subtle text, for the competitor price cells (the strong pill is kept for Result). */
+const BAND_TEXT: Record<Band, string> = {
+  good: 'pc-band-good', thin: 'pc-band-thin', dearer: 'pc-band-dearer', not_comparable: 'pc-band-muted', check: 'pc-band-muted', none: 'pc-band-muted',
+};
 const OTHER = '+';
 const ALL = 'all';
 const isAll = (b: Board | AllBoard): b is AllBoard => !('competitor' in b);
 
 export default function PriceComparePage() {
   const [slug, setSlug] = useState(DEFAULT);
-  const [competitor, setCompetitor] = useState(COMPETITOR);
+  const [competitor, setCompetitor] = useState(ALL);
   const [naming, setNaming] = useState(false);
   const [collections, setCollections] = useState<{ slug: string; title: string; status: string }[]>([]);
   const [board, setBoard] = useState<Board | AllBoard | null>(null);
@@ -193,11 +197,11 @@ export default function PriceComparePage() {
           </div>
         )}
         {!rows.length && <div className="c-card c-empty"><div className="c-empty-title">No hotels here</div>{filter === 'all' ? 'This collection has no hotels.' : 'Choose All to see the rest.'}</div>}
-        <div className="pc-list">
-          {all
-            ? (rows as AllRow[]).map((r) => <AllHotelCard key={r.hotelId} r={r} board={all} onHide={() => setHidden(r, true)} />)
-            : (rows as Row[]).map((r) => <HotelCard key={r.hotelId} r={r} board={single!} quiet={none} onSaved={load} onHide={() => setHidden(r, true)} />)}
-        </div>
+        {all
+          ? <AllTable rows={rows as AllRow[]} board={all} onHide={(r) => setHidden(r, true)} />
+          : <div className="pc-list">
+              {(rows as Row[]).map((r) => <HotelCard key={r.hotelId} r={r} board={single!} quiet={none} onSaved={load} onHide={() => setHidden(r, true)} />)}
+            </div>}
         <p className="c-field-help pc-foot">
           {board.total > board.rows.length ? `The first ${board.rows.length} of ${board.total} hotels. ` : ''}
           {none ? 'In the website’s order. ' : 'Dearest first. '}
@@ -292,96 +296,92 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
   );
 }
 
-/** The all-competitors card: every competitor for this hotel, side by side, read-only. */
-function AllHotelCard({ r, board, onHide }: { r: AllRow; board: AllBoard; onHide: () => Promise<void> }) {
-  const [open, setOpen] = useState<'' | 'hide'>('');
+/** All-competitors view: one dense row per hotel, a column per competitor — like Tina's spreadsheet. */
+function AllTable({ rows, board, onHide }: { rows: AllRow[]; board: AllBoard; onHide: (r: AllRow) => Promise<void> }) {
+  const canHide = rows.some((r) => r.rowIds.length > 0);
+  return (
+    <div className="pc-table-wrap">
+      <table className="pc-table">
+        <thead>
+          <tr>
+            <th className="pc-t-left">Hotel</th>
+            <th className="pc-t-left">Room &amp; meals</th>
+            <th className="pc-t-left">Stay</th>
+            <th>Our price</th>
+            {board.competitors.map((c) => <th key={c}>{c}</th>)}
+            <th>Lowest</th>
+            <th>Credit</th>
+            <th>Result</th>
+            <th className="pc-t-left">Notes</th>
+            {canHide && <th aria-label="Actions" />}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => <AllTableRow key={r.hotelId} r={r} board={board} canHide={canHide} onHide={() => onHide(r)} />)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard; canHide: boolean; onHide: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const { ours, overall, lowest } = r;
-  const lead = r.competitors.find((c) => c.competitor === overall.competitor);
-  const oursPerNight = lead?.result.oursPerNight ?? (ours && ours.nights ? Math.round(ours.totalAud / ours.nights) : null);
+  const byName = new Map(r.competitors.map((c) => [c.competitor, c]));
+  const roomMeals = ours ? [ours.room, includes(ours)].filter(Boolean).join('. ') : '';
+  const stay = ours ? [nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ') : '';
+  const oursPerNight = ours && ours.nights ? Math.round(ours.totalAud / ours.nights) : null;
 
   async function hide() {
     setBusy(true); setErr('');
-    try { await onHide(); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save. Try again.'); setBusy(false); }
+    try { await onHide(); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save. Try again.'); setBusy(false); setConfirming(false); }
   }
 
   return (
-    <article className="c-card pc-card">
-      <div className="pc-head">
-        <div>
-          <h2 className="pc-name">{r.name}</h2>
-          <span className="c-field-help">Number {r.place} on the website</span>
-        </div>
-        <div className="pc-result">
-          <span className={`c-pill ${bandClass(overall.band)}`}>{overall.status === 'not_comparable' ? 'Not comparable' : overall.headline}</span>
-          {overall.competitor && <span className="c-field-help">vs {overall.competitor}</span>}
-        </div>
-      </div>
-
-      <div className="pc-two">
-        <div>
-          <span className="c-label">First Class</span>
-          {ours ? <>
-            <div className="pc-price">{aud(ours.totalAud)} <span>{aud(oursPerNight)} a night</span></div>
-            <div>{[nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ')}</div>
-            <div>{[ours.room, includes(ours)].filter(Boolean).join('. ')}</div>
-            <div className="c-field-help">{oursNote(r)}</div>
-          </> : <div className="c-field-help">{oursNote(r)}</div>}
-        </div>
-        <div>
-          <span className="c-label">Competitors</span>
-          {r.competitors.length ? (
-            <ul className="pc-comp-list">
-              {r.competitors.map((c) => {
-                const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
-                const summary = [c.theirs.room, includes(c.theirs)].filter(Boolean).join('. ');
-                return (
-                  <li key={c.competitor} className="pc-comp">
-                    <div className="pc-comp-head">
-                      <span className="pc-comp-name">{c.competitor}</span>
-                      <span className={`c-pill ${bandClass(c.result.band)}`}>{c.result.status === 'not_comparable' ? 'Not comparable' : c.result.headline}</span>
-                    </div>
-                    <div className="pc-comp-price">
-                      {quoted(shown, c.theirs.currency) || 'Price not stated'}
-                      {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help"> · {aud(c.result.theirsTotalAud)}</span>}
-                      {c.theirs.link && <a className="pc-comp-open" href={c.theirs.link} target="_blank" rel="noopener noreferrer nofollow"><ExternalLink size={12} /> Open</a>}
-                    </div>
-                    <div className="c-field-help">{[nightsText(c.theirs.nights), dates(c.theirs)].filter(Boolean).join(', ') || 'Dates not stated'}</div>
-                    {summary && <div className="c-field-help">{summary}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : <div className="c-field-help">No competitor price yet</div>}
-        </div>
-      </div>
-
-      <div className="pc-lowest">
-        <span className="c-label">Lowest</span>
-        {lowest
-          ? <span className={`c-pill ${bandClass(lowest.band)}`}>{lowest.competitor} {aud(lowest.theirsTotalAud)}</span>
-          : <span className="c-field-help">No competitor price yet</span>}
-        <span className="pc-credit c-field-help">Credit: {r.credit == null ? '—' : aud(r.credit)}</span>
-      </div>
-
-      {r.rowIds.length > 0 && (
-        <div className="pc-actions">
-          <button className="c-btn c-btn-danger pc-hide" aria-expanded={open === 'hide'} onClick={() => setOpen((o) => (o === 'hide' ? '' : 'hide'))}><EyeOff size={13} /> Hide</button>
-        </div>
+    <tr>
+      <th scope="row" className="pc-t-hotel">
+        <span className="pc-t-name">{r.name}</span>
+        <span className="c-field-help">Number {r.place} on the website</span>
+      </th>
+      <td className="pc-t-left">{roomMeals || <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-left">{stay || <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-num">
+        {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span></> : <span className="pc-t-muted">—</span>}
+      </td>
+      {board.competitors.map((name) => {
+        const c = byName.get(name);
+        if (!c) return <td key={name} className="pc-t-num"><span className="pc-t-muted">—</span></td>;
+        const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
+        return (
+          <td key={name} className={`pc-t-num ${BAND_TEXT[c.result.band]}`}>
+            <span className="pc-t-price">{quoted(shown, c.theirs.currency) || '—'}</span>
+            {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
+          </td>
+        );
+      })}
+      <td className="pc-t-num">{lowest ? <span className={BAND_TEXT[lowest.band]}>{lowest.competitor} {aud(lowest.theirsTotalAud)}</span> : <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-num">{r.credit == null ? <span className="pc-t-muted">—</span> : aud(r.credit)}</td>
+      <td className="pc-t-result">
+        <span className={`c-pill ${bandClass(overall.band)}`}>{overall.status === 'not_comparable' ? 'Not comparable' : overall.headline}</span>
+        {overall.competitor && <span className="c-field-help">vs {overall.competitor}</span>}
+      </td>
+      <td className="pc-t-left"><span className="pc-t-muted">—</span></td>
+      {canHide && (
+        <td className="pc-t-actions">
+          {r.rowIds.length === 0 ? null : confirming ? (
+            <div className="pc-t-confirm">
+              <button className="c-btn c-btn-danger" disabled={busy} onClick={hide}>{busy ? 'Hiding…' : 'Hide'}</button>
+              <button className="c-btn c-btn-ghost" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+              {err && <span className="pc-problem">{err}</span>}
+            </div>
+          ) : (
+            <button className="c-btn c-btn-ghost pc-t-hide" onClick={() => { setErr(''); setConfirming(true); }}><EyeOff size={13} /> Hide</button>
+          )}
+        </td>
       )}
-      {open === 'hide' && (
-        <div className="pc-confirm" role="alertdialog" aria-label={`Hide ${r.name}`}>
-          <strong>Hide {r.name} from {board.collection.title}?</strong>
-          <p>It leaves this collection everywhere on the website: the collection page, its row on the luxury hotels homepage, and offers taken from it. Its own hotel page, search and other collections do not change. You can undo this.</p>
-          {err && <div className="c-error" role="alert">{err}</div>}
-          <div className="pc-actions">
-            <button className="c-btn c-btn-danger" disabled={busy} onClick={hide}>{busy ? 'Hiding…' : 'Yes, hide it'}</button>
-            <button className="c-btn" disabled={busy} onClick={() => setOpen('')}>Cancel</button>
-          </div>
-        </div>
-      )}
-    </article>
+    </tr>
   );
 }
 
