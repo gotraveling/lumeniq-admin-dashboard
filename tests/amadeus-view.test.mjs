@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName } from '../src/lib/amadeusView.ts';
+import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName, questionText, answerText } from '../src/lib/amadeusView.ts';
 
 const seg = (from, to, date, connection = false) => ({ from, to, date, connection, flight: 'MU1', class: 'I' });
 const viaNKG = { currency: 'AUD', total: '6357.7', segments: [seg('SYD', 'SHA', '2027-05-06', true), seg('SHA', 'PAR', '2027-05-07'), seg('PAR', 'NKG', '2027-05-12', true), seg('NKG', 'SYD', '2027-05-13')] };
@@ -45,4 +45,12 @@ test('a session link finds its session, also when the start moved a little', () 
   assert.equal(findSession(list, id('2026-12-29T07:00:00Z')), list[1]);
   assert.deepEqual([findSession(list, 'zzz_2026-12-29T07:00:00Z'), findSession(list, 'bad')], [undefined, undefined]);
   assert.equal(airlineName('QF/BA'), 'Qantas + British Airways');
+});
+
+test('assistant questions read as plain words', () => {
+  assert.equal(questionText({ from: 'syd', to: 'LON', outCabin: 'Business', backCabin: 'First', airline: 'ek' }), 'SYD to LON, Business out, First back, Emirates');
+  assert.match(questionText({ from: 'SYD', to: 'LON', cabin: 'Business', departFrom: '2027-03-24', departTo: '2027-03-24', maxPrice: '12000' }), /^SYD to LON, Business, leaving .*up to 12,000$/);
+  assert.equal(answerText({ searched: false, matches: 0 }), 'Nobody has searched this trip yet');
+  assert.match(answerText({ searched: true, matches: 100, lowest: '16084.96', currency: 'AUD' }), /^100 prices, lowest AUD 16,084.96$/);
+  assert.match(answerText({ error: 'from and to are the same city.' }), /same city/);
 });

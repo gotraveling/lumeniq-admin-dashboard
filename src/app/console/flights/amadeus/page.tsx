@@ -9,26 +9,27 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { airlineName, cabinOf, datesText, findSession, groupTrips, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
+import { airlineName, cabinOf, datesText, findSession, groupTrips, answerText, questionText, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
 
-type View = 'lowest' | 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
+type View = 'lowest' | 'questions' | 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
 
 const PATH = '/console/flights/amadeus';
 const TABS: Array<{ key: View; label: string }> = [{ key: 'lowest', label: 'Lowest prices' }, { key: 'sessions', label: 'Sessions' }];
 /** For checking and setting up, not for everyday use. */
 const MORE: Array<{ key: View; label: string }> = [
-  { key: 'pricing', label: 'Every price' }, { key: 'fares', label: 'Fare lists' }, { key: 'availability', label: 'Seats' }, { key: 'computers', label: 'Computers' }, { key: 'records', label: 'Raw data' },
+  { key: 'questions', label: 'Assistant questions' }, { key: 'pricing', label: 'Every price' }, { key: 'fares', label: 'Fare lists' }, { key: 'availability', label: 'Seats' }, { key: 'computers', label: 'Computers' }, { key: 'records', label: 'Raw data' },
 ];
 const ALL = [...TABS, ...MORE];
 const SEARCH: Partial<Record<View, string>> = {
   lowest: 'Route, airline code or cabin, e.g. SYD LON SQ',
+  questions: 'Person, city or cabin',
   pricing: 'Route, airline, flight or fare basis, e.g. SYD PAR MU',
   fares: 'Route, airline or fare basis, e.g. SYD LON',
   availability: 'Route or flight, e.g. PVG SYD',
   records: 'Text the consultant sent',
 };
 const EMPTY: Record<View, string> = {
-  lowest: 'No prices yet.', pricing: 'No prices yet.', sessions: 'No sessions yet.', fares: 'No fare lists yet.', availability: 'No seats yet.', computers: 'No computers yet.', records: 'Nothing yet.',
+  lowest: 'No prices yet.', questions: 'Nobody has asked the assistant about Amadeus prices yet.', pricing: 'No prices yet.', sessions: 'No sessions yet.', fares: 'No fare lists yet.', availability: 'No seats yet.', computers: 'No computers yet.', records: 'Nothing yet.',
 };
 const KIND: Record<string, string> = { screen: 'Screen text', fetch: 'Page data', xhr: 'Page data', ws: 'Page data' };
 const n = (v: unknown) => Number(v || 0);
@@ -48,7 +49,11 @@ const status = (c: Row): { ok: boolean; label: string; text: string } => {
 const skipped = (c: Row) => (c.pages || []).filter((p: Row) => String(p.note).startsWith('skipped')).map((p: Row) => `${p.url} (${String(p.note).replace('skipped: ', '')})`).join('\n');
 
 type Col = { label: string; get: (r: Row) => string | number; num?: boolean; wrap?: boolean };
-const COLS: Record<'fares' | 'availability' | 'records', Col[]> = {
+const COLS: Record<'fares' | 'availability' | 'records' | 'questions', Col[]> = {
+  questions: [
+    { label: 'Asked', get: r => when(r.at) }, { label: 'Person', get: r => r.person }, { label: 'Looked for', get: r => questionText(r.asked), wrap: true },
+    { label: 'Answer', get: r => answerText(r), wrap: true },
+  ],
   fares: [
     { label: 'Route', get: r => `${r.origin}-${r.destination}` }, { label: 'Airline', get: r => r.airline || '' }, { label: 'Class', get: r => r.class || '' },
     { label: 'Return', get: r => money(r.currency, r.return), num: true }, { label: 'One way', get: r => money(r.currency, r.one_way), num: true },

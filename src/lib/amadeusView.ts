@@ -96,3 +96,17 @@ export function findSession(sessions: Row[], id: string): Row | undefined {
   const [device, at] = id.split('_'), t = Date.parse(at || '');
   return sessions.find(s => s.device.startsWith(device) && Date.parse(s.at) - 60_000 <= t && t <= Date.parse(s.ended) + 60_000);
 }
+
+/** What someone asked the assistant, in words. */
+export function questionText(a: Row = {}): string {
+  const cabin = a.outCabin || a.backCabin ? `${a.outCabin || a.cabin || 'any cabin'} out, ${a.backCabin || a.cabin || 'any cabin'} back` : a.cabin;
+  const range = (from?: string, to?: string) => (from && to && from !== to ? `${day(from)} to ${day(to)}` : from && to ? day(from) : from ? `from ${day(from)}` : to ? `until ${day(to)}` : '');
+  const out = range(a.departFrom, a.departTo), back = range(a.returnFrom, a.returnTo);
+  return [`${String(a.from || '?').toUpperCase()} to ${String(a.to || '?').toUpperCase()}`, a.trip === 'oneway' && 'one way', cabin, a.airline && airlineName(a.airline.toUpperCase()), out && `leaving ${out}`, back && `returning ${back}`, a.maxPrice && `up to ${Number(a.maxPrice).toLocaleString('en-AU')}`].filter(Boolean).join(', ');
+}
+export function answerText(r: Row): string {
+  if (r.error) return r.error === 'failed' ? 'Error' : `Not understood: ${r.error}`;
+  if (r.searched === false) return 'Nobody has searched this trip yet';
+  if (!r.matches) return r.unclear ? 'Only prices with no clear cabin' : 'Trip searched, but nothing matched';
+  return `${Number(r.matches).toLocaleString('en-AU')} ${r.matches === 1 ? 'price' : 'prices'}, lowest ${money(r.currency, r.lowest)}`;
+}

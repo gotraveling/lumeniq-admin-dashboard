@@ -8,7 +8,7 @@ import { requireConsoleAdmin } from '@/lib/apiAuth';
 const BASE = process.env.AMADEUS_COLLECTOR_URL || 'https://amadeus-collector-91901273027.australia-southeast1.run.app';
 const KEY = process.env.AMADEUS_CONSOLE_KEY || '';
 const READ: Record<string, string> = {
-  pricing: '/api/pricing', lowest: '/api/lowest', availability: '/api/availability', records: '/api/records', sessions: '/api/sessions', session: '/api/session', fares: '/api/fares', computers: '/api/computers', record: '/record',
+  pricing: '/api/pricing', lowest: '/api/lowest', questions: '/api/questions', availability: '/api/availability', records: '/api/records', sessions: '/api/sessions', session: '/api/session', fares: '/api/fares', computers: '/api/computers', record: '/record',
 };
 const WRITE = new Set(['rename', 'reprocess']);
 
