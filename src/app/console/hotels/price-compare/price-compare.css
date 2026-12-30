@@ -74,6 +74,10 @@
 .pc-t-hotel .c-field-help { display: block; margin-top: 2px; }
 .pc-t-num .c-field-help, .pc-t-result .c-field-help { display: block; margin-top: 2px; }
 .pc-t-price { font-weight: 600; }
+.pc-t-quote { margin-top: 4px; color: var(--c-fg-soft); }
+.pc-t-quote > div { min-width: 180px; max-width: 260px; white-space: normal; text-align: left; color: var(--c-fg); }
+.pc-t-quote p { margin: 6px 0; }
+.pc-t-quote summary:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 .pc-t-muted { color: var(--c-fg-soft); }
 .pc-band-good { color: var(--c-success); }
 .pc-band-thin { color: var(--c-warn); }

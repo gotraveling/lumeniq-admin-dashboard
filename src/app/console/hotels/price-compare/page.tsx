@@ -358,6 +358,15 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
             <span className="c-field-help">Read {when(c.theirs.enteredAt)}</span>
+            <details className="pc-t-quote">
+              <summary>Quote details</summary>
+              <div>
+                <p>{[nightsText(c.theirs.nights), dates(c.theirs)].filter(Boolean).join(' · ') || 'Dates not stated'}</p>
+                <p>{c.theirs.room || 'Room not stated'}</p>
+                <p>{includes(c.theirs)}</p>
+                {c.theirs.note && <p>{c.theirs.note}</p>}
+              </div>
+            </details>
           </td>
         );
       })}
