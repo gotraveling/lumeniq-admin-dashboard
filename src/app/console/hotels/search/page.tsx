@@ -1574,7 +1574,7 @@ export default function ConsoleSearchPage() {
         const res = await fetch(`/api/admin/room-mappings?hotelId=${id}`);
         if (!res.ok) throw new Error(String(res.status));
         const json = await res.json();
-        const rows: Array<{ id: number; hb_room_name?: string; rh_room_name?: string; status?: string; display_name?: string | null }> =
+        const rows: Array<{ id: number; hb_room_name?: string; rh_room_name?: string; status?: string; display_name?: string | null; custom_name?: string | null }> =
           Array.isArray(json) ? json : (json?.data ?? json?.rows ?? []);
         const TRUSTED = new Set(['auto_high', 'auto_med', 'confirmed', 'manual']);
         const m = new Map<string, { key: string; label: string }>();
@@ -1583,7 +1583,7 @@ export default function ConsoleSearchPage() {
           if (!TRUSTED.has(row.status || '')) continue;                 // trusted statuses only
           const key = `canon:${row.id}`;
           // The name staff picked on Room matching ("Use this name"); HB's otherwise.
-          const label = row.display_name === 'ratehawk' ? row.rh_room_name : row.hb_room_name;
+          const label = row.custom_name || (row.display_name === 'ratehawk' ? row.rh_room_name : row.hb_room_name);
           m.set(`hummingbird|${normName(row.hb_room_name)}`, { key, label });
           m.set(`ratehawk|${normName(row.rh_room_name)}`,   { key, label });
         }

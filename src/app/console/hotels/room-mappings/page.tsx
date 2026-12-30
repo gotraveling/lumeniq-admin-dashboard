@@ -14,6 +14,7 @@
  * room list. hotel-api re-runs the matching weekly for new hotels and rooms.
  */
 import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useConsoleRole } from '@/lib/useConsoleRole';
 import Link from 'next/link';
 import { viaResizer } from '@/lib/imageUrl';
 import { useAuthState } from 'react-firebase-hooks/auth';
@@ -46,9 +47,16 @@ interface MappingRow {
   review_note?: string | null;
   /** Which supplier's room name the site shows for a matched pair; null = Hummingbird's. */
   display_name?: 'hummingbird' | 'ratehawk' | null;
+  /** A name staff typed; shown instead of either supplier's. */
+  custom_name?: string | null;
+  /** What the AI recommends, and why. */
+  suggested_name?: string | null;
+  suggestion_reason?: string | null;
   updated_at?: string;
   updated_by?: string | null;
 }
+/** What a save sends; reason is kept in FirstClass Memory, for the AI to learn from. */
+type Patch = Partial<MappingRow> & { reason?: string };
 type Supplier = 'hummingbird' | 'ratehawk';
 type Rooms = {
   hummingbird?: string[];
@@ -110,7 +118,28 @@ export default function RoomMappingsPage() {
     finally { setLoadingRows(false); }
   }, []);
 
-  useEffect(() => { loadHotels(); }, [loadHotels]);
+  // The rules and score from FirstClass Memory (topic room-matching).
+  const [learned, setLearned] = useState<Learned | null>(null);
+  const loadLearned = useCallback(async () => {
+    try {
+      const r = await fetch('/api/admin/memory/room-matching', { cache: 'no-store' });
+      if (r.ok) setLearned(await r.json());
+    } catch { /* the page works without it */ }
+  }, []);
+  useEffect(() => { loadHotels(); loadLearned(); }, [loadHotels, loadLearned]);
+
+  const [asking, setAsking] = useState(false);
+  async function suggestAgain() {
+    if (selected == null) return;
+    setAsking(true); setError(null);
+    try {
+      const r = await fetch('/api/admin/room-mappings/suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotelId: selected }) });
+      const d = await r.json();
+      if (!r.ok || d.failed) throw new Error('The AI did not answer. Try again in a minute.');
+      await loadRows(selected); loadHotels();
+    } catch (e) { setError((e as Error).message); }
+    finally { setAsking(false); }
+  }
 
   function pickHotel(hotelId: number) {
     setSelected(hotelId);
@@ -149,7 +178,7 @@ export default function RoomMappingsPage() {
   // PUT a single row. Patch carries only the changed keys; the API bumps
   // updated_at itself. The returned row replaces the local one and the hotel
   // counts refresh, since a change moves rooms between sections.
-  async function saveRow(id: number, patch: Partial<MappingRow>) {
+  async function saveRow(id: number, patch: Patch) {
     setError(null);
     try {
       const r = await fetch(`/api/admin/room-mappings/${id}`, {
@@ -161,6 +190,7 @@ export default function RoomMappingsPage() {
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...d } : row)));
       loadHotels();
+      loadLearned();
     } catch (e) { setError((e as Error).message); }
   }
 
@@ -168,6 +198,14 @@ export default function RoomMappingsPage() {
   // takes one click (Tanmay, 29 Dec 2026). null = Hummingbird's name.
   const sameRoom = (id: number, which: Supplier) =>
     saveRow(id, { status: 'confirmed', display_name: which === 'hummingbird' ? null : which });
+  // A full name: one of the two suppliers' as it is, or our own wording.
+  const pickName = (row: MappingRow, name: string) => {
+    const n = name.replace(/\s+/g, ' ').trim();
+    const status = MATCHED.has(row.status) ? row.status : 'confirmed';
+    if (n === row.hb_room_name) return saveRow(row.id, { status, display_name: null });
+    if (n === row.rh_room_name) return saveRow(row.id, { status, display_name: 'ratehawk' });
+    return saveRow(row.id, { status, custom_name: n });
+  };
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -213,6 +251,7 @@ export default function RoomMappingsPage() {
       </div>
 
       {error && <div className="c-error">Error: {error}</div>}
+      {learned && <LearnedCard learned={learned} onChanged={loadLearned} />}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'flex-start', marginTop: 8 }}>
         {/* Hotel list, most to check first */}
@@ -283,9 +322,16 @@ export default function RoomMappingsPage() {
                       {hotel?.suppliers?.length ? ` · sold by ${hotel.suppliers.map((s) => SUPPLIER_LABEL[s] || s).join(' and ')}` : ''}
                     </div>
                   </div>
-                  <Link className="c-btn" href={`/console/hotels/search?hotelId=${selected}`}>
-                    <ExternalLink size={13} /> Open in B2B Search
-                  </Link>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {toCheck.length + noMatch.length > 0 && (
+                      <button className="c-btn" disabled={asking || loadingRows} onClick={suggestAgain}>
+                        <RefreshCw size={13} className={asking ? 'animate-spin' : undefined} /> {asking ? 'Asking the AI…' : 'Suggest again'}
+                      </button>
+                    )}
+                    <Link className="c-btn" href={`/console/hotels/search?hotelId=${selected}`}>
+                      <ExternalLink size={13} /> Open in B2B Search
+                    </Link>
+                  </div>
                 </div>
               </div>
 
@@ -296,13 +342,11 @@ export default function RoomMappingsPage() {
                   {rows.length === 0 && <div className="c-empty" style={{ marginBottom: 14 }}>No rooms to match for this hotel.</div>}
                   <Section
                     title={`To check (${toCheck.length})`}
-                    hint="Same room? Click Use this name under the name to show; that matches them. If not, say so on the right."
+                    hint="Same room? Click Use this name on the name to show, or type your own; that matches them. If not, say why: the AI learns from it."
                     rows={toCheck}
                     render={(row) => (
-                      <PairRow key={row.id} row={row} photos={rooms.photos} onUseName={(which) => sameRoom(row.id, which)}>
-                        <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
-                          <X size={13} /> Not the same
-                        </button>
+                      <PairRow key={row.id} row={row} photos={rooms.photos} onUseName={(which) => sameRoom(row.id, which)} onName={(n) => pickName(row, n)}>
+                        <NotSameButton onSave={(reason) => saveRow(row.id, { status: 'rejected', reason })} />
                         <NotSureButton onSave={(why) => saveRow(row.id, { status: 'unsure', review_note: why })} />
                       </PairRow>
                     )}
@@ -314,10 +358,8 @@ export default function RoomMappingsPage() {
                       rows={unsure}
                       render={(row) => (
                         <PairRow key={row.id} row={row} note={row.review_note ? `Why: ${row.review_note}` : undefined} photos={rooms.photos}
-                                 onUseName={(which) => sameRoom(row.id, which)}>
-                          <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
-                            <X size={13} /> Not the same
-                          </button>
+                                 onUseName={(which) => sameRoom(row.id, which)} onName={(n) => pickName(row, n)}>
+                          <NotSameButton onSave={(reason) => saveRow(row.id, { status: 'rejected', reason })} />
                         </PairRow>
                       )}
                     />
@@ -337,10 +379,8 @@ export default function RoomMappingsPage() {
                     rows={matched}
                     render={(row) => (
                       <PairRow key={row.id} row={row} note={matchedBy(row)} photos={rooms.photos} matched
-                               onUseName={(which) => saveRow(row.id, { display_name: which === 'hummingbird' ? null : which })}>
-                        <button className="c-btn" onClick={() => saveRow(row.id, { status: 'rejected' })}>
-                          <X size={13} /> Not the same
-                        </button>
+                               onUseName={(which) => saveRow(row.id, { display_name: which === 'hummingbird' ? null : which })} onName={(n) => pickName(row, n)}>
+                        <NotSameButton onSave={(reason) => saveRow(row.id, { status: 'rejected', reason })} />
                       </PairRow>
                     )}
                   />
@@ -518,6 +558,95 @@ function RoomName({ supplier, name, photos, fallback, nameChoice }: {
   );
 }
 
+// The name to show, in full: the AI's suggestion (one click) or our own wording.
+function NameLine({ row, matched, onName }: { row: MappingRow; matched?: boolean; onName: (name: string) => void }) {
+  const [typing, setTyping] = useState(false);
+  const current = row.custom_name || row.suggested_name || row.hb_room_name || '';
+  const [text, setText] = useState(current);
+  const suggestion = !matched ? row.suggested_name : null;
+  const save = () => { if (text.trim()) { onName(text); setTyping(false); } };
+  return (
+    <div style={{ flex: '1 1 100%', fontSize: 13.5, display: 'grid', gap: 6 }}>
+      {!matched && row.suggestion_reason && <div style={{ color: 'var(--c-fg-soft)' }}>AI: {row.suggestion_reason}</div>}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {typing ? (
+          <>
+            <input className="c-input" autoFocus aria-label="Room name to show" maxLength={160} value={text} style={{ flex: '1 1 260px', maxWidth: 520 }}
+              onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setTyping(false); }} />
+            <button className="c-btn c-btn-primary" disabled={!text.trim()} onClick={save}>Use this name</button>
+            <button className="c-btn" onClick={() => setTyping(false)}>Cancel</button>
+          </>
+        ) : (
+          <>
+            {matched && row.custom_name && <span><Check size={12} /> Name shown: <strong>{row.custom_name}</strong></span>}
+            {suggestion && <><span>Suggested name: <strong>{suggestion}</strong></span>
+              <button className="c-btn c-btn-primary" onClick={() => onName(suggestion)}>Use this name</button></>}
+            <button className="c-btn" onClick={() => { setText(current); setTyping(true); }}>{matched ? 'Change name' : 'Type a name'}</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// "Not the same": one more click says what differs, which is what the AI learns from.
+const DIFFERENT = ['View', 'Size or bedrooms', 'Pool', 'Beds', 'Building or area', 'Room level'];
+function NotSameButton({ onSave }: { onSave: (reason: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [other, setOther] = useState('');
+  if (!open) return <button className="c-btn" onClick={() => setOpen(true)}><X size={13} /> Not the same</button>;
+  return (
+    <span role="group" aria-label="What is different?" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 13 }}>What is different?</span>
+      {DIFFERENT.map((d) => <button key={d} className="c-btn" onClick={() => onSave(`Different ${d.toLowerCase()}`)}>{d}</button>)}
+      <input className="c-input" aria-label="Something else" placeholder="Something else" value={other} onChange={(e) => setOther(e.target.value)} style={{ width: 170 }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && other.trim()) onSave(other.trim()); if (e.key === 'Escape') setOpen(false); }} />
+      {other.trim() && <button className="c-btn c-btn-primary" onClick={() => onSave(other.trim())}>Save</button>}
+      <button className="c-btn" onClick={() => setOpen(false)}>Cancel</button>
+    </span>
+  );
+}
+
+type Learned = {
+  rules: string[]; waiting: string[];
+  score: { judged: number; accepted: number; rightPct: number | null };
+};
+// What the AI follows on this page, and a box to teach it something new.
+function LearnedCard({ learned, onChanged }: { learned: Learned; onChanged: () => void }) {
+  const { isAdmin } = useConsoleRole();
+  const [text, setText] = useState('');
+  const [said, setSaid] = useState('');
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true); setSaid('');
+    try {
+      const r = await fetch('/api/admin/memory/room-matching', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Not saved. Try again.');
+      setText(''); onChanged();
+      setSaid(d.status === 'in use' ? 'Saved. The AI uses it from the next suggestion.' : d.status === 'waiting for approval' ? 'Saved. Tina needs to approve it first.' : `It is ${d.status}.`);
+    } catch (e) { setSaid((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <details className="c-card" style={{ padding: 14, marginTop: 8 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+        What the AI has learned{learned.score.judged ? `: staff kept ${learned.score.accepted} of ${learned.score.judged} suggestions (${learned.score.rightPct}%)` : ''}
+      </summary>
+      <ul style={{ margin: '10px 0', paddingLeft: 18, fontSize: 13.5, display: 'grid', gap: 4, listStyle: 'disc' }}>
+        {learned.rules.map((x) => <li key={x}>{x}</li>)}
+        {learned.waiting.map((x) => <li key={`w${x}`} style={{ color: 'var(--c-fg-soft)' }}>{x} <span className="c-pill c-pill-warn">waiting for approval</span></li>)}
+      </ul>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input className="c-input" aria-label="Teach the AI a rule" placeholder="Teach it a rule, e.g. Honeymoon rooms are their own category" value={text} maxLength={400}
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim().length > 4 && !busy) void add(); }} style={{ flex: '1 1 300px' }} />
+        <button className="c-btn" disabled={busy || text.trim().length < 5} onClick={add}>Add rule</button>
+        {isAdmin && <Link className="c-btn" href="/console/memory?topic=room-matching">Edit rules</Link>}
+      </div>
+      {said && <div className="c-page-sub" role="status" style={{ marginTop: 6 }}>{said}</div>}
+    </details>
+  );
+}
+
 // "Not sure": opens a box to say why, so whoever decides later knows what to check.
 function NotSureButton({ onSave }: { onSave: (why: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -534,16 +663,18 @@ function NotSureButton({ onSave }: { onSave: (why: string) => void }) {
   );
 }
 
-function PairRow({ row, note, photos, matched, onUseName, children }: {
+function PairRow({ row, note, photos, matched, onUseName, onName, children }: {
   row: MappingRow; note?: string; photos?: Photos; children: React.ReactNode;
   /** A pair people trust: each side may lend its photos to the other. */
   matched?: boolean;
   onUseName?: (which: 'hummingbird' | 'ratehawk') => void;
+  /** Use a full name: the AI's suggestion, or one typed here. */
+  onName?: (name: string) => void;
 }) {
   const hb = photos && row.hb_room_name ? photosFor(photos.hummingbird, row.hb_room_name) : undefined;
   const rh = photos && row.rh_room_name ? photosFor(photos.ratehawk, row.rh_room_name) : undefined;
   // Only a matched pair shows a name; before that both sides offer the choice.
-  const shown = !matched ? null : row.display_name === 'ratehawk' ? 'ratehawk' : 'hummingbird';
+  const shown = !matched || row.custom_name ? null : row.display_name === 'ratehawk' ? 'ratehawk' : 'hummingbird';
   const choice = (which: 'hummingbird' | 'ratehawk') =>
     onUseName && row.hb_room_name && row.rh_room_name ? { shown: shown === which, onUse: () => onUseName(which) } : undefined;
   return (
@@ -553,7 +684,8 @@ function PairRow({ row, note, photos, matched, onUseName, children }: {
       <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos}
                 fallback={matched ? { label: 'Hummingbird', urls: hb } : undefined} nameChoice={choice('ratehawk')} />
       {note && <span className="c-pill c-pill-muted">{note}</span>}
-      <div style={{ display: 'flex', gap: 6 }}>{children}</div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{children}</div>
+      {onName && row.hb_room_name && row.rh_room_name && <NameLine row={row} matched={matched} onName={onName} />}
     </div>
   );
 }
@@ -562,7 +694,7 @@ function PairRow({ row, note, photos, matched, onUseName, children }: {
 // stores the pair as picked by hand (manual), which search trusts.
 function PickRow({ row, rhOptions, hbOptions, used, onSave, photos }: {
   row: MappingRow; rhOptions: string[]; hbOptions: string[]; used: Set<string | null>; photos?: Photos;
-  onSave: (id: number, patch: Partial<MappingRow>) => void;
+  onSave: (id: number, patch: Patch) => void;
 }) {
   const pickRh = !!row.hb_room_name;            // usual case: HB room needs a RateHawk partner
   const options = pickRh ? rhOptions : hbOptions;
@@ -594,6 +726,7 @@ function PickRow({ row, rhOptions, hbOptions, used, onSave, photos }: {
         {choice && photos ? <RoomPhotos urls={photosFor(photos[pickRh ? 'ratehawk' : 'hummingbird'], choice)} /> : null}
       </div>
       {!pickRh ? <RoomName supplier="RateHawk" name={row.rh_room_name} photos={photos} nameChoice={nameChoice('ratehawk')} /> : null}
+      {row.status === 'rejected' && row.review_note && <span className="c-pill c-pill-muted">{row.review_note}</span>}
       {/* Ticked "Not the same" by mistake: back to To check, to decide again. */}
       {row.status === 'rejected' && row.hb_room_name && row.rh_room_name && (
         <button className="c-btn" onClick={() => onSave(row.id, { status: 'review_low' })}>

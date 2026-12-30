@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireConsoleUser } from '@/lib/apiAuth';
+import { requireConsoleUser, actorEmail } from '@/lib/apiAuth';
 
 /**
  * Write proxy for a single room-mapping row. Attaches COLLECTIONS_ADMIN_KEY as
@@ -22,7 +22,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const res = await fetch(`${HOTEL_API_URL}/api/room-mappings/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
-      body: JSON.stringify(body),
+      // Who decided comes from the login: FirstClass Memory learns from it.
+      body: JSON.stringify({ ...body, updated_by: actorEmail(auth.user) }),
     });
     return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });
   } catch (err) {
