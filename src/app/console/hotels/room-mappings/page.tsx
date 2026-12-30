@@ -52,6 +52,8 @@ interface MappingRow {
   /** What the AI recommends, and why. */
   suggested_name?: string | null;
   suggestion_reason?: string | null;
+  /** What the AI saw in both suppliers' photos of this pair (hotel-api lib/roomPhotoCheck). */
+  photo_check?: { verdict: string; hb: string; rh: string; why?: string | null; hbName?: string; rhName?: string } | null;
   updated_at?: string;
   updated_by?: string | null;
 }
@@ -118,12 +120,16 @@ export default function RoomMappingsPage() {
     finally { setLoadingRows(false); }
   }, []);
 
+  // Whether the AI may confirm pairs by itself yet.
+  const [auto, setAuto] = useState<Auto | null>(null);
   // The rules and score from FirstClass Memory (topic room-matching).
   const [learned, setLearned] = useState<Learned | null>(null);
   const loadLearned = useCallback(async () => {
     try {
       const r = await fetch('/api/admin/memory/room-matching', { cache: 'no-store' });
       if (r.ok) setLearned(await r.json());
+      const a = await fetch('/api/admin/room-mappings/auto', { cache: 'no-store' });
+      if (a.ok) setAuto(await a.json());
     } catch { /* the page works without it */ }
   }, []);
   useEffect(() => { loadHotels(); loadLearned(); }, [loadHotels, loadLearned]);
@@ -251,7 +257,7 @@ export default function RoomMappingsPage() {
       </div>
 
       {error && <div className="c-error">Error: {error}</div>}
-      {learned && <LearnedCard learned={learned} onChanged={loadLearned} />}
+      {learned && <LearnedCard learned={learned} auto={auto} onChanged={loadLearned} />}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'flex-start', marginTop: 8 }}>
         {/* Hotel list, most to check first */}
@@ -515,8 +521,8 @@ function photosFor(bySupplier: Record<string, string[]> | undefined, name: strin
 
 // Up to six of the supplier's own photos for this room, so the two rooms can be
 // compared by eye before saying they are the same. Click opens the full photo.
-function RoomPhotos({ urls }: { urls?: string[] }) {
-  if (!urls?.length) return <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginTop: 4 }}>No photos</div>;
+function RoomPhotos({ urls, supplier }: { urls?: string[]; supplier?: string }) {
+  if (!urls?.length) return <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginTop: 4 }}>{supplier ? `${supplier} has no photo of this room` : 'No photos'}</div>;
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
       {urls.map((u) => (
@@ -548,7 +554,7 @@ function RoomName({ supplier, name, photos, fallback, nameChoice }: {
         : <button className="c-btn" style={{ marginTop: 4, height: 26, fontSize: 12 }} onClick={nameChoice.onUse}>Use this name</button>)}
       {photos && name ? (
         own?.length || !fallback?.urls?.length
-          ? <RoomPhotos urls={own} />
+          ? <RoomPhotos urls={own} supplier={supplier} />
           : <>
               <div style={{ fontSize: 12, color: 'var(--c-fg-muted)', marginTop: 4 }}>No photos from {supplier}. {fallback.label} photos:</div>
               <RoomPhotos urls={fallback.urls} />
@@ -556,6 +562,17 @@ function RoomName({ supplier, name, photos, fallback, nameChoice }: {
       ) : null}
     </div>
   );
+}
+
+// What the AI saw in the photos, in words. Nothing until it has looked at this pair.
+function photoNote(row: MappingRow): string | null {
+  const p = row.photo_check;
+  if (!p || p.hbName !== row.hb_room_name || p.rhName !== row.rh_room_name) return null;
+  if (p.hb === 'none' || p.rh === 'none') return 'cannot be compared, a supplier has none';
+  if (p.verdict === 'same' && p.hb === 'room' && p.rh === 'room') return `look like the same room${p.why ? `. ${p.why}` : ''}`;
+  if (p.verdict === 'different') return `look different${p.why ? `. ${p.why}` : ''}`;
+  if (p.hb === 'outside' || p.rh === 'outside') return `${[p.hb === 'outside' && 'Hummingbird', p.rh === 'outside' && 'RateHawk'].filter(Boolean).join(' and ')} shows only the view or outside, not the room`;
+  return 'do not show enough to tell';
 }
 
 // The name to show, in full: the AI's suggestion (one click) or our own wording.
@@ -568,6 +585,7 @@ function NameLine({ row, matched, onName }: { row: MappingRow; matched?: boolean
   return (
     <div style={{ flex: '1 1 100%', fontSize: 13.5, display: 'grid', gap: 6 }}>
       {!matched && row.suggestion_reason && <div style={{ color: 'var(--c-fg-soft)' }}>AI: {row.suggestion_reason}</div>}
+      {!matched && photoNote(row) && <div style={{ color: 'var(--c-fg-soft)' }}>Photos: {photoNote(row)}</div>}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {typing ? (
           <>
@@ -611,8 +629,9 @@ type Learned = {
   rules: string[]; waiting: string[];
   score: { judged: number; accepted: number; rightPct: number | null };
 };
+type Auto = { on: boolean; judged: number; kept: number; keptPct: number | null; ready: boolean };
 // What the AI follows on this page, and a box to teach it something new.
-function LearnedCard({ learned, onChanged }: { learned: Learned; onChanged: () => void }) {
+function LearnedCard({ learned, auto, onChanged }: { learned: Learned; auto: Auto | null; onChanged: () => void }) {
   const { isAdmin } = useConsoleRole();
   const [text, setText] = useState('');
   const [said, setSaid] = useState('');
@@ -632,6 +651,13 @@ function LearnedCard({ learned, onChanged }: { learned: Learned; onChanged: () =
       <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
         What the AI has learned{learned.score.judged ? `: staff kept ${learned.score.accepted} of ${learned.score.judged} suggestions (${learned.score.rightPct}%)` : ''}
       </summary>
+      {auto?.on && (
+        <div style={{ fontSize: 13.5, marginTop: 10 }}>
+          {auto.ready
+            ? 'The AI now confirms a pair by itself when the names and both photos agree. They show as “Confirmed by AI” under Matched; click Not the same to undo one. One pair in ten still comes to you.'
+            : `The AI confirms pairs by itself once staff keep 95% of the pairs where the names and both photos agree. Now ${auto.kept} of the last ${auto.judged}${auto.keptPct == null ? '' : ` (${auto.keptPct}%)`}.`}
+        </div>
+      )}
       <ul style={{ margin: '10px 0', paddingLeft: 18, fontSize: 13.5, display: 'grid', gap: 4, listStyle: 'disc' }}>
         {learned.rules.map((x) => <li key={x}>{x}</li>)}
         {learned.waiting.map((x) => <li key={`w${x}`} style={{ color: 'var(--c-fg-soft)' }}>{x} <span className="c-pill c-pill-warn">waiting for approval</span></li>)}
