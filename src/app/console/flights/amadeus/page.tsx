@@ -190,7 +190,8 @@ export default function AmadeusPricesPage() {
   const nowrap = { whiteSpace: 'nowrap' } as const;
 
   const lowest = () => {
-    const list = rows!.filter(r => !!r.info.part === oneWay && (!cabin || cabinOf(r) === cabin));
+    // Latest seen first; prices seen at the same time stay cheapest first.
+    const list = rows!.filter(r => !!r.info.part === oneWay && (!cabin || cabinOf(r) === cabin)).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
     if (!list.length) return <div style={{ ...muted, fontSize: 13 }}>No prices match.</div>;
     return (
       <section className="c-card" style={{ overflowX: 'auto' }}>
