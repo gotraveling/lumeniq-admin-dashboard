@@ -127,7 +127,7 @@ export default function PriceComparePage() {
       <div className="c-page-head">
         <div>
           <h1 className="c-page-title">Price compare</h1>
-          <p className="c-page-sub">What our website cards charge, next to competitor prices. Luxury Escapes prices for the Maldives are read every morning.</p>
+          <p className="c-page-sub">What our website cards charge, next to competitor prices. Luxury Escapes, Islandii and Stayforlong prices for the Maldives are read every morning. Quote times are shown per source.</p>
         </div>
         <div className="pc-actions">
           <button className="c-btn c-btn-primary" onClick={() => { setPasting(true); setNotice(''); }} disabled={!board || pasting || competitor === ALL}><ClipboardPaste size={14} /> Paste a page</button>
@@ -300,13 +300,13 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
 function AllTable({ rows, board, onHide }: { rows: AllRow[]; board: AllBoard; onHide: (r: AllRow) => Promise<void> }) {
   const canHide = rows.some((r) => r.rowIds.length > 0);
   return (
-    <div className="pc-table-wrap">
+    <div className="pc-table-wrap" role="region" aria-label="Hotel price comparison, scroll to see all sources" tabIndex={0}>
       <table className="pc-table">
         <thead>
           <tr>
-            <th className="pc-t-left">Hotel</th>
-            <th className="pc-t-left">Room &amp; meals</th>
-            <th className="pc-t-left">Stay</th>
+            <th className="pc-t-hotel">Hotel</th>
+            <th className="pc-t-left pc-t-room">Room &amp; meals</th>
+            <th className="pc-t-left pc-t-stay">Stay</th>
             <th>Our price</th>
             {board.competitors.map((c) => <th key={c}>{c}</th>)}
             <th>Lowest</th>
@@ -330,8 +330,6 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
   const [err, setErr] = useState('');
   const { ours, overall, lowest } = r;
   const byName = new Map(r.competitors.map((c) => [c.competitor, c]));
-  const roomMeals = ours ? [ours.room, includes(ours)].filter(Boolean).join('. ') : '';
-  const stay = ours ? [nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ') : '';
   const oursPerNight = ours && ours.nights ? Math.round(ours.totalAud / ours.nights) : null;
 
   async function hide() {
@@ -345,8 +343,8 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
         <span className="pc-t-name">{r.name}</span>
         <span className="c-field-help">Number {r.place} on the website</span>
       </th>
-      <td className="pc-t-left">{roomMeals || <span className="pc-t-muted">—</span>}</td>
-      <td className="pc-t-left">{stay || <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-left pc-t-room">{ours ? <><span>{ours.room || 'Room not stated'}</span><span className="c-field-help">{includes(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-left pc-t-stay">{ours ? <><span>{nightsText(ours.nights)}</span><span className="c-field-help">{dates(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-num">
         {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span></> : <span className="pc-t-muted">—</span>}
       </td>
@@ -356,8 +354,10 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
         const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
         return (
           <td key={name} className={`pc-t-num ${BAND_TEXT[c.result.band]}`}>
-            <span className="pc-t-price">{quoted(shown, c.theirs.currency) || '—'}</span>
+            <span className="pc-t-price">{c.theirs.currency === 'AUD' && c.result.theirsTotalAud != null ? aud(c.result.theirsTotalAud) : quoted(shown, c.theirs.currency) || '—'}</span>
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
+            {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
+            <span className="c-field-help">Read {when(c.theirs.enteredAt)}</span>
           </td>
         );
       })}
