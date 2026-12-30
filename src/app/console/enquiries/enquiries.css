@@ -121,7 +121,7 @@
 .enq-msgtext > h4:first-child { margin-top: 0; }
 .enq-msgtext ul { margin: 0 0 10px; padding-left: 18px; list-style: disc; }
 .enq-msgtext li { margin: 2px 0; }
-.enq-msgtext pre { font-family: var(--c-mono); font-size: 12px; line-height: 1.5; margin: 0 0 10px; overflow-x: auto; white-space: pre; }
+.enq-msgtext pre { font-family: var(--c-mono); font-size: 12px; line-height: 1.5; margin: 0 0 10px; white-space: pre-wrap; }
 .enq-msgtext dl { margin: 0 0 10px; display: grid; gap: 3px; }
 .enq-msgtext dl div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; }
 .enq-msgtext dt { color: var(--c-fg-soft); }
