@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useConsoleRole } from '@/lib/useConsoleRole';
 import Link from 'next/link';
 import { viaResizer } from '@/lib/imageUrl';
+import { roomNameDiff } from '@/lib/roomNameDiff';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
 import { Link2, Check, X, Save, RefreshCw, Search, ExternalLink, Undo2 } from 'lucide-react';
@@ -581,10 +582,12 @@ function NameLine({ row, matched, onName }: { row: MappingRow; matched?: boolean
   const current = row.custom_name || row.suggested_name || row.hb_room_name || '';
   const [text, setText] = useState(current);
   const suggestion = !matched ? row.suggested_name : null;
+  const nameDiff = roomNameDiff(row.hb_room_name, row.rh_room_name);
   const save = () => { if (text.trim()) { onName(text); setTyping(false); } };
   return (
     <div style={{ flex: '1 1 100%', fontSize: 13.5, display: 'grid', gap: 6 }}>
       {!matched && row.suggestion_reason && <div style={{ color: 'var(--c-fg-soft)' }}>AI: {row.suggestion_reason}</div>}
+      {!matched && nameDiff && <div style={{ color: 'var(--c-fg)' }}>Check: {nameDiff}</div>}
       {!matched && photoNote(row) && <div style={{ color: 'var(--c-fg-soft)' }}>Photos: {photoNote(row)}</div>}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {typing ? (
