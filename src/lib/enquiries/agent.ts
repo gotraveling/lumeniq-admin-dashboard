@@ -33,3 +33,5 @@ export type Typed = { guide?: string; knowledge?: string; shared?: string };
 export const agentTry = (what: { id?: number; text?: string }, typed: Typed) => call<{ suggestion: Suggestion }>('try', { ...what, ...typed }, 85_000);
 export type AgentScore = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 export const agentScore = () => call<AgentScore>('score', null, 15_000);
+/** Enquiries with a reply drafted that nobody has used or answered. */
+export const agentReady = () => call<{ ready: number[] }>('ready', null, 30_000);

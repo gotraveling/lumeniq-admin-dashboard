@@ -16,7 +16,7 @@ type Page = { body: string; version: number; savedBy?: string | null; savedAt?: 
 type Decision = { about: string; outcome: string; reason: string | null; by: string; at: string };
 type Judged = { judged: number; accepted: number; rightPct: number | null };
 type Version = Page & { savedBy: string | null; savedAt: string };
-type Suggestion = { action: 'ask' | 'answer' | 'leave'; reason: string; missing: string[]; draft: string | null; source: string | null };
+type Suggestion = { trip?: Record<string, string | null> | null; action: 'ask' | 'answer' | 'leave'; reason: string; missing: string[]; draft: string | null; source: string | null };
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
 /** One page of text. `as` is what Juno's Try it calls it. */
@@ -274,7 +274,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
             {result && (
               <div style={{ marginTop: 14 }}>
                 <h3 className="ag-h">{ACTION[result.action]}</h3>
-                <p className="ag-quiet" style={{ margin: 0 }}>{result.reason}{result.source && ` From: ${result.source}.`}{!!result.missing.length && ` Missing: ${result.missing.join(', ')}.`}</p>
+                <p className="ag-quiet" style={{ margin: 0 }}>{result.reason}{result.source && ` From: ${result.source}.`}{!!result.missing.length && Object.values(result.trip || {}).some(Boolean) && ` Missing: ${result.missing.join(', ')}.`}</p>
                 {result.draft && <p className="ag-reply">{result.draft}</p>}
               </div>
             )}

@@ -6,14 +6,14 @@ import { CopyLine, Stars, Tags } from './_card';
 import { MessageView } from './_message';
 import { api, day, due, when, type Detail, type Drafted, type Enquiry, type Person, type Setup } from './_types';
 
-const LABEL = { ask: 'Reply to the client', answer: 'Answer from approved facts', leave: 'For a consultant' } as const;
+const LABEL = { ask: 'reply to the client', answer: 'answer from your knowledge', leave: 'one for a consultant' } as const;
 const TRIP = [['from', 'From'], ['to', 'To'], ['dates', 'Dates'], ['travellers', 'Travellers'], ['cabin', 'Cabin'], ['budget', 'Budget']] as const;
 
 /** One enquiry: the thread, what the AI suggests, and saving to Odoo. Keyed by id, so state never leaks between clients. */
-export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, onAssigned, onMove, onClose }: {
+export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, onAssigned, onMove, onUsed, onClose }: {
   enquiry: Enquiry | null; id: number; setup: Setup; emailOn: boolean;
   load: (id: number) => Promise<Detail>; reload: (id: number) => Promise<Detail>;
-  onAssigned: (id: number, p: Person | null) => void; onMove: (e: Enquiry, to: number) => Promise<void>; onClose: () => void;
+  onAssigned: (id: number, p: Person | null) => void; onMove: (e: Enquiry, to: number) => Promise<void>; onUsed: (id: number) => void; onClose: () => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
         ai: draft ? ai?.suggestion?.action : null, edited: draft ? text.trim() !== draft.trim() : null, draftId: draft ? ai?.draftId : undefined,
       });
       setNotice(kind === 'note' ? 'Saved in Odoo as a note. Nothing went to the client.' : `Emailed to ${detail?.replyGoesTo?.email}.`);
-      setText(''); typed.current = false; setAi(null);
+      setText(''); typed.current = false; setAi(null); onUsed(id);
       setDetail(await reload(id));
     } catch (e) { setSaveErr((e as Error).message); } finally { setBusy(null); }
   }
@@ -154,27 +154,27 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
 
         <aside className="enq-side" aria-label="Reply">
           <div aria-live="polite">
-            {thinking && <p className="enq-quiet">Reading the enquiry…</p>}
-            {aiErr && <p className="enq-bad">The AI could not read this one. {aiErr} <button type="button" className="enq-link" onClick={() => void think(false)}>Try again</button></p>}
+            {thinking && <p className="enq-quiet">Juno is reading the enquiry…</p>}
+            {aiErr && <p className="enq-bad">Juno could not read this one. {aiErr} <button type="button" className="enq-link" onClick={() => void think(false)}>Try again</button></p>}
             {!thinking && ai?.answeredBy && !s && (
-              <p className="enq-quiet">{ai.answeredBy} has already worked on this, so there is no draft. <button type="button" className="enq-link" onClick={() => void think(true)}>Draft one anyway</button></p>
+              <p className="enq-quiet">{ai.answeredBy} has already worked on this, so Juno has not drafted a reply. <button type="button" className="enq-link" onClick={() => void think(true)}>Ask Juno for one</button></p>
             )}
             {!thinking && s && (
               <div className="enq-ai">
-                <h3>{LABEL[s.action]}</h3>
+                <h3>Juno: {LABEL[s.action]}</h3>
                 <p>{s.reason}</p>
                 {s.source && <p className="enq-quiet">Source: {s.source}</p>}
                 {s.trip && (
                   <dl>{TRIP.map(([k, label]) => (s.trip![k] ? <div key={k}><dt>{label}</dt><dd>{s.trip![k]}</dd></div> : null))}</dl>
                 )}
-                {!!s.missing.length && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
+                {!!s.missing.length && s.trip && Object.values(s.trip).some(Boolean) && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
                 {ai?.draftId && <button type="button" className="enq-link enq-again" disabled={!!busy} onClick={() => void think(true)}>Regenerate</button>}
                 {ai?.draftId && typed.current && <p className="enq-quiet">Your own wording below stays as it is.</p>}
               </div>
             )}
           </div>
 
-          <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Suggested reply. Check it and change anything.' : 'Reply'}</label>
+          <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Juno\u2019s reply. Check it and change anything.' : 'Reply'}</label>
           <textarea id="enq-reply" className="c-input enq-reply" value={text} maxLength={4900} placeholder="Write a reply"
             onChange={(e) => { typed.current = true; setText(e.target.value); setConfirming(false); }} />
           {saveErr && <p className="enq-bad" role="alert">{saveErr}</p>}

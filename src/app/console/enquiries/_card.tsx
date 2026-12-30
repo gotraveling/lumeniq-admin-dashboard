@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState } from 'react';
-import { Check, Clock, Copy, Mail, Phone, Star } from 'lucide-react';
+import { Check, Clock, Copy, Mail, Phone, Sparkles, Star } from 'lucide-react';
 import { ago, day, due, type Enquiry, type Setup } from './_types';
 
 export function Tags({ ids, setup }: { ids: number[]; setup: Setup }) {
@@ -26,8 +26,8 @@ export function CopyLine({ icon, text }: { icon: 'phone' | 'email'; text: string
 
 const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
-export const Card = memo(function Card({ e, on, setup, stage, draggable, onOpen, onHover }: {
-  e: Enquiry; on: boolean; setup: Setup; stage?: string; draggable?: boolean; onOpen: (id: number) => void; onHover: (id: number | null) => void;
+export const Card = memo(function Card({ e, on, setup, stage, draggable, reply, onOpen, onHover }: {
+  e: Enquiry; on: boolean; setup: Setup; stage?: string; draggable?: boolean; reply?: boolean; onOpen: (id: number) => void; onHover: (id: number | null) => void;
 }) {
   const people = [...new Set([e.consultant, ...e.buddyIds.map((b) => setup.consultants.find((p) => p.id === b)?.name)])].filter(Boolean) as string[];
   return (
@@ -39,6 +39,7 @@ export const Card = memo(function Card({ e, on, setup, stage, draggable, onOpen,
         {e.title && <span className="enq-t" title={e.title}>{e.title}</span>}
         {e.note && <span className="enq-note" title={e.note}>{e.note}</span>}
         {e.appointment && <span className="enq-appt">Appointment{e.appointment !== 'Appointment' && `: ${e.appointment}`}</span>}
+        {reply && <span className="enq-juno"><Sparkles size={12} /> Juno has a reply ready</span>}
       </button>
       {e.phone && <CopyLine icon="phone" text={e.phone} />}
       {e.email && <CopyLine icon="email" text={e.email} />}

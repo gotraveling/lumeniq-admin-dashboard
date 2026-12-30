@@ -14,7 +14,7 @@ import './enquiries.css';
 
 type List = { me: number; enquiries: Enquiry[]; counts: Record<string, { n: number; revenue: number }>; emailOn: boolean } & Partial<Setup>;
 type View = 'pipeline' | 'inbox';
-type Who = 'all' | 'mine' | 'none';
+type Who = 'all' | 'mine' | 'none' | 'juno';
 const PER_COLUMN = 40;
 const EMPTY: Setup = { stages: [], consultants: [], tags: {}, canMove: false };
 const REFRESH = 60_000;
@@ -34,6 +34,7 @@ export default function EnquiriesPage() {
   const [view, setView] = useState<View>('pipeline');
   const [who, setWho] = useState<Who>('all');
   const [q, setQ] = useState('');
+  const [ready, setReady] = useState<Set<number>>(new Set());
   const [found, setFound] = useState<{ q: string; rows: Enquiry[] } | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -63,6 +64,15 @@ export default function EnquiriesPage() {
     const t = setInterval(() => { if (!document.hidden) void refresh(); }, REFRESH);
     return () => clearInterval(t);
   }, [refresh]);
+
+  // Which cards have a reply from Juno. The board works without it.
+  const loadReady = useCallback(() => { api<{ ready: number[] }>('/api/console/enquiries/ready').then((j) => setReady(new Set(j.ready)), () => {}); }, []);
+  useEffect(() => {
+    loadReady();
+    const t = setInterval(() => { if (!document.hidden) loadReady(); }, 2 * REFRESH);
+    return () => clearInterval(t);
+  }, [loadReady]);
+  const onUsed = useCallback((id: number) => setReady((r) => new Set([...r].filter((x) => x !== id))), []);
 
   // The open enquiry is in the address, so it can be shared or reloaded.
   useEffect(() => {
@@ -108,8 +118,9 @@ export default function EnquiriesPage() {
     }
     if (who === 'mine') r = r.filter((e) => e.consultantId === list?.me);
     if (who === 'none') r = r.filter((e) => !e.consultantId);
+    if (who === 'juno') r = r.filter((e) => ready.has(e.id));
     return r;
-  }, [list, found, term, who]);
+  }, [list, found, term, who, ready]);
 
   const filtered = who !== 'all' || term.length >= 2;
   // Until Odoo has answered too, "no match" would be wrong.
@@ -200,7 +211,7 @@ export default function EnquiriesPage() {
   const total = setup.stages.filter((s) => !s.won).reduce((a, s) => a + (list?.counts[s.id]?.n || 0), 0);
   const detail = openId ? (
     <EnquiryDetail key={openId} id={openId} enquiry={open} setup={setup} emailOn={!!list?.emailOn}
-      load={load} reload={reload} onAssigned={onAssigned} onMove={onMove} onClose={close} />
+      load={load} reload={reload} onAssigned={onAssigned} onMove={onMove} onUsed={onUsed} onClose={close} />
   ) : null;
 
   return (
@@ -211,8 +222,8 @@ export default function EnquiriesPage() {
           <button type="button" aria-pressed={view === 'pipeline'} onClick={() => change('pipeline')}><Columns3 size={14} /> Pipeline</button>
           <button type="button" aria-pressed={view === 'inbox'} onClick={() => change('inbox')}><Inbox size={14} /> Inbox</button>
         </div>
-        <div className="enq-seg" role="group" aria-label="Whose">
-          {([['all', 'Everyone'], ['mine', 'Mine'], ['none', 'Not assigned']] as const).map(([v, label]) => (
+        <div className="enq-seg" role="group" aria-label="Show">
+          {([['all', 'Everyone'], ['mine', 'Mine'], ['none', 'Not assigned'], ['juno', `Juno\u2019s replies${ready.size ? ` (${ready.size})` : ''}`]] as const).map(([v, label]) => (
             <button key={v} type="button" aria-pressed={who === v} onClick={() => setWho(v)}>{label}</button>
           ))}
         </div>
@@ -239,21 +250,21 @@ export default function EnquiriesPage() {
               <h2>{s.name}<span title={`${revenue > 0 ? `Expected revenue $${Math.round(revenue).toLocaleString('en-AU')}, ` : ''}${n} enquir${n === 1 ? 'y' : 'ies'}`}>{revenue > 0 && `$${Math.round(revenue).toLocaleString('en-AU')} · `}{n}</span></h2>
               <div className="enq-cards">
                 {folded[s.id] === 'loading' && <div className="enq-skel"><i /><i /></div>}
-                {r.slice(0, PER_COLUMN).map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} draggable={setup.canMove} onOpen={setOpenId} onHover={onHover} />)}
+                {r.slice(0, PER_COLUMN).map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} reply={ready.has(e.id)} draggable={setup.canMove} onOpen={setOpenId} onHover={onHover} />)}
                 {n > Math.min(r.length, PER_COLUMN) && folded[s.id] !== 'loading' && <p className="enq-quiet">First {Math.min(r.length, PER_COLUMN)} of {n}. Search to find the rest.</p>}
                 {!r.length && !n && <p className="enq-quiet">Nothing here.</p>}
               </div>
             </section>
           )))}
-          {list && !columns.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : 'No enquiries match.'}</p>}
+          {list && !columns.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Juno are waiting.' : 'No enquiries match.'}</p>}
           {detail && <div className="enq-drawer">{detail}</div>}
         </div>
       ) : (
         <div className="enq-inbox">
           <div className="enq-list">
             {!list && !err && <div className="enq-skel"><i /><i /><i /><i /><i /></div>}
-            {inbox.map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} stage={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
-            {list && !inbox.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : 'No enquiries match.'}</p>}
+            {inbox.map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} reply={ready.has(e.id)} stage={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
+            {list && !inbox.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Juno are waiting.' : 'No enquiries match.'}</p>}
           </div>
           {detail || <div className="enq-pick"><p>Pick an enquiry to read it.</p><p className="enq-quiet"><kbd>j</kbd> next, <kbd>k</kbd> previous, <kbd>/</kbd> search, <kbd>Esc</kbd> close</p></div>}
         </div>
