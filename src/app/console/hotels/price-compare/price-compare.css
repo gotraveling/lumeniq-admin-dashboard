@@ -51,6 +51,14 @@
 .pc summary { cursor: pointer; font-size: 13px; }
 .pc-leftover ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; max-height: 240px; overflow-y: auto; }
 .pc-foot { margin: 0; max-width: 76ch; }
+.pc-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0; padding: 0; color: var(--c-fg-soft); font-size: 12px; }
+.pc-legend li { display: flex; align-items: center; gap: 6px; }
+.pc-legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.pc-dot-good { background: var(--c-success); }
+.pc-dot-dearer { background: var(--c-danger); }
+.pc-dot-thin { background: var(--c-warn); }
+.pc-dot-review { background: transparent; border: 2px solid var(--c-warn); }
+.pc-dot-none { background: var(--c-fg-soft); }
 
 /* All-competitors view: one dense spreadsheet-style row per hotel. */
 .pc-table-wrap { overflow: auto; max-height: 72vh; min-width: 0; border: 1px solid var(--c-line-soft); border-radius: 8px; }
@@ -74,6 +82,12 @@
 .pc-t-hotel .c-field-help { display: block; margin-top: 2px; }
 .pc-t-num .c-field-help, .pc-t-result .c-field-help { display: block; margin-top: 2px; }
 .pc-t-price { font-weight: 600; }
+.pc-t-state { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; }
+.pc-table .pc-cell-good { background: #edf8f2; }
+.pc-table .pc-cell-dearer { background: #fff1f0; }
+.pc-table .pc-cell-thin { background: #fff8e8; }
+.pc-table .pc-cell-not_comparable, .pc-table .pc-cell-check { box-shadow: inset 2px 0 0 var(--c-warn); }
+.pc-table .pc-cell-none { color: var(--c-fg-soft); }
 .pc-t-quote { margin-top: 4px; color: var(--c-fg-soft); }
 .pc-t-quote > div { min-width: 180px; max-width: 260px; white-space: normal; text-align: left; color: var(--c-fg); }
 .pc-t-quote p { margin: 6px 0; }

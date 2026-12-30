@@ -33,11 +33,11 @@ const isToCheck = (s: Status) => s === 'check_again' || s === 'no_entry';
 const rowStatus = (r: Row | AllRow): Status => ('overall' in r ? r.overall.status : r.result.status);
 const matches = (r: Row | AllRow, f: Filter) => f === 'all' || (f === 'to_check' ? isToCheck(rowStatus(r)) : rowStatus(r) === f);
 const PILL: Record<Status, string> = {
-  dearer: 'c-pill-danger', cheaper: 'c-pill-success', same: 'c-pill-muted', not_comparable: 'c-pill-muted', check_again: 'c-pill-warn', no_entry: 'c-pill-muted',
+  dearer: 'c-pill-danger', cheaper: 'c-pill-success', same: 'c-pill-muted', not_comparable: 'c-pill-warn', check_again: 'c-pill-warn', no_entry: 'c-pill-muted',
 };
-/** Tina's colours: a clear win is green, a thin one amber, dearer red, the rest grey. */
+/** Tina's saving thresholds stay intact; unmatched stays and rechecks need amber attention. */
 const BAND: Record<Band, string> = {
-  good: 'c-pill-success', thin: 'c-pill-warn', dearer: 'c-pill-danger', not_comparable: 'c-pill-muted', check: 'c-pill-muted', none: 'c-pill-muted',
+  good: 'c-pill-success', thin: 'c-pill-warn', dearer: 'c-pill-danger', not_comparable: 'c-pill-warn', check: 'c-pill-warn', none: 'c-pill-muted',
 };
 const bandClass = (b: Band) => BAND[b];
 /** The same colours as subtle text, for the competitor price cells (the strong pill is kept for Result). */
@@ -196,6 +196,13 @@ export default function PriceComparePage() {
             ))}
           </div>
         )}
+        {!none && <ul className="pc-legend" aria-label="Comparison colour key">
+          <li><span className="pc-legend-dot pc-dot-good" />Our price A$200+ cheaper</li>
+          <li><span className="pc-legend-dot pc-dot-thin" />Smaller saving / same</li>
+          <li><span className="pc-legend-dot pc-dot-dearer" />Our price dearer</li>
+          <li><span className="pc-legend-dot pc-dot-review" />Needs matching / recheck</li>
+          <li><span className="pc-legend-dot pc-dot-none" />No quote</li>
+        </ul>}
         {!rows.length && <div className="c-card c-empty"><div className="c-empty-title">No hotels here</div>{filter === 'all' ? 'This collection has no hotels.' : 'Choose All to see the rest.'}</div>}
         {all
           ? <AllTable rows={rows as AllRow[]} board={all} onHide={(r) => setHidden(r, true)} />
@@ -309,7 +316,7 @@ function AllTable({ rows, board, onHide }: { rows: AllRow[]; board: AllBoard; on
             <th className="pc-t-left pc-t-stay">Stay</th>
             <th>Our price</th>
             {board.competitors.map((c) => <th key={c}>{c}</th>)}
-            <th>Lowest</th>
+            <th>Lowest quote</th>
             <th>Credit</th>
             <th>Result</th>
             <th className="pc-t-left">Notes</th>
@@ -350,11 +357,14 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
       </td>
       {board.competitors.map((name) => {
         const c = byName.get(name);
-        if (!c) return <td key={name} className="pc-t-num"><span className="pc-t-muted">—</span></td>;
+        if (!c) return <td key={name} className="pc-t-num pc-cell-none"><span className="pc-t-muted">No quote</span></td>;
         const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
         return (
-          <td key={name} className={`pc-t-num ${BAND_TEXT[c.result.band]}`}>
+          <td key={name} className={`pc-t-num pc-cell-${c.result.band} ${BAND_TEXT[c.result.band]}`}>
             <span className="pc-t-price">{c.theirs.currency === 'AUD' && c.result.theirsTotalAud != null ? aud(c.result.theirsTotalAud) : quoted(shown, c.theirs.currency) || '—'}</span>
+            <span className={`pc-t-state ${['not_comparable', 'check_again'].includes(c.result.status) ? 'pc-band-thin' : ''}`}>
+              {c.result.status === 'not_comparable' ? 'Needs matching' : c.result.status === 'check_again' ? 'Recheck needed' : c.result.status === 'same' ? 'Same price' : c.result.status === 'dearer' || c.result.status === 'cheaper' ? `Ours ${aud(Math.abs(c.result.gapAud || 0))} ${c.result.status}` : ''}
+            </span>
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
             <span className="c-field-help">Read {when(c.theirs.enteredAt)}</span>
@@ -370,7 +380,7 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
           </td>
         );
       })}
-      <td className="pc-t-num">{lowest ? <span className={BAND_TEXT[lowest.band]}>{lowest.competitor} {aud(lowest.theirsTotalAud)}</span> : <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-num">{lowest ? <><span className={BAND_TEXT[lowest.band]}>{lowest.competitor} {aud(lowest.theirsTotalAud)}</span>{['not_comparable', 'check'].includes(lowest.band) && <span className="pc-t-state pc-band-thin">Unmatched quote</span>}</> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-num">{r.credit == null ? <span className="pc-t-muted">—</span> : aud(r.credit)}</td>
       <td className="pc-t-result">
         <span className={`c-pill ${bandClass(overall.band)}`}>{overall.status === 'not_comparable' ? 'Not comparable' : overall.headline}</span>
