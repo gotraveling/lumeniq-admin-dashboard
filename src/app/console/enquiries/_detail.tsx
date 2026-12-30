@@ -26,6 +26,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const typed = useRef(false);
+  const stepsRef = useRef<HTMLOListElement>(null);
   const people = setup.consultants;
   // Opened from a link or an old search, it may not be on the board; its own details then stand in.
   const enquiry = row || detail?.card || null;
@@ -39,6 +40,16 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
       if (d.suggestion?.draft && !typed.current) setText(d.suggestion.draft);
     } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }
   }, [id]);
+
+  // On a phone the stages scroll sideways; start at the one this enquiry is in.
+  const stageId = enquiry?.stageId;
+  useEffect(() => {
+    const list = stepsRef.current;
+    const now = list?.querySelector<HTMLElement>('[aria-current]');
+    if (list && now) list.scrollLeft = now.offsetLeft - (list.clientWidth - now.offsetWidth) / 2;
+  }, [stageId]);
+
+  const again = () => { setErr(null); reload(id).then(setDetail, (e) => setErr(e.message)); };
 
   useEffect(() => {
     let on = true;
@@ -108,7 +119,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
       </header>
 
       {enquiry && (
-        <ol className="enq-steps" aria-label="Stage">
+        <ol ref={stepsRef} className="enq-steps" aria-label="Stage" title={setup.canMove ? undefined : 'Change the stage in Odoo'}>
           {steps.map((x) => (
             <li key={x.id}>
               <button type="button" aria-current={x.id === enquiry.stageId ? 'step' : undefined} disabled={!setup.canMove || !!busy} onClick={() => void move(x.id)}>{x.name}</button>
@@ -119,7 +130,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
 
       <div className="enq-dbody">
         <section className="enq-thread" aria-label="Emails and notes">
-          {err && <div className="c-error">{err}</div>}
+          {err && <div className="c-error" role="alert">{err} <button type="button" className="enq-link" onClick={again}>Try again</button></div>}
           {!detail && !err && <div className="enq-skel" aria-label="Loading"><i /><i /><i /><i /></div>}
           {detail && !!detail.duplicates.length && (
             <p className="enq-dupes">Same client may also be in: {detail.duplicates.map((d, i) => (

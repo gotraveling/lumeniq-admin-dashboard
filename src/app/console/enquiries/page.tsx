@@ -77,7 +77,7 @@ export default function EnquiriesPage() {
     if (text.length < 2) { setFound(null); return; }
     let on = true;
     const t = setTimeout(() => {
-      api<List>(`/api/console/enquiries?q=${encodeURIComponent(text)}`).then((j) => { if (on) setFound({ q: text, rows: j.enquiries }); }, (e) => { if (on) setErr(e.message); });
+      api<List>(`/api/console/enquiries?q=${encodeURIComponent(text)}`).then((j) => { if (on) setFound({ q: text, rows: j.enquiries }); }, (e) => { if (on) { setErr(e.message); setFound({ q: text, rows: [] }); } });
     }, 300);
     return () => { on = false; clearTimeout(t); };
   }, [q]);
@@ -112,6 +112,8 @@ export default function EnquiriesPage() {
   }, [list, found, term, who]);
 
   const filtered = who !== 'all' || term.length >= 2;
+  // Until Odoo has answered too, "no match" would be wrong.
+  const searching = term.length >= 2 && found?.q.toLowerCase() !== term;
   const columns = useMemo(() => {
     const by = new Map<number, Enquiry[]>();
     // An opened folded stage adds its own rows; the list may already hold some of them.
@@ -188,12 +190,17 @@ export default function EnquiriesPage() {
       (j) => setFolded((f) => ({ ...f, [id]: j.enquiries })),
       (e) => { setErr(e.message); setFolded(({ [id]: _, ...f }) => f); });
   }, []);
+  // Closing puts the keyboard back on the card it came from.
+  const close = () => {
+    const card = document.querySelector<HTMLElement>(`.enq-card[data-id="${openId}"] .enq-open`);
+    setOpenId(null); card?.focus({ preventScroll: true });
+  };
   const change = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private window */ } };
 
   const total = setup.stages.filter((s) => !s.won).reduce((a, s) => a + (list?.counts[s.id]?.n || 0), 0);
   const detail = openId ? (
     <EnquiryDetail key={openId} id={openId} enquiry={open} setup={setup} emailOn={!!list?.emailOn}
-      load={load} reload={reload} onAssigned={onAssigned} onMove={onMove} onClose={() => setOpenId(null)} />
+      load={load} reload={reload} onAssigned={onAssigned} onMove={onMove} onClose={close} />
   ) : null;
 
   return (
@@ -210,7 +217,7 @@ export default function EnquiriesPage() {
           ))}
         </div>
         <label className="enq-search"><Search size={14} /><input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Client, title, VTO or PNR" aria-label="Search enquiries" /></label>
-        <span className="enq-count">{list && (filtered ? `${view === 'inbox' ? inbox.length : rows.length} shown` : `${total || rows.length} open`)}</span>
+        <span className="enq-count" role="status">{list && (filtered ? `${view === 'inbox' ? inbox.length : rows.length} shown${searching ? ', searching Odoo…' : ''}` : `${total || rows.length} open`)}</span>
         <button type="button" className="enq-x" aria-label="Refresh" onClick={() => void refresh()}><RefreshCw size={15} className={loading ? 'enq-spin' : ''} /></button>
       </div>
       {err && <div className="c-error enq-err" role="alert">{err}</div>}
@@ -229,7 +236,7 @@ export default function EnquiriesPage() {
                 const e = columns.flatMap((c) => c.rows).find((x) => x.id === Number(ev.dataTransfer.getData('text/enquiry')));
                 if (e) void onMove(e, s.id).catch(() => {});
               }}>
-              <h2>{s.name}<span>{revenue > 0 && `$${Math.round(revenue).toLocaleString('en-AU')} · `}{n}</span></h2>
+              <h2>{s.name}<span title={`${revenue > 0 ? `Expected revenue $${Math.round(revenue).toLocaleString('en-AU')}, ` : ''}${n} enquir${n === 1 ? 'y' : 'ies'}`}>{revenue > 0 && `$${Math.round(revenue).toLocaleString('en-AU')} · `}{n}</span></h2>
               <div className="enq-cards">
                 {folded[s.id] === 'loading' && <div className="enq-skel"><i /><i /></div>}
                 {r.slice(0, PER_COLUMN).map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} draggable={setup.canMove} onOpen={setOpenId} onHover={onHover} />)}
@@ -238,7 +245,7 @@ export default function EnquiriesPage() {
               </div>
             </section>
           )))}
-          {list && !columns.length && <p className="enq-quiet enq-empty">No enquiries match.</p>}
+          {list && !columns.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : 'No enquiries match.'}</p>}
           {detail && <div className="enq-drawer">{detail}</div>}
         </div>
       ) : (
@@ -246,7 +253,7 @@ export default function EnquiriesPage() {
           <div className="enq-list">
             {!list && !err && <div className="enq-skel"><i /><i /><i /><i /><i /></div>}
             {inbox.map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} stage={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
-            {list && !inbox.length && <p className="enq-quiet enq-empty">No enquiries match.</p>}
+            {list && !inbox.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : 'No enquiries match.'}</p>}
           </div>
           {detail || <div className="enq-pick"><p>Pick an enquiry to read it.</p><p className="enq-quiet"><kbd>j</kbd> next, <kbd>k</kbd> previous, <kbd>/</kbd> search, <kbd>Esc</kbd> close</p></div>}
         </div>

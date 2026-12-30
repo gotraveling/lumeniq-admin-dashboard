@@ -94,7 +94,7 @@
 .enq-dtools .c-select { max-width: 170px; }
 .enq-dtitle .enq-dnote { color: var(--c-fg); }
 .enq-dline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 7px; }
-.enq-steps { list-style: none; margin: 0; padding: 8px 20px; display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--c-line-soft); flex: none; }
+.enq-steps { list-style: none; margin: 0; padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--c-line-soft); flex: none; }
 .enq-steps button { border: 0; background: none; font-size: 12.5px; color: var(--c-fg-soft); padding: 5px 10px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
 .enq-steps button:not(:disabled):hover { background: var(--c-bg-hover); color: var(--c-fg); }
 .enq-steps button:disabled { cursor: default; }
@@ -110,7 +110,7 @@
 .enq-hist { margin: 0; font-size: 12.5px; color: var(--c-fg-soft); display: flex; justify-content: space-between; gap: 12px; }
 .enq-hist span:last-child { flex: none; }
 .enq-dbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 350px; }
-.enq-thread { overflow-y: auto; padding: 16px 20px 40px; display: grid; gap: 18px; align-content: start; }
+.enq-thread { overflow-y: auto; padding: 16px 20px 40px; display: grid; grid-template-columns: minmax(0, 920px); gap: 18px; align-content: start; }
 .enq-msghead { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--c-fg-soft); margin-bottom: 5px; }
 .enq-msghead b { color: var(--c-fg); font-weight: 600; overflow-wrap: anywhere; }
 .enq-msghead span { flex: none; }
@@ -159,7 +159,11 @@
   .enq-bar { padding: 8px 12px; }
   .enq-dtools { flex: 0 1 auto; flex-wrap: wrap; }
   .enq-msgtext dl div { grid-template-columns: 118px minmax(0, 1fr); }
-  .enq-steps { padding: 8px 12px; }
+  .enq-steps { padding: 8px 12px; flex-wrap: nowrap; overflow-x: auto; }
+  .enq-steps button { padding: 9px 12px; }
+  .enq-copy { min-height: 32px; }
+  .enq-x { padding: 12px; }
+  .enq-dhead > .enq-x { top: 4px; right: 4px; }
   .enq-bar h1 { display: none; }
   .enq-seg button { padding: 8px 10px; }
   .enq-search { order: 5; flex-basis: 100%; max-width: none; }

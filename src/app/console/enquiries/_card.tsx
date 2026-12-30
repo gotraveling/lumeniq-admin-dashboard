@@ -36,8 +36,8 @@ export const Card = memo(function Card({ e, on, setup, stage, draggable, onOpen,
       onPointerEnter={() => onHover(e.id)} onPointerLeave={() => onHover(null)}>
       <button type="button" className="enq-open" aria-current={on || undefined} onClick={() => onOpen(e.id)}>
         <b>{e.client || 'No client name'}</b>
-        {e.title && <span className="enq-t">{e.title}</span>}
-        {e.note && <span className="enq-note">{e.note}</span>}
+        {e.title && <span className="enq-t" title={e.title}>{e.title}</span>}
+        {e.note && <span className="enq-note" title={e.note}>{e.note}</span>}
         {e.appointment && <span className="enq-appt">Appointment{e.appointment !== 'Appointment' && `: ${e.appointment}`}</span>}
       </button>
       {e.phone && <CopyLine icon="phone" text={e.phone} />}
@@ -51,7 +51,7 @@ export const Card = memo(function Card({ e, on, setup, stage, draggable, onOpen,
         {stage && <span>{stage}</span>}
         {e.archived && <span>Archived</span>}
         <time dateTime={e.cameIn} title={`Came in ${new Date(e.cameIn).toLocaleString('en-AU', { timeZone: 'Australia/Sydney' })}`}>{ago(e.cameIn)}</time>
-        {people.length ? people.slice(0, 3).map((p) => <span key={p} className="enq-who" title={p}>{initials(p)}</span>) : <span className="enq-none">Not assigned</span>}
+        {people.length ? people.slice(0, 3).map((p) => <span key={p} className="enq-who" role="img" aria-label={p} title={p}>{initials(p)}</span>) : <span className="enq-none">Not assigned</span>}
       </span>
     </div>
   );
