@@ -34,7 +34,7 @@ const agent = (id: string, name: string, short: string, job: string, topic: stri
 });
 const AGENTS: Item[] = [
   agent('juno', 'Juno', 'Enquiries', 'Drafts replies to new enquiries. A consultant approves each one.', 'enquiries', true),
-  agent('noa', 'Noa', 'Hotel research', 'Researches hotels. Runs on Tina\u2019s computer.', 'noa', false),
+  agent('noa', 'Noa', 'Hotel research', 'How we check hotel prices and set markups. Claude follows it in FirstClass Tools.', 'noa', false),
   agent('sky', 'Sky', 'Airfare research', 'Researches airfares. Runs on Tina\u2019s computer.', 'sky', false),
 ];
 const SHARED: Item = {
