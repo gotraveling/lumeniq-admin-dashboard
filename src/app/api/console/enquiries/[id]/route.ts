@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireConsoleAdmin, actorEmail } from '@/lib/apiAuth';
 import { getThread, getFacts, countDuplicates, assign, moveStage, post, ODOO_URL } from '@/lib/enquiries/odoo';
+import { agentOn, agentDecided } from '@/lib/enquiries/agent';
 import { failed, emailOn, enquiryId, badId } from '@/lib/enquiries/http';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       }
       const body = b.do === 'note' && b.ai ? `Reply approved in the console. Not sent to the client.\n\n${text}`.slice(0, 5000) : text;
       await post(email, id, b.do, body, b.do === 'email' ? b.partnerId : undefined);
+      if (agentOn && Number.isInteger(b.draftId)) await agentDecided(id, b.draftId, email, b.edited ? text : null);
     } else {
       return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
     }

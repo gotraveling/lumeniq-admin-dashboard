@@ -143,6 +143,7 @@
 .enq-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .enq-actions .c-btn:disabled { opacity: 0.5; cursor: default; }
 .enq-link { border: 0; background: none; padding: 0; color: var(--c-accent); text-decoration: underline; cursor: pointer; font-size: inherit; }
+.enq-ai .enq-again { margin-top: 8px; font-size: 13px; }
 .enq-bad { color: var(--c-danger); font-size: 13px; margin: 0; }
 .enq-ok { color: var(--c-success); font-size: 13px; margin: 0; }
 

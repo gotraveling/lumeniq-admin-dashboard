@@ -37,7 +37,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
       const d = await api<Drafted>(`/api/console/enquiries/${id}/draft`, { force });
       setAi(d);
       // Never overwrite what the person has started writing.
-      if (d.suggestion?.draft && !typed.current) setText(d.suggestion.draft);
+      if (!typed.current) setText(d.suggestion?.draft || '');
     } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }
   }, [id]);
 
@@ -65,7 +65,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
     try {
       await api(`/api/console/enquiries/${id}`, {
         do: kind, text, partnerId: detail?.replyGoesTo?.partnerId,
-        ai: draft ? ai?.suggestion?.action : null, edited: draft ? text.trim() !== draft.trim() : null,
+        ai: draft ? ai?.suggestion?.action : null, edited: draft ? text.trim() !== draft.trim() : null, draftId: draft ? ai?.draftId : undefined,
       });
       setNotice(kind === 'note' ? 'Saved in Odoo as a note. Nothing went to the client.' : `Emailed to ${detail?.replyGoesTo?.email}.`);
       setText(''); typed.current = false; setAi(null);
@@ -168,6 +168,8 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
                   <dl>{TRIP.map(([k, label]) => (s.trip![k] ? <div key={k}><dt>{label}</dt><dd>{s.trip![k]}</dd></div> : null))}</dl>
                 )}
                 {!!s.missing.length && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
+                {ai?.draftId && <button type="button" className="enq-link enq-again" disabled={!!busy} onClick={() => void think(true)}>Regenerate</button>}
+                {ai?.draftId && typed.current && <p className="enq-quiet">Your own wording below stays as it is.</p>}
               </div>
             )}
           </div>
