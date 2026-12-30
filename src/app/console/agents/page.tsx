@@ -24,12 +24,12 @@ type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowled
 type Item = { id: string; name: string; short: string; job: string; shared?: boolean; live?: boolean; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
-const PARTS = 'Start each part with ## and a short title.';
+const PARTS = 'Start each part with ## and a short title. Text under Waiting for approval is not used.';
 const agent = (id: string, name: string, short: string, job: string, topic: string, live: boolean): Item => ({
   id, name, short, job, live,
   tabs: [
     { topic, label: 'Instructions', as: 'guide', help: `${live ? 'How to reply is the prompt: tone, length and format.' : `How ${name} should work.`} ${RULES}`, blank: `# ${name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` },
-    { topic: `${topic}-knowledge`, label: 'Knowledge', as: 'knowledge', file: true, help: `${live ? `Facts ${name} may use to answer a client.` : `What ${name} has learned. Paste it here or add a file.`} ${PARTS}`, blank: `# ${name} knowledge\n\n## Waiting for approval\n` },
+    { topic: `${topic}-knowledge`, label: 'Knowledge', as: 'knowledge', file: true, help: `${live ? `Facts ${name} may use to answer a client.` : `What ${name} has learned. Paste it here or add a file.`} ${PARTS}`, blank: `# ${name} knowledge\n\n` },
   ],
 });
 const AGENTS: Item[] = [
@@ -39,7 +39,7 @@ const AGENTS: Item[] = [
 ];
 const SHARED: Item = {
   id: 'shared', name: 'Shared knowledge', short: 'For every agent', shared: true, job: 'Facts every agent may use, such as office hours.',
-  tabs: [{ topic: 'shared-knowledge', label: 'Knowledge', file: true, help: PARTS, blank: '# Shared knowledge\n\n## Waiting for approval\n' }],
+  tabs: [{ topic: 'shared-knowledge', label: 'Knowledge', file: true, help: PARTS, blank: '# Shared knowledge\n\n' }],
 };
 const JOB: Record<string, string> = { 'room-matching': 'Rules the console follows when it suggests which supplier rooms are the same.' };
 /** Rules that belong to a console feature or a topic staff started, not to an agent. */
