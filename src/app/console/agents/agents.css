@@ -19,9 +19,6 @@
 .ag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .ag-quiet { font-size: 13px; color: var(--c-fg-soft); }
 .ag-h { font-size: 15px; font-weight: 650; margin: 0 0 4px; }
-.ag-facts { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 5px 14px; font-size: 13.5px; margin: 0; max-width: 90ch; }
-.ag-facts dt { color: var(--c-fg-soft); }
-.ag-facts dd { margin: 0; }
 .ag-reply { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; background: var(--c-bg-soft); border-radius: 8px; padding: 12px 14px; margin: 10px 0 0; }
 .ag-saves { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13.5px; }
 .ag-saves li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--c-line-soft); }

@@ -49,6 +49,7 @@ const other = (topic: string): Item => {
 };
 const OUTCOME: Record<string, string> = { accepted: 'Kept the suggestion', changed: 'Changed it', refused: 'Said no', unsure: 'Not sure', added: 'Found it themselves' };
 const MOST = 80_000;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ACTION = { ask: 'Replies to the client', answer: 'Answers from your knowledge', leave: 'Leaves it for a consultant' } as const;
 const when = (v: string) => new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
 const who = (v: string | null) => (v?.includes('@') ? v.split('@')[0] : 'first setup');
@@ -212,6 +213,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
       <section className="c-card ag-card" aria-labelledby="ag-name">
         <h2 className="ag-h" id="ag-name">{item.name}</h2>
         <p className="ag-quiet" style={{ margin: 0 }}>{item.job}</p>
+        {item.live && <p className="ag-quiet" style={{ margin: '2px 0 0' }}>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading numbers…') : `${count(score.enquiries, 'enquiry', 'enquiries')} read, ${count(score.withReply, 'reply', 'replies')} drafted in the last 30 days.${judged ? ` Staff used ${score.accepted} of ${judged} as written.` : ''}${score.failed ? ` ${score.failed} failed.` : ''}`} Never sends anything itself.</p>}
         {(tabs.length > 1 || item.live) && (
           <div className="c-tabs ag-tabs" role="group" aria-label={`${item.name} setup`}>
             {tabs.map((t) => (
@@ -219,19 +221,13 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
                 {t.label}{changed(t.topic) ? ' (not saved)' : ''}
               </button>
             ))}
-            {!item.shared && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>{item.live ? 'What it can do' : 'Connect'}</button>}
+            {!item.shared && !item.live && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
           </div>
         )}
         {error && <div className="c-error" role="alert">{error}</div>}
-        {about ? (item.live ? (
-          <dl className="ag-facts">
-            <dt>Can</dt><dd>Read an enquiry in Odoo, ask the client for missing details, send people who are shopping around to our flight search, and answer from its knowledge and the shared knowledge.</dd>
-            <dt>Cannot</dt><dd>Send anything, change Odoo, quote a price that is not in the knowledge, or promise availability. Refunds, complaints and existing bookings go to a consultant.</dd>
-            <dt>30 days</dt><dd>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading…') : <>{score.enquiries ? `${score.enquiries} enquiries read, ${score.withReply} replies drafted. ` : 'No enquiries yet. '}{judged > 0 && `Staff used ${score.accepted} of ${judged} as written.`}{score.failed > 0 && ` ${score.failed} failed.`}</>}</dd>
-          </dl>
-        ) : (
+        {about ? (
           <p className="ag-help" style={{ margin: 0 }}>{item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
-        )) : (<>
+        ) : (<>
           <p className="ag-help" id="ag-help" style={tabs.length > 1 ? undefined : { marginTop: 12 }}>{tab.help}</p>
           {saved ? <textarea className="c-input ag-text" aria-label={`${item.name}: ${tab.label}`} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />
             : !error && <div className="c-loading"><Loader2 size={14} className="animate-spin" /> Loading…</div>}
