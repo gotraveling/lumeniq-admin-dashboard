@@ -126,7 +126,7 @@ export default function PriceComparePage() {
     <div className="pc">
       <div className="c-page-head">
         <div>
-          <h1 className="c-page-title">Price compare</h1>
+          <h1 className="c-page-title">Hotel Price Comparison</h1>
           <p className="c-page-sub">What our website cards charge, next to competitor prices. Luxury Escapes, Islandii and Stayforlong prices for the Maldives are read every morning. Quote times are shown per source.</p>
         </div>
         <div className="pc-actions">
