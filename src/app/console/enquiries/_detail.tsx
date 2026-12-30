@@ -26,6 +26,8 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const typed = useRef(false);
+  // On a laptop the reply matters more than details the email already shows.
+  const [roomy] = useState(() => window.innerHeight > 860);
   const stepsRef = useRef<HTMLOListElement>(null);
   const people = setup.consultants;
   // Opened from a link or an old search, it may not be on the board; its own details then stand in.
@@ -164,10 +166,13 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
                 <h3>Juno: {LABEL[s.action]}</h3>
                 <p>{s.reason}</p>
                 {s.source && <p className="enq-quiet">Source: {s.source}</p>}
-                {s.trip && (
-                  <dl>{TRIP.map(([k, label]) => (s.trip![k] ? <div key={k}><dt>{label}</dt><dd>{s.trip![k]}</dd></div> : null))}</dl>
-                )}
                 {!!s.missing.length && s.trip && Object.values(s.trip).some(Boolean) && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
+                {s.trip && Object.values(s.trip).some(Boolean) && (
+                  <details className="enq-trip" open={roomy}>
+                    <summary>Trip details</summary>
+                    <dl>{TRIP.map(([k, label]) => (s.trip![k] ? <div key={k}><dt>{label}</dt><dd>{s.trip![k]}</dd></div> : null))}</dl>
+                  </details>
+                )}
                 {ai?.draftId && <button type="button" className="enq-link enq-again" disabled={!!busy} onClick={() => void think(true)}>Regenerate</button>}
                 {ai?.draftId && typed.current && <p className="enq-quiet">Your own wording below stays as it is.</p>}
               </div>
@@ -177,6 +182,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
           <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Juno\u2019s reply. Check it and change anything.' : 'Reply'}</label>
           <textarea id="enq-reply" className="c-input enq-reply" value={text} maxLength={4900} placeholder="Write a reply"
             onChange={(e) => { typed.current = true; setText(e.target.value); setConfirming(false); }} />
+          <div className="enq-finish">
           {saveErr && <p className="enq-bad" role="alert">{saveErr}</p>}
           {notice && <p className="enq-ok" role="status">{notice}</p>}
           <div className="enq-actions">
@@ -191,6 +197,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
             {!emailOn ? 'Saves a staff note in Odoo. Emailing clients from here is off for now.'
               : detail && !detail.replyGoesTo ? 'No client email on this enquiry, so it can only be saved as a note.' : 'A note is for staff only.'}
           </p>
+          </div>
         </aside>
       </div>
     </article>

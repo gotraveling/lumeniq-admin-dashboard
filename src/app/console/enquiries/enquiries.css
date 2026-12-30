@@ -133,13 +133,17 @@
 .enq-side { border-left: 1px solid var(--c-line-soft); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .enq-ai h3 { font-size: 14px; font-weight: 650; margin: 0 0 3px; }
 .enq-ai p { margin: 0; font-size: 13px; color: var(--c-fg-soft); }
-.enq-ai dl { margin: 11px 0; display: grid; gap: 4px; font-size: 13px; }
+.enq-trip { margin-top: 6px; font-size: 13px; }
+.enq-trip summary { cursor: pointer; color: var(--c-fg-soft); }
+.enq-ai dl { margin: 8px 0 4px; display: grid; gap: 4px; font-size: 13px; }
 .enq-ai dl div { display: grid; grid-template-columns: 78px 1fr; gap: 8px; }
 .enq-ai dt { color: var(--c-fg-soft); }
 .enq-ai dd { margin: 0; overflow-wrap: anywhere; }
 .enq-ai .enq-missing { color: var(--c-warn); font-weight: 550; }
 .enq-replylabel { font-size: 12.5px; color: var(--c-fg-soft); margin-top: 4px; }
 .enq .enq-reply { width: 100%; flex: 1 1 210px; min-height: 210px; resize: vertical; font: inherit; font-size: 14px; line-height: 1.5; padding: 11px 12px; }
+/* Saving stays in view however long the reply is. */
+.enq-finish { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--c-bg); display: grid; gap: 8px; }
 .enq-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .enq-actions .c-btn:disabled { opacity: 0.5; cursor: default; }
 .enq-link { border: 0; background: none; padding: 0; color: var(--c-accent); text-decoration: underline; cursor: pointer; font-size: inherit; }
@@ -151,6 +155,14 @@
 .enq-skel i { height: 54px; border-radius: 8px; background: var(--c-bg-hover); animation: enq-pulse 1.3s ease-in-out infinite; }
 @keyframes enq-pulse { 50% { opacity: 0.45; } }
 
+/* Laptops: a 14 inch screen leaves 600 to 850 px. */
+@media (max-height: 860px) and (min-width: 721px) {
+  .enq-dhead { padding-top: 9px; padding-bottom: 9px; }
+  .enq-dline { margin-top: 3px; }
+  .enq-steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-top: 5px; padding-bottom: 5px; }
+  .enq-side { padding-top: 12px; gap: 7px; }
+  .enq .enq-reply { flex-basis: 150px; min-height: 150px; }
+}
 @media (max-width: 1180px) {
   .enq-dbody { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .enq-thread, .enq-side { overflow: visible; }
