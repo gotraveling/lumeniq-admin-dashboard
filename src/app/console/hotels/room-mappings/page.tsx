@@ -677,7 +677,7 @@ function LearnedCard({ learned, auto, onChanged }: { learned: Learned; auto: Aut
         <input className="c-input" aria-label="Teach the AI a rule" placeholder="Teach it a rule, e.g. Honeymoon rooms are their own category" value={text} maxLength={400}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim().length > 4 && !busy) void add(); }} style={{ flex: '1 1 300px' }} />
         <button className="c-btn" disabled={busy || text.trim().length < 5} onClick={add}>Add rule</button>
-        {isAdmin && <Link className="c-btn" href="/console/memory?topic=room-matching">Edit rules</Link>}
+        {isAdmin && <Link className="c-btn" href="/console/agents?topic=room-matching">Edit rules</Link>}
       </div>
       {said && <div className="c-page-sub" role="status" style={{ marginTop: 6 }}>{said}</div>}
     </details>

@@ -27,7 +27,7 @@ import { ArrowLeftRight, MessageCircle,
   SlidersHorizontal,
   Link2,
   Tag,
-  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone, Menu, X , BookOpen } from 'lucide-react';
+  LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone, Menu, X } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
 import { BellDot, Bot, Inbox } from 'lucide-react';
@@ -64,7 +64,6 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
     section: 'AI',
     items: [
       { href: '/console/agents',           label: 'Agents',            icon: Bot, adminOnly: true },
-      { href: '/console/memory',           label: 'FirstClass Memory', icon: BookOpen, adminOnly: true },
       { href: '/console/assistant',        label: 'FirstClass Tools',  icon: MessageCircle, adminOnly: true },
     ],
   },

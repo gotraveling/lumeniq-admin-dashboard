@@ -3,7 +3,8 @@
 /**
  * /console/agents: one place to set up each AI agent. Its pages live in
  * FirstClass Memory, so every save is a version and only Tina or Murali can
- * change what is in use. Juno runs on our servers, and "Try it" uses the text as
+ * change what is in use. Rules for a console feature (room matching) and topics
+ * staff start through FirstClass Tools are listed under Shared. Juno runs on our servers, and "Try it" uses the text as
  * typed, before it is saved. Noa and Sky run on Tina's computer: Tina moves what
  * they learned here, and FirstClass Tools (read_memory) hands it out.
  */
@@ -11,26 +12,42 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, Loader2, Play, Save } from 'lucide-react';
 import './agents.css';
 
-type Key = 'guide' | 'knowledge' | 'shared';
-type Page = { body: string; version: number };
+type Page = { body: string; version: number; savedBy?: string | null; savedAt?: string; decisions?: Decision[]; score?: Judged };
+type Decision = { about: string; outcome: string; reason: string | null; by: string; at: string };
+type Judged = { judged: number; accepted: number; rightPct: number | null };
 type Version = Page & { savedBy: string | null; savedAt: string };
 type Suggestion = { action: 'ask' | 'answer' | 'leave'; reason: string; missing: string[]; draft: string | null; source: string | null };
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
-type Agent = { id: string; name: string; job: string; topic: string; live: boolean };
-const AGENTS: Agent[] = [
-  { id: 'juno', name: 'Juno', job: 'Drafts replies to new enquiries. A consultant approves each one.', topic: 'enquiries', live: true },
-  { id: 'noa', name: 'Noa', job: 'Researches hotels. Runs on Tina\u2019s computer.', topic: 'noa', live: false },
-  { id: 'sky', name: 'Sky', job: 'Researches airfares. Runs on Tina\u2019s computer.', topic: 'sky', live: false },
+/** One page of text. `as` is what Juno's Try it calls it. */
+type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge'; blank: string; file?: boolean };
+type Item = { id: string; name: string; short: string; job: string; shared?: boolean; live?: boolean; tabs: Tab[] };
+
+const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
+const PARTS = 'Start each part with ## and a short title.';
+const agent = (id: string, name: string, short: string, job: string, topic: string, live: boolean): Item => ({
+  id, name, short, job, live,
+  tabs: [
+    { topic, label: 'Instructions', as: 'guide', help: `${live ? 'How to reply is the prompt: tone, length and format.' : `How ${name} should work.`} ${RULES}`, blank: `# ${name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` },
+    { topic: `${topic}-knowledge`, label: 'Knowledge', as: 'knowledge', file: true, help: `${live ? `Facts ${name} may use to answer a client.` : `What ${name} has learned. Paste it here or add a file.`} ${PARTS}`, blank: `# ${name} knowledge\n\n## Waiting for approval\n` },
+  ],
+});
+const AGENTS: Item[] = [
+  agent('juno', 'Juno', 'Enquiries', 'Drafts replies to new enquiries. A consultant approves each one.', 'enquiries', true),
+  agent('noa', 'Noa', 'Hotel research', 'Researches hotels. Runs on Tina\u2019s computer.', 'noa', false),
+  agent('sky', 'Sky', 'Airfare research', 'Researches airfares. Runs on Tina\u2019s computer.', 'sky', false),
 ];
-type Tab = { key: Key; topic: string; label: string; help: string };
-const tabsOf = (a: Agent): Tab[] => [
-  { key: 'guide', topic: a.topic, label: 'Instructions', help: a.live ? 'How to reply is the prompt: tone, length and format. Under Rules, write one rule per line, starting with a dash.' : `How ${a.name} should work. Under Rules, write one rule per line, starting with a dash.` },
-  { key: 'knowledge', topic: `${a.topic}-knowledge`, label: 'Knowledge', help: a.live ? `Facts ${a.name} may use to answer a client. Start each one with ## and a short title, and put the answer under it.` : `What ${a.name} has learned. Paste it here or add a file. Start each part with ## and a short title.` },
-  { key: 'shared', topic: 'shared-knowledge', label: 'Shared knowledge', help: 'Facts every agent may use, such as office hours. Start each one with ## and a short title, and put the answer under it.' },
-];
-/** Shown for a page nobody has saved yet. */
-const blank = (a: Agent, k: Key) => (k === 'guide' ? `# ${a.name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` : `# ${a.name} knowledge\n\n## Waiting for approval\n`);
+const SHARED: Item = {
+  id: 'shared', name: 'Shared knowledge', short: 'For every agent', shared: true, job: 'Facts every agent may use, such as office hours.',
+  tabs: [{ topic: 'shared-knowledge', label: 'Knowledge', file: true, help: PARTS, blank: '# Shared knowledge\n\n## Waiting for approval\n' }],
+};
+const JOB: Record<string, string> = { 'room-matching': 'Rules the console follows when it suggests which supplier rooms are the same.' };
+/** Rules that belong to a console feature or a topic staff started, not to an agent. */
+const other = (topic: string): Item => {
+  const name = topic[0].toUpperCase() + topic.slice(1).replace(/-/g, ' ');
+  return { id: topic, name, short: 'Rules', shared: true, job: JOB[topic] || 'Rules staff have taught the AI.', tabs: [{ topic, label: 'Rules', help: RULES, blank: '' }] };
+};
+const OUTCOME: Record<string, string> = { accepted: 'Kept the suggestion', changed: 'Changed it', refused: 'Said no', unsure: 'Not sure', added: 'Found it themselves' };
 const MOST = 80_000;
 const ACTION = { ask: 'Replies to the client', answer: 'Answers from your knowledge', leave: 'Leaves it for a consultant' } as const;
 const when = (v: string) => new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
@@ -45,12 +62,24 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 }
 
 export default function AgentsPage() {
-  const [agent, setAgent] = useState<Agent>(AGENTS[0]);
+  const [topics, setTopics] = useState<Array<{ topic: string; waiting: number }>>([]);
+  const [asked, setAsked] = useState<{ item: string; topic?: string }>({ item: 'juno' });
   const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    const a = AGENTS.find((x) => x.id === new URLSearchParams(window.location.search).get('agent'));
-    if (a) setAgent(a);
+  const items = useMemo(() => {
+    const known = [...AGENTS, SHARED];
+    const taken = new Set(known.flatMap((i) => i.tabs.map((t) => t.topic)));
+    return [...known, ...topics.filter((t) => !taken.has(t.topic)).map((t) => other(t.topic))];
+  }, [topics]);
+  const loadTopics = useCallback(() => {
+    api<{ topics: Array<{ topic: string; waiting: number }> }>('memory').then((d) => setTopics(d.topics), () => { /* the agents still open */ });
   }, []);
+  useEffect(() => {
+    loadTopics();
+    const q = new URLSearchParams(window.location.search);
+    const topic = q.get('topic') || undefined;
+    if (topic) setAsked({ item: [...AGENTS, SHARED].find((i) => i.tabs.some((t) => t.topic === topic))?.id || topic, topic });
+    else if (q.get('agent')) setAsked({ item: q.get('agent')! });
+  }, [loadTopics]);
   // Typing is easy to lose by closing the tab.
   useEffect(() => {
     if (!dirty) return;
@@ -58,7 +87,21 @@ export default function AgentsPage() {
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [dirty]);
-  const pick = (a: Agent) => { setAgent(a); setDirty(false); window.history.replaceState(null, '', `${window.location.pathname}?agent=${a.id}`); };
+
+  const open = items.find((i) => i.id === asked.item) || items[0];
+  const waiting = (i: Item) => i.tabs.reduce((n, t) => n + (topics.find((x) => x.topic === t.topic)?.waiting || 0), 0);
+  const pick = (i: Item) => { setAsked({ item: i.id }); setDirty(false); window.history.replaceState(null, '', `${window.location.pathname}?agent=${i.id}`); };
+  const group = (label: string, list: Item[]) => (
+    <div className="ag-group">
+      <h2 className="ag-group-h">{label}</h2>
+      {list.map((i) => (
+        <button key={i.id} type="button" className={`ag-item${i.id === open.id ? ' is-on' : ''}`} aria-current={i.id === open.id ? 'page' : undefined} disabled={dirty && i.id !== open.id} onClick={() => pick(i)}>
+          <span className="ag-item-name">{i.name}</span>
+          <span className="ag-item-job">{waiting(i) ? `${waiting(i)} waiting for approval` : i.short}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       <div className="c-page-head">
@@ -67,20 +110,26 @@ export default function AgentsPage() {
           <p className="c-page-sub">What each AI agent is told and what it knows.</p>
         </div>
       </div>
-      <div className="ag-tabs" role="group" aria-label="Agent">
-        {AGENTS.map((a) => <button key={a.id} type="button" className={`c-btn${a.id === agent.id ? ' c-btn-primary' : ''}`} aria-pressed={a.id === agent.id} disabled={dirty && a.id !== agent.id} title={dirty && a.id !== agent.id ? 'Save or undo your changes first' : undefined} onClick={() => pick(a)}>{a.name}</button>)}
+      <div className="ag-page">
+        <nav className="ag-list" aria-label="Agents">
+          {group('Agents', items.filter((i) => !i.shared))}
+          {group('Shared', items.filter((i) => i.shared))}
+          {dirty && <p className="ag-quiet">Save or undo your changes to open another.</p>}
+        </nav>
+        <Setup key={`${open.id} ${asked.topic || ''}`} item={open} first={asked.topic} onDirty={setDirty} onSaved={loadTopics} />
       </div>
-      <AgentSetup key={agent.id} agent={agent} onDirty={setDirty} />
     </>
   );
 }
 
-function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) => void }) {
-  const PAGES = useMemo(() => tabsOf(agent), [agent]);
+function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; onDirty: (v: boolean) => void; onSaved: () => void }) {
+  // The list is rebuilt when topics load; the pages of one item never change.
+  const tabs = useRef(item.tabs).current;
   const file = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<Key>('guide');
-  const [pages, setPages] = useState<Partial<Record<Key, Page>>>({});
-  const [typed, setTyped] = useState<Partial<Record<Key, string>>>({});
+  const [at, setAt] = useState(() => (tabs.some((t) => t.topic === first) ? first! : tabs[0].topic));
+  const [about, setAbout] = useState(false);
+  const [pages, setPages] = useState<Record<string, Page | undefined>>({});
+  const [typed, setTyped] = useState<Record<string, string | undefined>>({});
   const [versions, setVersions] = useState<Version[]>([]);
   const [score, setScore] = useState<Score | null>(null);
   const [scoreFailed, setScoreFailed] = useState(false);
@@ -92,43 +141,44 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
   const [tryError, setTryError] = useState('');
   const [result, setResult] = useState<Suggestion | null>(null);
 
-  const page = PAGES.find((p) => p.key === tab)!;
-  const saved = pages[tab];
-  const text = typed[tab] ?? saved?.body ?? '';
-  const changed = (k: Key) => typed[k] !== undefined && typed[k] !== pages[k]?.body;
-  const unsaved = PAGES.filter((p) => changed(p.key));
+  const tab = tabs.find((t) => t.topic === at)!;
+  const saved = pages[at];
+  const text = typed[at] ?? saved?.body ?? '';
+  const changed = (topic: string) => typed[topic] !== undefined && typed[topic] !== pages[topic]?.body;
+  const unsaved = tabs.filter((t) => changed(t.topic));
 
-  const load = useCallback(async (key: Key) => {
-    const { topic } = PAGES.find((p) => p.key === key)!;
-    const p = await api<Page>(`memory/${topic}`).catch((e) => { if (e.status === 404) return { body: blank(agent, key), version: 0 }; throw e; });
-    setPages((x) => ({ ...x, [key]: p }));
-  }, [agent, PAGES]);
+  const load = useCallback(async (t: Tab) => {
+    const p = await api<Page>(`memory/${t.topic}`).catch((e) => { if (e.status === 404) return { body: t.blank, version: 0 }; throw e; });
+    setPages((x) => ({ ...x, [t.topic]: p }));
+  }, []);
   const history = useCallback((topic: string) => api<{ versions: Version[] }>(`memory/${topic}/versions`).then((v) => v.versions), []);
 
   useEffect(() => {
-    Promise.all(PAGES.map((p) => load(p.key))).catch((e) => setError(e.message));
-    if (agent.live) api<Score>('agents/juno/score').then(setScore, () => setScoreFailed(true));
-  }, [load, agent, PAGES]);
+    Promise.all(tabs.map(load)).catch((e) => setError(e.message));
+    if (item.live) api<Score>('agents/juno/score').then(setScore, () => setScoreFailed(true));
+  }, [load, tabs, item.live]);
   useEffect(() => {
     let on = true;
     setVersions([]);
-    history(page.topic).then((v) => { if (on) setVersions(v); }, () => { /* shown as no earlier versions */ });
+    history(at).then((v) => { if (on) setVersions(v); }, () => { /* shown as no earlier versions */ });
     return () => { on = false; };
-  }, [page.topic, history]);
+  }, [at, history]);
   const dirty = unsaved.length > 0;
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
 
-  const write = (v: string) => { setTyped((t) => ({ ...t, [tab]: v })); setDone(''); };
+  const write = (v: string) => { setTyped((t) => ({ ...t, [at]: v })); setDone(''); };
+  const show = (topic: string | null) => { setAbout(topic === null); if (topic) setAt(topic); setDone(''); setError(''); };
 
   async function save() {
     if (!saved) return;
     setSaving(true); setError(''); setDone('');
     try {
-      await api(`memory/${page.topic}`, 'PUT', { body: text, version: saved.version });
+      await api(`memory/${at}`, 'PUT', { body: text, version: saved.version });
       await load(tab);
-      setTyped((t) => ({ ...t, [tab]: undefined }));
-      setVersions(await history(page.topic));
-      setDone(agent.live ? `Saved. ${agent.name} uses it within a minute.` : 'Saved.');
+      setTyped((t) => ({ ...t, [at]: undefined }));
+      setVersions(await history(at));
+      setDone(item.live ? `Saved. ${item.name} uses it within a minute.` : 'Saved.');
+      onSaved();
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
 
@@ -140,8 +190,8 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
     if (more.includes('\u0000')) { setError('That file is not plain text. Save it as .txt or .md first.'); return; }
     if (!more || text.length + more.length > MOST) { setError(more ? 'That file is too long for one page (80,000 characters).' : 'That file is empty.'); return; }
     const part = /^##\s/m.test(more) ? more : `## ${f.name.replace(/\.[^.]+$/, '')}\n${more}`;
-    const at = text.search(/^## Waiting for approval\s*$/im);
-    write(at < 0 ? `${text.trimEnd()}\n\n${part}\n` : `${text.slice(0, at).trimEnd()}\n\n${part}\n\n${text.slice(at)}`);
+    const end = text.search(/^## Waiting for approval\s*$/im);
+    write(end < 0 ? `${text.trimEnd()}\n\n${part}\n` : `${text.slice(0, end).trimEnd()}\n\n${part}\n\n${text.slice(end)}`);
     setDone(`${f.name} added below. Check it, then save.`);
   }
 
@@ -150,41 +200,46 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
     const id = /^\s*#?(\d{1,9})\s*$/.exec(sample)?.[1];
     try {
       const body: Record<string, unknown> = id ? { id: Number(id) } : { text: sample };
-      for (const p of unsaved) body[p.key] = typed[p.key];
+      for (const t of unsaved) if (t.as) body[t.as] = typed[t.topic];
       setResult((await api<{ suggestion: Suggestion }>('agents/juno/try', 'POST', body)).suggestion);
     } catch (e) { setTryError((e as Error).message); } finally { setTrying(false); }
   }
 
   const judged = score ? score.accepted + score.changed : 0;
+  const decided = saved?.score?.judged ? saved : null;
   return (
-    <>
-      <div className="c-card ag-card" style={{ marginBottom: 16 }}>
-        <h2 className="ag-h">{agent.name}</h2>
-        <p className="ag-quiet" style={{ margin: agent.live ? '0 0 10px' : 0 }}>{agent.job}{!agent.live && ` To use these pages, ${agent.name} needs FirstClass Tools connected. Ask it to read the topics "${agent.topic}", "${agent.topic}-knowledge" and "shared-knowledge" first.`}</p>
-        {agent.live && <dl className="ag-facts">
-          <dt>Can</dt><dd>Read an enquiry in Odoo, ask the client for missing details, send people who are shopping around to our flight search, and answer from the knowledge below.</dd>
-          <dt>Cannot</dt><dd>Send anything, change Odoo, quote a price that is not in the knowledge, or promise availability. Refunds, complaints and existing bookings go to a consultant.</dd>
-          <dt>30 days</dt><dd>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading…') : <>{score.enquiries ? `${score.enquiries} enquiries read, ${score.withReply} replies drafted. ` : 'No enquiries yet. '}{judged > 0 && `Staff used ${score.accepted} of ${judged} as written.`}{score.failed > 0 && ` ${score.failed} failed.`}</>}</dd>
-        </dl>}
-      </div>
-      {error && <div className="c-error" role="alert">{error}</div>}
-      <div className={agent.live ? 'ag-grid' : ''}>
-        <section className="c-card ag-card" aria-label="Setup">
-          <div className="ag-tabs" role="group" aria-label="Page">
-            {PAGES.map((p) => (
-              <button key={p.key} type="button" className={`c-btn${tab === p.key ? ' c-btn-primary' : ''}`} aria-pressed={tab === p.key} onClick={() => { setTab(p.key); setDone(''); setError(''); }}>
-                {p.label}{changed(p.key) ? ' (not saved)' : ''}
+    <div className={item.live ? 'ag-grid' : 'ag-one'}>
+      <section className="c-card ag-card" aria-labelledby="ag-name">
+        <h2 className="ag-h" id="ag-name">{item.name}</h2>
+        <p className="ag-quiet" style={{ margin: 0 }}>{item.job}</p>
+        {(tabs.length > 1 || item.live) && (
+          <div className="c-tabs ag-tabs" role="group" aria-label={`${item.name} setup`}>
+            {tabs.map((t) => (
+              <button key={t.topic} type="button" className={`c-tab ag-tab${!about && at === t.topic ? ' is-active' : ''}`} aria-pressed={!about && at === t.topic} onClick={() => show(t.topic)}>
+                {t.label}{changed(t.topic) ? ' (not saved)' : ''}
               </button>
             ))}
+            {!item.shared && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>{item.live ? 'What it can do' : 'Connect'}</button>}
           </div>
-          <p className="ag-help" id="ag-help">{page.help}</p>
-          {saved ? <textarea className="c-input ag-text" aria-label={page.label} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />
+        )}
+        {error && <div className="c-error" role="alert">{error}</div>}
+        {about ? (item.live ? (
+          <dl className="ag-facts">
+            <dt>Can</dt><dd>Read an enquiry in Odoo, ask the client for missing details, send people who are shopping around to our flight search, and answer from its knowledge and the shared knowledge.</dd>
+            <dt>Cannot</dt><dd>Send anything, change Odoo, quote a price that is not in the knowledge, or promise availability. Refunds, complaints and existing bookings go to a consultant.</dd>
+            <dt>30 days</dt><dd>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading…') : <>{score.enquiries ? `${score.enquiries} enquiries read, ${score.withReply} replies drafted. ` : 'No enquiries yet. '}{judged > 0 && `Staff used ${score.accepted} of ${judged} as written.`}{score.failed > 0 && ` ${score.failed} failed.`}</>}</dd>
+          </dl>
+        ) : (
+          <p className="ag-help" style={{ margin: 0 }}>{item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
+        )) : (<>
+          <p className="ag-help" id="ag-help" style={tabs.length > 1 ? undefined : { marginTop: 12 }}>{tab.help}</p>
+          {saved ? <textarea className="c-input ag-text" aria-label={`${item.name}: ${tab.label}`} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />
             : !error && <div className="c-loading"><Loader2 size={14} className="animate-spin" /> Loading…</div>}
           <div className="ag-row">
-            <button type="button" className="c-btn c-btn-primary" disabled={saving || !changed(tab)} onClick={() => void save()}><Save size={13} /> {saving ? 'Saving…' : 'Save'}</button>
-            {changed(tab) && <button type="button" className="c-btn" disabled={saving} onClick={() => setTyped((t) => ({ ...t, [tab]: undefined }))}>Undo changes</button>}
-            {tab !== 'guide' && saved && <><input ref={file} type="file" accept=".md,.txt,text/plain,text/markdown" hidden onChange={(e) => { void addFile(e.target.files?.[0]); e.target.value = ''; }} /><button type="button" className="c-btn" disabled={saving} onClick={() => file.current?.click()}><FileUp size={13} /> Add a file</button></>}
-            <span className="ag-quiet" role="status">{done}</span>
+            <button type="button" className="c-btn c-btn-primary" disabled={saving || !changed(at)} onClick={() => void save()}><Save size={13} /> {saving ? 'Saving…' : 'Save'}</button>
+            {changed(at) && <button type="button" className="c-btn" disabled={saving} onClick={() => setTyped((t) => ({ ...t, [at]: undefined }))}>Undo changes</button>}
+            {tab.file && saved && <><input ref={file} type="file" accept=".md,.txt,text/plain,text/markdown" hidden onChange={(e) => { void addFile(e.target.files?.[0]); e.target.value = ''; }} /><button type="button" className="c-btn" disabled={saving} onClick={() => file.current?.click()}><FileUp size={13} /> Add a file</button></>}
+            <span className="ag-quiet" role="status">{done || (saved?.savedAt ? `Last saved ${when(saved.savedAt)}, ${who(saved.savedBy ?? null)}` : '')}</span>
           </div>
           {versions.length > 1 && (
             <details style={{ marginTop: 14 }}>
@@ -197,14 +252,25 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
               <p className="ag-quiet">Bring back puts the old text in the box. It is used after you press Save.</p>
             </details>
           )}
-        </section>
-        {agent.live && <section className="c-card ag-card" aria-label="Try it">
+          {decided && (
+            <details style={{ marginTop: 14 }}>
+              <summary className="ag-quiet" style={{ cursor: 'pointer' }}>Staff kept {decided.score!.accepted} of {decided.score!.judged} suggestions ({decided.score!.rightPct}%)</summary>
+              <ul className="ag-saves">
+                {(decided.decisions || []).map((d, i) => (
+                  <li key={i} style={{ display: 'block', overflowWrap: 'anywhere' }}>{d.about}<div className="ag-quiet">{OUTCOME[d.outcome] || d.outcome}{d.reason ? `: ${d.reason}` : ''}. {d.by.split('@')[0]}, {when(d.at)}</div></li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>)}
+      </section>
+      {item.live && <section className="c-card ag-card" aria-label="Try it">
           <h2 className="ag-h">Try it</h2>
           <p className="ag-help">Paste an enquiry, or type the number of a real one. Nothing is saved or sent.</p>
           <textarea className="c-input ag-text" style={{ minHeight: 150 }} aria-label="Enquiry to try" value={sample} maxLength={12000} onChange={(e) => setSample(e.target.value)}
             placeholder="Hi, we are two people looking at business class to Rome in June. What would it cost?" />
           <div className="ag-row">
-            <button type="button" className="c-btn c-btn-primary" disabled={trying || !sample.trim()} onClick={() => void tryIt()}><Play size={13} /> {trying ? 'Juno is reading…' : 'Try'}</button>
+            <button type="button" className="c-btn c-btn-primary" disabled={trying || !sample.trim()} onClick={() => void tryIt()}><Play size={13} /> {trying ? `${item.name} is reading…` : 'Try'}</button>
             {dirty && <span className="ag-quiet">Uses your unsaved changes.</span>}
           </div>
           <div aria-live="polite">
@@ -218,7 +284,6 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
             )}
           </div>
         </section>}
-      </div>
-    </>
+    </div>
   );
 }
