@@ -30,7 +30,7 @@ import { ArrowLeftRight, MessageCircle,
   LayoutList, TrendingDown, Activity, MapPin, FlaskConical, Heart, CircleGauge, ScanSearch, CalendarDays, Scale, MessageSquareQuote, ShieldCheck, TrendingUp, ReceiptText, ImagePlus, Smartphone, Menu, X , BookOpen } from 'lucide-react';
 import { certifierMayOpen } from '@/lib/certifierPolicy';
 import { airfareMayOpen } from '@/lib/airfarePolicy';
-import { BellDot, Inbox } from 'lucide-react';
+import { BellDot, Bot, Inbox } from 'lucide-react';
 import { TaskCountBadge } from './_needsAttention';
 
 /**
@@ -58,6 +58,14 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
       { href: '/console/approvals',        label: 'Approvals',       icon: ShieldCheck },
       { href: '/console/rebook',           label: 'Rebook watch',    icon: TrendingDown },
       { href: '/console/supplier-payments', label: 'Supplier payments', icon: Receipt, adminOnly: true },
+    ],
+  },
+  {
+    section: 'AI',
+    items: [
+      { href: '/console/agents',           label: 'Agents',            icon: Bot, adminOnly: true },
+      { href: '/console/memory',           label: 'FirstClass Memory', icon: BookOpen, adminOnly: true },
+      { href: '/console/assistant',        label: 'FirstClass Tools',  icon: MessageCircle, adminOnly: true },
     ],
   },
   {
@@ -111,8 +119,6 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
   {
     section: 'Setup',
     items: [
-      { href: '/console/assistant',        label: 'FirstClass Tools', icon: MessageCircle, adminOnly: true },
-      { href: '/console/memory',           label: 'FirstClass Memory', icon: BookOpen, adminOnly: true },
       { href: '/console/settings',         label: 'Settings',  icon: Settings, adminOnly: true },
       // Hotelbeds certification: every call goes to the Hotelbeds TEST
       // environment and every booking is a test row, so nobody should mistake

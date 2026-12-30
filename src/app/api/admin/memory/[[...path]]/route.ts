@@ -8,6 +8,7 @@ import { requireConsoleUser, actorEmail } from '@/lib/apiAuth';
  *
  * GET  /api/admin/memory              topics
  * GET  /api/admin/memory/:topic       one page, its score and latest decisions
+ * GET  /api/admin/memory/:topic/versions   its last 30 saves
  * PUT  /api/admin/memory/:topic       { body, version }
  * POST /api/admin/memory/:topic       { text } add one rule
  */
@@ -21,11 +22,12 @@ async function forward(request: NextRequest, { params }: Ctx) {
   const auth = await requireConsoleUser(request);
   if ('response' in auth) return auth.response;
   const [topic, ...rest] = (await params).path || [];
-  if (rest.length || (topic && !/^[a-z0-9-]{2,60}$/.test(topic)) || (!topic && request.method !== 'GET')) return NextResponse.json({ error: 'not found' }, { status: 404 });
+  const versions = rest.length === 1 && rest[0] === 'versions' && request.method === 'GET';
+  if ((rest.length && !versions) || (topic && !/^[a-z0-9-]{2,60}$/.test(topic)) || (!topic && request.method !== 'GET')) return NextResponse.json({ error: 'not found' }, { status: 404 });
   try {
     const by = actorEmail(auth.user);
     const sent = request.method === 'GET' ? null : await request.json();
-    const res = await fetch(`${HOTEL_API_URL}/api/memory${topic ? `/${topic}` : ''}${request.method === 'POST' ? '/remember' : ''}`, {
+    const res = await fetch(`${HOTEL_API_URL}/api/memory${topic ? `/${topic}` : ''}${versions ? '/versions' : request.method === 'POST' ? '/remember' : ''}`, {
       method: request.method, cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
       ...(sent ? { body: JSON.stringify({ ...sent, by }) } : {}),
