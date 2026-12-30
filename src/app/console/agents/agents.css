@@ -14,3 +14,4 @@
 .ag-saves li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--c-line-soft); }
 @media (max-width: 1000px) { .ag-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .ag-text { font-size: 16px; } }
+.ag-card .c-btn:disabled, .ag-tabs .c-btn:disabled { opacity: 0.5; cursor: not-allowed; }

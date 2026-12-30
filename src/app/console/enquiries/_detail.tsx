@@ -6,7 +6,7 @@ import { CopyLine, Stars, Tags } from './_card';
 import { MessageView } from './_message';
 import { api, day, due, when, type Detail, type Drafted, type Enquiry, type Person, type Setup } from './_types';
 
-const LABEL = { ask: 'Ask for missing details', answer: 'Answer from approved facts', leave: 'For a consultant' } as const;
+const LABEL = { ask: 'Reply to the client', answer: 'Answer from approved facts', leave: 'For a consultant' } as const;
 const TRIP = [['from', 'From'], ['to', 'To'], ['dates', 'Dates'], ['travellers', 'Travellers'], ['cabin', 'Cabin'], ['budget', 'Budget']] as const;
 
 /** One enquiry: the thread, what the AI suggests, and saving to Odoo. Keyed by id, so state never leaks between clients. */

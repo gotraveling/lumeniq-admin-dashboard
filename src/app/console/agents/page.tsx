@@ -32,7 +32,7 @@ const tabsOf = (a: Agent): Tab[] => [
 /** Shown for a page nobody has saved yet. */
 const blank = (a: Agent, k: Key) => (k === 'guide' ? `# ${a.name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` : `# ${a.name} knowledge\n\n## Waiting for approval\n`);
 const MOST = 80_000;
-const ACTION = { ask: 'Asks for missing details', answer: 'Answers from your knowledge', leave: 'Leaves it for a consultant' } as const;
+const ACTION = { ask: 'Replies to the client', answer: 'Answers from your knowledge', leave: 'Leaves it for a consultant' } as const;
 const when = (v: string) => new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
 const who = (v: string | null) => (v?.includes('@') ? v.split('@')[0] : 'first setup');
 
@@ -83,6 +83,7 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
   const [typed, setTyped] = useState<Partial<Record<Key, string>>>({});
   const [versions, setVersions] = useState<Version[]>([]);
   const [score, setScore] = useState<Score | null>(null);
+  const [scoreFailed, setScoreFailed] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [saving, setSaving] = useState(false);
@@ -106,7 +107,7 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
 
   useEffect(() => {
     Promise.all(PAGES.map((p) => load(p.key))).catch((e) => setError(e.message));
-    if (agent.live) api<Score>('agents/juno/score').then(setScore, () => { /* the page works without the numbers */ });
+    if (agent.live) api<Score>('agents/juno/score').then(setScore, () => setScoreFailed(true));
   }, [load, agent, PAGES]);
   useEffect(() => {
     let on = true;
@@ -161,9 +162,9 @@ function AgentSetup({ agent, onDirty }: { agent: Agent; onDirty: (v: boolean) =>
         <h2 className="ag-h">{agent.name}</h2>
         <p className="ag-quiet" style={{ margin: agent.live ? '0 0 10px' : 0 }}>{agent.job}{!agent.live && ` To use these pages, ${agent.name} needs FirstClass Tools connected. Ask it to read the topics "${agent.topic}", "${agent.topic}-knowledge" and "shared-knowledge" first.`}</p>
         {agent.live && <dl className="ag-facts">
-          <dt>Can</dt><dd>Read an enquiry in Odoo, ask the client for missing details, and answer from the knowledge below.</dd>
+          <dt>Can</dt><dd>Read an enquiry in Odoo, ask the client for missing details, send people who are shopping around to our flight search, and answer from the knowledge below.</dd>
           <dt>Cannot</dt><dd>Send anything, change Odoo, quote a price that is not in the knowledge, or promise availability. Refunds, complaints and existing bookings go to a consultant.</dd>
-          {score && <><dt>30 days</dt><dd>{score.enquiries ? `${score.enquiries} enquiries read, ${score.withReply} replies drafted. ` : 'No enquiries yet. '}{judged > 0 && `Staff used ${score.accepted} of ${judged} as written.`}{score.failed > 0 && ` ${score.failed} failed.`}</dd></>}
+          <dt>30 days</dt><dd>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading…') : <>{score.enquiries ? `${score.enquiries} enquiries read, ${score.withReply} replies drafted. ` : 'No enquiries yet. '}{judged > 0 && `Staff used ${score.accepted} of ${judged} as written.`}{score.failed > 0 && ` ${score.failed} failed.`}</>}</dd>
         </dl>}
       </div>
       {error && <div className="c-error" role="alert">{error}</div>}
