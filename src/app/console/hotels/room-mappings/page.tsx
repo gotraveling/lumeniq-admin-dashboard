@@ -18,6 +18,7 @@ import { useConsoleRole } from '@/lib/useConsoleRole';
 import Link from 'next/link';
 import { viaResizer } from '@/lib/imageUrl';
 import { roomNameDiff } from '@/lib/roomNameDiff';
+import { roomSiteNote, type SiteCheck } from '@/lib/roomSiteNote';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '@/lib/firebase';
 import { Link2, Check, X, Save, RefreshCw, Search, ExternalLink, Undo2 } from 'lucide-react';
@@ -54,7 +55,7 @@ interface MappingRow {
   suggested_name?: string | null;
   suggestion_reason?: string | null;
   /** What the AI saw in both suppliers' photos of this pair (hotel-api lib/roomPhotoCheck). */
-  photo_check?: { verdict: string; hb: string; rh: string; why?: string | null; hbName?: string; rhName?: string } | null;
+  photo_check?: { verdict: string; hb: string; rh: string; why?: string | null; hbName?: string; rhName?: string; site?: SiteCheck | null } | null;
   updated_at?: string;
   updated_by?: string | null;
 }
@@ -569,7 +570,7 @@ function RoomName({ supplier, name, photos, fallback, nameChoice }: {
 function photoNote(row: MappingRow): string | null {
   const p = row.photo_check;
   if (!p || p.hbName !== row.hb_room_name || p.rhName !== row.rh_room_name) return null;
-  if (p.hb === 'none' || p.rh === 'none') return 'cannot be compared, a supplier has none';
+  if (p.hb === 'none' || p.rh === 'none') return p.site ? null : 'a supplier has none, the hotel website has not been checked yet';
   if (p.verdict === 'same' && p.hb === 'room' && p.rh === 'room') return `look like the same room${p.why ? `. ${p.why}` : ''}`;
   if (p.verdict === 'different') return `look different${p.why ? `. ${p.why}` : ''}`;
   if (p.hb === 'outside' || p.rh === 'outside') return `${[p.hb === 'outside' && 'Hummingbird', p.rh === 'outside' && 'RateHawk'].filter(Boolean).join(' and ')} shows only the view or outside, not the room`;
@@ -583,12 +584,19 @@ function NameLine({ row, matched, onName }: { row: MappingRow; matched?: boolean
   const [text, setText] = useState(current);
   const suggestion = !matched ? row.suggested_name : null;
   const nameDiff = roomNameDiff(row.hb_room_name, row.rh_room_name);
+  const seen = row.photo_check;
+  const site = seen && seen.hbName === row.hb_room_name && seen.rhName === row.rh_room_name ? roomSiteNote(seen.site) : null;
   const save = () => { if (text.trim()) { onName(text); setTyping(false); } };
   return (
     <div style={{ flex: '1 1 100%', fontSize: 13.5, display: 'grid', gap: 6 }}>
       {!matched && row.suggestion_reason && <div style={{ color: 'var(--c-fg-soft)' }}>AI: {row.suggestion_reason}</div>}
       {!matched && nameDiff && <div style={{ color: 'var(--c-fg)' }}>Check: {nameDiff}</div>}
       {!matched && photoNote(row) && <div style={{ color: 'var(--c-fg-soft)' }}>Photos: {photoNote(row)}</div>}
+      {!matched && site && (
+        <div style={{ color: 'var(--c-fg-soft)' }}>
+          Hotel website: {site.text}{site.url && <> · <a href={site.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Open</a></>}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {typing ? (
           <>
