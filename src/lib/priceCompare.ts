@@ -8,12 +8,16 @@ export type Stay = {
   offer: string | null; readAt: string | null; feesAtHotelAud: number; basis?: 'card' | 'same_nights' | 'their_dates';
 };
 export type Entry = {
-  id: number; hotelId: number; competitor: string; source: 'manual' | 'paste' | 'feed'; priceTotal: number | null; memberPrice: number | null;
+  id: number | null; hotelId: number; competitor: string; source: 'manual' | 'paste' | 'feed' | 'spreadsheet'; priceTotal: number | null; memberPrice: number | null;
   basis: Basis | null; currency: string; feesAtHotel: number | null; priceAud: number | null; memberPriceAud: number | null; feesAud: number | null; fxNote: string | null;
   nights: number | null; checkIn: string | null; checkOut: string | null; adults: number | null; children: number | null; room: string | null; meals: Meals | null;
   transfer: boolean | null; transferType: string | null; flights: boolean | null; refundable: boolean | null; inclusions: string | null;
-  link: string | null; note: string | null; enteredBy: string; enteredAt: string;
+  link: string | null; note: string | null; enteredBy: string; enteredAt: string | null;
+  referenceOnly?: boolean; observedDay?: string | null;
+  provenance?: { workbookId: string; sheet: string; cell: string; scope: string };
 };
+export type SourceCheck = { source: string; status: string; url: string | null };
+export type SourceCoverage = { name: string; mode: string; daily: boolean; referenceQuotes: number; detail: string };
 export type Row = {
   place: number; hotelId: number; name: string; rowIds: number[]; card: Stay | null; ours: Stay | null; theirs: Entry | null;
   stays: { nights: number; totalAud: number; checkIn: string; checkOut: string }[];
@@ -22,6 +26,7 @@ export type Row = {
     oursPerNight: number | null; theirsPerNight: number | null; theirsTotalAud: number | null; last: { status: Status; headline: string; gapAud: number | null } | null;
   };
   trend: { text: string; direction: 'grew' | 'shrank' | 'same'; day: string } | null;
+  referenceQuotes?: Entry[]; sourceChecks?: SourceCheck[];
 };
 export type OurHotel = { hotelId: number; name: string };
 export type HiddenHotel = OurHotel & { rowIds: number[] };
@@ -40,16 +45,17 @@ export type AllRow = {
   overall: { status: Status; headline: string; gapAud: number | null; band: Band; competitor: string | null };
   lowest: { competitor: string; theirsTotalAud: number; band: Band } | null;
   credit: number | null; lowestAfterCredit: number | null;
+  referenceQuotes?: Entry[]; sourceChecks?: SourceCheck[];
 };
 export type AllBoard = {
   collection: { id: number; slug: string; title: string; pinned: boolean }; competitors: string[]; day: string; total: number;
   counts: Record<'all' | 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'to_check', number>;
-  rows: AllRow[]; hidden: HiddenHotel[]; hotels: OurHotel[];
+  rows: AllRow[]; hidden: HiddenHotel[]; hotels: OurHotel[]; sourceCoverage?: SourceCoverage[];
 };
 export type Board = {
   collection: { id: number; slug: string; title: string; pinned: boolean }; competitor: string; competitors: string[]; day: string; total: number;
   counts: Record<'all' | 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'to_check', number>;
-  rows: Row[]; hidden: HiddenHotel[]; hotels: OurHotel[];
+  rows: Row[]; hidden: HiddenHotel[]; hotels: OurHotel[]; sourceCoverage?: SourceCoverage[];
 };
 
 export const COMPETITOR = 'Luxury Escapes';
@@ -57,7 +63,7 @@ export const MEALS: Record<Meals, string> = {
   room_only: 'Room only', breakfast: 'Breakfast', half_board: 'Half board', full_board: 'Full board', all_inclusive: 'All inclusive',
 };
 export const BASES: Record<Basis, string> = { per_room: 'per room, whole stay', per_person: 'per person', per_night: 'per night' };
-export const SOURCES: Record<Entry['source'], string> = { manual: 'typed in', paste: 'pasted text', feed: 'read automatically' };
+export const SOURCES: Record<Entry['source'], string> = { manual: 'typed in', paste: 'pasted text', feed: 'read automatically', spreadsheet: 'spreadsheet reference' };
 
 export const aud = (n: number | null | undefined) => (n == null ? '—' : `A$${Math.round(n).toLocaleString('en-AU')}`);
 /** A price as it was quoted: A$ for AUD, the code for the rest. */

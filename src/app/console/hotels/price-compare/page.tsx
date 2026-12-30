@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ClipboardPaste, Download, ExternalLink, EyeOff, History as HistoryIcon, Pencil } from 'lucide-react';
 import {
-  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, guests, includes, nightsText, oursNote, quoted, toCsv, when, who, yesNo,
+  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, day, guests, includes, nightsText, oursNote, quoted, toCsv, when, who, yesNo,
   type AllBoard, type AllRow, type Band, type Board, type HiddenHotel, type Row, type Status,
 } from '@/lib/priceCompare';
 import EntryForm from './_entry';
@@ -134,6 +134,12 @@ export default function PriceComparePage() {
           <button className="c-btn" onClick={download} disabled={!board || competitor === ALL}><Download size={14} /> Download CSV</button>
         </div>
       </div>
+
+      {!!board?.sourceCoverage?.length && <details className="pc-source-coverage">
+        <summary>Source coverage · daily feeds and spreadsheet references</summary>
+        <p>Spreadsheet prices retain their original dates. They do not replace fresh quotes or determine the lowest live quote.</p>
+        <ul>{board.sourceCoverage.map((s) => <li key={s.name}><strong>{s.name}</strong> — {s.daily ? 'Daily feed' : s.mode === 'note_only' ? 'Note only' : `${s.referenceQuotes} spreadsheet reference${s.referenceQuotes === 1 ? '' : 's'}`}. {s.detail}</li>)}</ul>
+      </details>}
 
       <div className="pc-bar">
         <label className="pc-field">
@@ -349,6 +355,12 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
       <th scope="row" className="pc-t-hotel">
         <span className="pc-t-name">{r.name}</span>
         <span className="c-field-help">Number {r.place} on the website</span>
+        {!!r.sourceChecks?.some((s) => s.url) && <details className="pc-t-quote">
+          <summary>Check other sources</summary>
+          {r.sourceChecks.filter((s) => s.url && ['browser_check_ready', 'access_blocked', 'session_required'].includes(s.status)).map((s) => <p key={s.source}>
+            {s.status === 'browser_check_ready' ? <a href={s.url!} target="_blank" rel="noreferrer">{s.source} · current card dates</a> : <span>{s.source} · {s.status === 'access_blocked' ? 'paused: access denied' : 'agency session required'}</span>}
+          </p>)}
+        </details>}
       </th>
       <td className="pc-t-left pc-t-room">{ours ? <><span>{ours.room || 'Room not stated'}</span><span className="c-field-help">{includes(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-left pc-t-stay">{ours ? <><span>{nightsText(ours.nights)}</span><span className="c-field-help">{dates(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
@@ -363,11 +375,11 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
           <td key={name} className={`pc-t-num pc-cell-${c.result.band} ${BAND_TEXT[c.result.band]}`}>
             <span className="pc-t-price">{c.theirs.currency === 'AUD' && c.result.theirsTotalAud != null ? aud(c.result.theirsTotalAud) : quoted(shown, c.theirs.currency) || '—'}</span>
             <span className={`pc-t-state ${['not_comparable', 'check_again'].includes(c.result.status) ? 'pc-band-thin' : ''}`}>
-              {c.result.status === 'not_comparable' ? 'Needs matching' : c.result.status === 'check_again' ? 'Recheck needed' : c.result.status === 'same' ? 'Same price' : c.result.status === 'dearer' || c.result.status === 'cheaper' ? `Ours ${aud(Math.abs(c.result.gapAud || 0))} ${c.result.status}` : ''}
+              {c.theirs.referenceOnly ? 'Spreadsheet reference' : c.result.status === 'not_comparable' ? 'Needs matching' : c.result.status === 'check_again' ? 'Recheck needed' : c.result.status === 'same' ? 'Same price' : c.result.status === 'dearer' || c.result.status === 'cheaper' ? `Ours ${aud(Math.abs(c.result.gapAud || 0))} ${c.result.status}` : ''}
             </span>
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
-            <span className="c-field-help">Read {when(c.theirs.enteredAt)}</span>
+            <span className="c-field-help">{c.theirs.referenceOnly ? `Sheet checked: ${day(c.theirs.observedDay) || 'date not recorded'}` : `Read ${when(c.theirs.enteredAt)}`}</span>
             <details className="pc-t-quote">
               <summary>Quote details</summary>
               <div>
@@ -375,6 +387,9 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
                 <p>{c.theirs.room || 'Room not stated'}</p>
                 <p>{includes(c.theirs)}</p>
                 {c.theirs.note && <p>{c.theirs.note}</p>}
+                {(r.referenceQuotes || []).filter((q) => q.competitor === name).map((q, i) => <p key={`${q.provenance?.sheet}-${q.provenance?.cell}-${i}`}>
+                  <strong>{aud(q.priceAud)}</strong> · {q.room || 'Room not recorded'} · {dates(q) || 'Dates not recorded'} · {q.provenance?.sheet}!{q.provenance?.cell}
+                </p>)}
               </div>
             </details>
           </td>

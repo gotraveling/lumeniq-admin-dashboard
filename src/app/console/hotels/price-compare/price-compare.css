@@ -6,6 +6,11 @@
 .pc-field .c-input { min-width: 0; }
 .pc-field .c-field-help { margin-top: 4px; overflow-wrap: anywhere; }
 .pc-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 300px)); gap: 14px; align-items: end; }
+.pc-source-coverage { border: 1px solid var(--c-line-soft); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+.pc-source-coverage summary { font-weight: 600; }
+.pc-source-coverage p { color: var(--c-fg-soft); margin: 10px 0; }
+.pc-source-coverage ul { padding-left: 18px; margin: 0; display: grid; gap: 8px; }
+.pc-source-coverage summary:focus-visible, .pc-t-quote summary:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 3px; }
 .pc-name-row { display: flex; gap: 6px; }
 .pc-filters, .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pc-filters .c-btn[aria-pressed="true"] { background: var(--c-accent-soft); border-color: var(--c-accent); }
