@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
+import { missingWords, NEW_ENQUIRY, type Enquiry, type Trip } from './EnquiryForm';
 
 type Room = { room: string; includes: string | null; totalAud: number; freeCancellation: boolean; cancelBy: string | null; moreToPayAtHotel: boolean; payAtHotel: unknown[] };
 type Hotel = {
@@ -13,16 +14,15 @@ type Hotel = {
   from?: { totalAud: number; nights: number; checkIn: string | null };
   prices?: { checkIn: string; checkOut: string; nights: number; adults: number; childAges: number[]; rooms: Room[] };
 };
-type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Record<string, unknown>; unanswered: boolean; lookedUp: string[]; removed: number };
+type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Trip; missing: string[]; unanswered: boolean; lookedUp: string[]; removed: number };
 type Turn = { role: 'user' | 'noa'; text: string; reply?: Reply };
 export type Taught = { kind: 'rule' | 'fact'; title: string; text: string };
 type Post = <T>(path: string, method: string, body: unknown) => Promise<T>;
 
-const TRIP: Array<[string, string]> = [['destination', 'Destination'], ['dates', 'Dates'], ['nights', 'Nights'], ['adults', 'Adults'], ['childAges', 'Children\u2019s ages'], ['budget', 'Budget'], ['wishes', 'Wishes']];
 const aud = (n: number) => `A$${n.toLocaleString('en-AU')}`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; knowledge?: string; prompt?: string }; post: Post; onTaught: (t: Taught) => void }) {
+export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { typed: { guide?: string; knowledge?: string; prompt?: string }; post: Post; onTaught: (t: Taught) => void; form: Enquiry; onForm: (e: Enquiry) => void; onOpenForm: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,11 +36,19 @@ export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; kn
     if (box && newest) box.scrollTop += newest.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }, [turns, busy]);
 
+  // Staff can type in the form while Noa is looking, so the reply joins what is there now.
+  const now = useRef(form);
+  useEffect(() => { now.current = form; }, [form]);
+
   async function ask(list: Turn[]) {
+    const sent = form.trip;
     setBusy(true); setError(''); setTurns(list);
     try {
       const messages = list.map((t) => ({ role: t.role, text: t.text.slice(0, 2000), hotels: t.reply?.hotels.map((h) => ({ id: h.id, name: h.name })) || [] }));
-      const reply = await post<Reply>('agents/noa/chat', 'POST', { messages, ...typed });
+      const reply = await post<Reply>('agents/noa/chat', 'POST', { messages, ...typed, form: sent });
+      const kept = Object.entries(now.current.trip).filter(([k, v]) => v !== sent[k as keyof Trip]);
+      const trip: Trip = { ...reply.trip, ...Object.fromEntries(kept) };
+      onForm({ ...now.current, trip, missing: reply.missing.filter((m) => !kept.some(([k, v]) => k === m && v !== undefined)) });
       setTurns([...list, { role: 'noa', text: reply.text, reply }]);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -51,7 +59,7 @@ export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; kn
     <section className="c-card ag-card" aria-label="Chat with Noa">
       <div className="ag-row" style={{ margin: 0, justifyContent: 'space-between' }}>
         <h2 className="ag-h">Chat with Noa</h2>
-        {!!turns.length && <button type="button" className="c-link-btn" disabled={busy} onClick={() => { setTurns([]); setError(''); }}>Start again</button>}
+        {!!turns.length && <button type="button" className="c-link-btn" disabled={busy} onClick={() => { setTurns([]); setError(''); onForm(NEW_ENQUIRY); }}>Start again</button>}
       </div>
       <p className="ag-help">This is what a customer would see. Use Teach Noa under an answer to correct it. Chats are not saved.{Object.keys(typed).length > 0 && ' Your unsaved changes are used here.'}</p>
       <div className="ag-chat" ref={log} role="log" aria-live="polite">
@@ -63,6 +71,7 @@ export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; kn
         {error && <div className="c-error" role="alert">{error} {last?.role === 'user' && <button type="button" className="c-link-btn" onClick={() => void ask(turns)}>Try again</button>}</div>}
       </div>
       {!busy && !!last?.reply?.pills.length && <div className="ag-row">{last.reply.pills.map((p) => <button key={p} type="button" className="c-btn" onClick={() => send(p)}>{p}</button>)}</div>}
+      {!!last?.reply && !busy && <p className="ag-quiet" style={{ margin: '10px 0 0' }}>{form.missing.length ? `Enquiry form still needs: ${missingWords(form)}.` : 'Enquiry form has all the trip details.'} <button type="button" className="c-link-btn" onClick={onOpenForm}>Open form</button></p>}
       <form className="ag-ask" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <textarea className="c-input ag-text" rows={2} style={{ minHeight: 64 }} aria-label="Message to Noa" value={text} maxLength={2000} placeholder="Hi, thinking of the Maldives in June with our two kids, 6 and 9. What would you suggest?"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
@@ -81,7 +90,6 @@ function Answer({ turn, question, post, onTaught, onAgain }: { turn: Turn; quest
   const [error, setError] = useState('');
   const fix = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) fix.current?.scrollIntoView({ block: 'nearest' }); }, [open, idea, state, error]);
-  const trip = TRIP.map(([k, l]) => [l, Array.isArray(r.trip[k]) ? (r.trip[k] as unknown[]).join(', ') : r.trip[k]] as const).filter(([, v]) => v !== undefined && v !== null && v !== '');
 
   async function suggest() {
     setState('busy'); setError(''); setIdea(null);
@@ -104,7 +112,6 @@ function Answer({ turn, question, post, onTaught, onAgain }: { turn: Turn; quest
         <div className="ag-fix" ref={fix}>
           <p className="ag-quiet" style={{ margin: 0 }}>{[
             r.lookedUp.length ? `Looked up: ${r.lookedUp.join('; ')}.` : 'Looked nothing up.',
-            trip.length > 0 && `Understood: ${trip.map(([l, v]) => `${l.toLowerCase()} ${v}`).join(', ')}.`,
             r.unanswered && 'It did not have the answer.', r.enquire && 'It would offer the enquiry form here.',
             r.removed > 0 && `${r.removed} ${r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.`,
           ].filter(Boolean).join(' ')}</p>

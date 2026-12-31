@@ -39,3 +39,10 @@
 .ag-hotel > div:only-child { grid-column: 1 / -1; }
 .ag-hotel strong { white-space: nowrap; }
 .ag-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 12px; }
+.ag-form { display: grid; gap: 14px; }
+.ag-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px 14px; }
+.ag-fields label { display: grid; gap: 5px; align-content: start; min-width: 0; font-size: 13px; }
+.ag-fields label > span { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ag-fields .is-wide { grid-column: 1 / -1; }
+.ag-fields .c-input { width: 100%; }
+.ag-need { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--c-accent-soft); color: var(--c-fg); }

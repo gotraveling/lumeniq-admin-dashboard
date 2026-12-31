@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, Loader2, Play, Save } from 'lucide-react';
 import { NoaChat, type Taught } from './NoaChat';
+import { EnquiryForm, NEW_ENQUIRY } from './EnquiryForm';
 import './agents.css';
 
 type Page = { body: string; version: number; savedBy?: string | null; savedAt?: string; decisions?: Decision[]; score?: Judged };
@@ -159,6 +160,9 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
   const file = useRef<HTMLInputElement>(null);
   const [at, setAt] = useState(() => (tabs.some((t) => t.topic === first) ? first! : tabs[0].topic));
   const [about, setAbout] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [enquiry, setEnquiry] = useState(NEW_ENQUIRY);
+  const card = useRef<HTMLElement>(null);
   const [pages, setPages] = useState<Record<string, Page | undefined>>({});
   const [typed, setTyped] = useState<Record<string, string | undefined>>({});
   const [versions, setVersions] = useState<Version[]>([]);
@@ -198,7 +202,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
 
   const write = (v: string) => { setTyped((t) => ({ ...t, [at]: v })); setDone(''); };
-  const show = (topic: string | null) => { setAbout(topic === null); if (topic) setAt(topic); setDone(''); setError(''); };
+  const show = (topic: string | null) => { setAbout(topic === null); setFormOpen(false); if (topic) setAt(topic); setDone(''); setError(''); };
 
   async function save() {
     if (!saved) return;
@@ -249,22 +253,23 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
   const decided = saved?.score?.judged ? saved : null;
   return (
     <div className={item.live || item.chat ? 'ag-grid' : 'ag-one'}>
-      <section className="c-card ag-card" aria-labelledby="ag-name">
+      <section ref={card} className="c-card ag-card" aria-labelledby="ag-name">
         <h2 className="ag-h" id="ag-name">{item.name}</h2>
         <p className="ag-quiet" style={{ margin: 0 }}>{item.job}</p>
         {item.live && <p className="ag-quiet" style={{ margin: '2px 0 0' }}>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading numbers…') : `${count(score.enquiries, 'enquiry', 'enquiries')} read, ${count(score.withReply, 'reply', 'replies')} drafted in the last 30 days.${judged ? ` Staff used ${score.accepted} of ${judged} as written.` : ''}${score.failed ? ` ${score.failed} failed.` : ''}`} Never sends anything itself.</p>}
         {(tabs.length > 1 || item.live) && (
           <div className="c-tabs ag-tabs" role="group" aria-label={`${item.name} setup`}>
             {tabs.map((t) => (
-              <button key={t.topic} type="button" className={`c-tab ag-tab${!about && at === t.topic ? ' is-active' : ''}`} aria-pressed={!about && at === t.topic} onClick={() => show(t.topic)}>
+              <button key={t.topic} type="button" className={`c-tab ag-tab${!about && !formOpen && at === t.topic ? ' is-active' : ''}`} aria-pressed={!about && !formOpen && at === t.topic} onClick={() => show(t.topic)}>
                 {t.label}{changed(t.topic) ? ' (not saved)' : ''}
               </button>
             ))}
+            {item.chat && <button type="button" className={`c-tab ag-tab${formOpen ? ' is-active' : ''}`} aria-pressed={formOpen} onClick={() => setFormOpen(true)}>Enquiry form</button>}
             {(item.connect || !item.shared) && !item.live && !item.chat && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
           </div>
         )}
         {error && <div className="c-error" role="alert">{error}</div>}
-        {about ? (
+        {formOpen ? <EnquiryForm value={enquiry} onChange={setEnquiry} /> : about ? (
           <p className="ag-help" style={{ margin: 0 }}>{item.connect ? 'Claude' : item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.connect ? 'Claude' : item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
         ) : (<>
           <p className="ag-help" id="ag-help" style={tabs.length > 1 ? undefined : { marginTop: 12 }}>{tab.help}</p>
@@ -299,7 +304,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
           )}
         </>)}
       </section>
-      {item.chat && <NoaChat post={api} onTaught={taught} typed={Object.fromEntries(unsaved.map((t) => [t.as, typed[t.topic]]))} />}
+      {item.chat && <NoaChat post={api} onTaught={taught} form={enquiry} onForm={setEnquiry} onOpenForm={() => { setFormOpen(true); card.current?.scrollIntoView({ block: 'nearest' }); }} typed={Object.fromEntries(unsaved.map((t) => [t.as, typed[t.topic]]))} />}
       {item.live && <section className="c-card ag-card" aria-label="Try it">
           <h2 className="ag-h">Try it</h2>
           <p className="ag-help">Paste an enquiry, or type the number of a real one. Nothing is saved or sent.</p>
