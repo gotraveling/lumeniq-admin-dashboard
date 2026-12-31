@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { STAR_OPTIONS } from '@/lib/starOptions';
 import { hideDearer } from '@/lib/rateVisibility';
+import { markupForPrice, priceAtMarkup } from '@/lib/priceMarkup';
 import { auth } from '@/lib/firebase';
 import { Search, Star, MapPin, Loader2, ArrowLeft, Filter, Pencil, CheckCircle2, AlertTriangle, X, Plus, Maximize2, Minimize2, Image as ImageIcon, StickyNote, Ban,
   Bath, ShowerHead, Lock, Snowflake, Tv, Wind, Refrigerator, Wine, Shirt, Phone, Coffee, Sparkles, Ruler } from 'lucide-react';
@@ -739,13 +740,15 @@ export default function ConsoleSearchPage() {
   // result it used before kept the first search's figures (Tina, Waldorf,
   // Nov 2026: 14-18 Dec figures stayed after switching to 10-14 Dec).
   const drawerCheapest = useMemo(() => {
-    let best: { sell: number; net: number | null } | null = null;
+    // Full totals, as the rows show: charges paid at the resort included.
+    let best: { sell: number; net: number | null; atResort: number } | null = null;
     for (const r of rates) {
-      const sell = Number(r.pricing?.aud?.totalAmount);
-      if (!(sell > 0)) continue;
+      if (!(Number(r.pricing?.aud?.totalAmount) > 0)) continue;
+      const sell = admSellAud(r);
       if (!best || sell < best.sell) {
         const net = Number(r.pricing?.net?.aud?.totalAmount);
-        best = { sell, net: net > 0 ? net : null };
+        const atResort = resortExtras(r).extrasAud;
+        best = { sell, net: net > 0 ? net + atResort : null, atResort };
       }
     }
     return best;
@@ -2545,8 +2548,9 @@ export default function ConsoleSearchPage() {
               hotelName={detailHotel.name}
               supplierStars={detailHotel.starRating ?? null}
               userEmail={user?.email || ''}
-              cheapestNetAud={drawerCheapest?.net ?? detailHotel.priced?.netTotalAud ?? null}
-              cheapestSellAud={drawerCheapest?.sell ?? detailHotel.priced?.sellTotalAud ?? null}
+              cheapestNetAud={drawerCheapest?.net ?? null}
+              cheapestSellAud={drawerCheapest?.sell ?? null}
+              cheapestAtResortAud={drawerCheapest?.atResort ?? 0}
               roomRates={rates}
               stay={ratesFor && ratesFor.hotelId === Number(detailHotel.id) ? ratesFor : null}
               hotelCity={detailHotel.city || null}
@@ -3924,13 +3928,14 @@ function RoomTypeMarkups({ hotelId, hotelName, userEmail, rates, rules, onChange
     const rows = Array.from(best.values())
       .sort((a, b) => (a.roomTypeName || '').localeCompare(b.roomTypeName || '') || Number(a.pricing?.aud?.totalAmount) - Number(b.pricing?.aud?.totalAmount))
       .map((r) => {
-        const before = Number(r.pricing?.aud?.totalAmount);
+        const atResort = resortExtras(r).extrasAud;
+        const before = Number(r.pricing?.aud?.totalAmount) + atResort;
         const net = Number(r.pricing?.net?.aud?.totalAmount);
         // A room priced on its own keeps that price; this markup sits under it.
         const ownPrice = !!r.pricing?.markup?.ruleScope?.roomName;
         const card = Number(r.pricing?.cardSurcharge?.percent) || 0;
         const after = !ownPrice && Number.isFinite(pctNum) && pct !== '' && net > 0
-          ? Math.round(net * (1 + pctNum / 100) * (1 + card / 100))
+          ? Math.round(priceAtMarkup(pctNum, net + atResort, atResort, card))
           : null;
         return { r, before, after, ownPrice };
       });
@@ -4105,7 +4110,7 @@ function cardPctOf(rates?: AdminRate[]): number {
   return Number(hit?.pricing?.cardSurcharge?.percent) || 0;
 }
 
-function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNetAud, cheapestSellAud, roomRates, stay, hotelCity, hotelCountry, onSaved, onCloseDrawer }: {
+function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNetAud, cheapestSellAud, cheapestAtResortAud = 0, roomRates, stay, hotelCity, hotelCountry, onSaved, onCloseDrawer }: {
   hotelId: number;
   /** The stay the loaded rates were priced for (dates + guests). */
   stay?: { checkIn: string; checkOut: string; rooms: RoomGuests[] } | null;
@@ -4123,6 +4128,8 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
       this rate, so it is the one a target price has to be worked back from. */
   cheapestNetAud?: number | null;
   cheapestSellAud?: number | null;
+  /** The part of both that the guest pays at the resort. */
+  cheapestAtResortAud?: number;
   // row is null when only a pricing rule moved and the control row is untouched.
   onSaved: (row: HotelControl | null, opts?: { pricingChanged?: boolean }) => void;
   // Fast-tag "Save & next": close the drawer so Tina opens the next hotel.
@@ -4854,6 +4861,7 @@ function ManagePanel({ hotelId, hotelName, supplierStars, userEmail, cheapestNet
                   <PriceToMarkup
                     netAud={cheapestNetAud}
                     sellAud={cheapestSellAud}
+                    atResortAud={cheapestAtResortAud}
                     cardPct={cardPctOf(roomRates)}
                     onApply={(pct) => set('markup_override_pct', String(pct))}
                   />
@@ -7792,8 +7800,9 @@ function RoomGroupedRates({
                               {r.supplier ? ` · ${supplierName(r.supplier)}` : ''}
                             </div>
                             <PriceToMarkup
-                              netAud={r.pricing?.net?.aud?.totalAmount ?? null}
-                              sellAud={r.pricing?.aud?.totalAmount ?? null}
+                              netAud={r.pricing?.net?.aud?.totalAmount != null ? r.pricing.net.aud.totalAmount + resortExtras(r).extrasAud : null}
+                              sellAud={r.pricing?.aud?.totalAmount != null ? admSellAud(r) : null}
+                              atResortAud={resortExtras(r).extrasAud}
                               cardPct={r.pricing?.cardSurcharge?.percent ?? 0}
                               actionLabel="Save"
                               busy={pricingBusy}
@@ -8888,11 +8897,14 @@ function FactCell({ label, value }: { label: string; value: React.ReactNode }) {
  * under what they came in at, and an earlier version of this refused to hand
  * that number over: "I'm selling at a lower rate, it should be negative".
  *
- * Totals for the searched stay, in AUD, matching the figures on the card.
+ * Totals for the searched stay, in AUD, matching "our cost" and "guest pays"
+ * on the rate rows: what the guest pays at the resort is in both.
  */
-function PriceToMarkup({ netAud, sellAud, cardPct = 0, actionLabel = 'Use', busy, onApply }: {
+function PriceToMarkup({ netAud, sellAud, atResortAud = 0, cardPct = 0, actionLabel = 'Use', busy, onApply }: {
   netAud?: number | null;
   sellAud?: number | null;
+  /** Part of both figures the guest pays at the resort: no markup on it. */
+  atResortAud?: number;
   /** Card fee the engine adds on top of the markup; backed out so the price
       typed is the price that shows. */
   cardPct?: number;
@@ -8920,7 +8932,7 @@ function PriceToMarkup({ netAud, sellAud, cardPct = 0, actionLabel = 'Use', busy
   const priceNum = Number(price);
   const ready = Number.isFinite(netNum) && netNum > 0 && price !== '' && Number.isFinite(priceNum);
   const card = Number(cardPct) > 0 ? Number(cardPct) : 0;
-  const pct = ready ? Math.round((priceNum / (1 + card / 100) / netNum - 1) * 1000) / 10 : null;
+  const pct = ready ? markupForPrice(priceNum, netNum, atResortAud, card) : null;
 
   const money = (set: (v: string) => void, value: string, label: string) => (
     <input
@@ -8933,9 +8945,9 @@ function PriceToMarkup({ netAud, sellAud, cardPct = 0, actionLabel = 'Use', busy
   return (
     <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--c-line)' }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
-        <span>Adjust price to</span>
+        <span>Guest pays</span>
         {money(setPrice, price, 'Price it should sell at, AUD')}
-        <span>based on net</span>
+        <span>based on our cost</span>
         {money(setNet, net, 'What the stay costs us, AUD')}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
@@ -8956,6 +8968,12 @@ function PriceToMarkup({ netAud, sellAud, cardPct = 0, actionLabel = 'Use', busy
           <span style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>plus {card}% card fee on top</span>
         )}
       </div>
+      {pct != null && (
+        <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 4 }}>
+          At {pct}% the guest pays {fmtMoney(Math.round(priceAtMarkup(pct, netNum, atResortAud, card)))} AUD
+          {atResortAud > 0 ? `, incl. ${fmtMoney(Math.round(atResortAud))} at the resort (no markup on that)` : ''}
+        </div>
+      )}
       {!(Number.isFinite(Number(netAud)) && Number(netAud) > 0) && (
         <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', marginTop: 4 }}>
           Nothing is loaded to start from. Search dates for this hotel, or type the net yourself.
