@@ -24,7 +24,7 @@ type Suggestion = { trip?: Record<string, string | null> | null; action: 'ask' |
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
 /** One page of text. `as` is what Juno's Try it calls it. */
-type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt'; blank: string; file?: boolean };
+type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt' | 'check'; blank: string; file?: boolean };
 type Item = { id: string; name: string; short: string; job: string; shared?: boolean; connect?: boolean; live?: boolean; chat?: boolean; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
@@ -37,7 +37,9 @@ const agent = (id: string, name: string, short: string, job: string, topic: stri
   ],
 });
 const AGENTS: Item[] = [
-  agent('juno', 'Juno', 'Enquiries', 'Drafts replies to new enquiries. A consultant approves each one.', 'enquiries', true),
+  ((juno: Item): Item => ({ ...juno, tabs: [...juno.tabs,
+    { topic: 'juno-prompt', label: 'System prompt', as: 'check', help: 'What Juno looks for when it checks an answer Noa wrote. Juno also reads Noa\u2019s Instructions, so a rule only needs writing once. Used in the Noa chat after you save. It does not change how enquiry replies are drafted.', blank: '' },
+  ] }))(agent('juno', 'Juno', 'Checks Noa, drafts enquiries', 'Checks Noa\u2019s answers in the chat before you see them. Also drafts replies to new enquiries, and a consultant approves each one.', 'enquiries', true)),
   {
     id: 'noa', name: 'Noa', short: 'Hotel answers', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Only staff can use it for now.',
     tabs: [
@@ -244,7 +246,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
     const id = /^\s*#?(\d{1,9})\s*$/.exec(sample)?.[1];
     try {
       const body: Record<string, unknown> = id ? { id: Number(id) } : { text: sample };
-      for (const t of unsaved) if (t.as) body[t.as] = typed[t.topic];
+      for (const t of unsaved) if (t.as && t.as !== 'check') body[t.as] = typed[t.topic];
       setResult((await api<{ suggestion: Suggestion }>('agents/juno/try', 'POST', body)).suggestion);
     } catch (e) { setTryError((e as Error).message); } finally { setTrying(false); }
   }
@@ -312,7 +314,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
             placeholder="Hi, we are two people looking at business class to Rome in June. What would it cost?" />
           <div className="ag-row">
             <button type="button" className="c-btn c-btn-primary" disabled={trying || !sample.trim()} onClick={() => void tryIt()}><Play size={13} /> {trying ? `${item.name} is reading…` : 'Try'}</button>
-            {dirty && <span className="ag-quiet">Uses your unsaved changes.</span>}
+            {unsaved.some((t) => t.as !== 'check') && <span className="ag-quiet">Uses your unsaved changes.</span>}
           </div>
           <div aria-live="polite">
             {tryError && <div className="c-error" role="alert" style={{ marginTop: 10 }}>{tryError}</div>}

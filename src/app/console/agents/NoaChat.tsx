@@ -14,7 +14,7 @@ type Hotel = {
   from?: { totalAud: number; nights: number; checkIn: string | null };
   prices?: { checkIn: string; checkOut: string; nights: number; adults: number; childAges: number[]; rooms: Room[] };
 };
-type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Trip; missing: string[]; unanswered: boolean; lookedUp: string[]; removed: number };
+type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Trip; missing: string[]; unanswered: boolean; lookedUp: string[]; removed: number; checked?: Array<{ pass: boolean; problems: string[] }> };
 type Turn = { role: 'user' | 'noa'; text: string; reply?: Reply };
 export type Taught = { kind: 'rule' | 'fact'; title: string; text: string };
 type Post = <T>(path: string, method: string, body: unknown) => Promise<T>;
@@ -45,7 +45,7 @@ export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { t
     setBusy(true); setError(''); setTurns(list);
     try {
       const messages = list.map((t) => ({ role: t.role, text: t.text.slice(0, 2000), hotels: t.reply?.hotels.map((h) => ({ id: h.id, name: h.name })) || [] }));
-      const reply = await post<Reply>('agents/noa/chat', 'POST', { messages, ...typed, form: sent });
+      const reply = await post<Reply>('agents/noa/chat', 'POST', { messages, ...typed, form: sent, check: true });
       const kept = Object.entries(now.current.trip).filter(([k, v]) => v !== sent[k as keyof Trip]);
       const trip: Trip = { ...reply.trip, ...Object.fromEntries(kept) };
       onForm({ ...now.current, trip, missing: reply.missing.filter((m) => !kept.some(([k, v]) => k === m && v !== undefined)) });
@@ -67,7 +67,7 @@ export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { t
           ? <p key={i} className="ag-said">{t.text}</p>
           : <Answer key={i} turn={t} question={turns[i - 1]?.text || ''} post={post} onTaught={onTaught}
               onAgain={i === turns.length - 1 && !busy ? () => void ask(turns.slice(0, i)) : undefined} />)}
-        {busy && <p className="ag-quiet">Noa is looking. Live prices can take 30 seconds.</p>}
+        {busy && <p className="ag-quiet">Noa is looking. Juno checks the answer first. Live prices can take 30 seconds.</p>}
         {error && <div className="c-error" role="alert">{error} {last?.role === 'user' && <button type="button" className="c-link-btn" onClick={() => void ask(turns)}>Try again</button>}</div>}
       </div>
       {!busy && !!last?.reply?.pills.length && <div className="ag-row">{last.reply.pills.map((p) => <button key={p} type="button" className="c-btn" onClick={() => send(p)}>{p}</button>)}</div>}
@@ -113,6 +113,7 @@ function Answer({ turn, question, post, onTaught, onAgain }: { turn: Turn; quest
           <p className="ag-quiet" style={{ margin: 0 }}>{[
             r.lookedUp.length ? `Looked up: ${r.lookedUp.join('; ')}.` : 'Looked nothing up.',
             r.unanswered && 'It did not have the answer.', r.enquire && 'It would offer the enquiry form here.',
+            !!r.checked?.length && (r.checked[0].pass ? 'Juno checked it and found nothing wrong.' : `Juno found a problem first: ${r.checked[0].problems.join(' ')} ${r.checked[r.checked.length - 1].pass ? 'Noa fixed it.' : 'It was still there after a second try, so Noa offered a specialist.'}`),
             r.removed > 0 && `${r.removed} ${r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.`,
           ].filter(Boolean).join(' ')}</p>
           {state === 'added' ? <p className="ag-help" style={{ margin: 0 }}>Added to the page, not saved yet. Press Ask again to check it, then Save.</p> : idea ? (<>
