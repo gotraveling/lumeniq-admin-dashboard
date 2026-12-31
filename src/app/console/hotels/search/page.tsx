@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { STAR_OPTIONS } from '@/lib/starOptions';
+import { hideDearer } from '@/lib/rateVisibility';
 import { auth } from '@/lib/firebase';
 import { Search, Star, MapPin, Loader2, ArrowLeft, Filter, Pencil, CheckCircle2, AlertTriangle, X, Plus, Maximize2, Minimize2, Image as ImageIcon, StickyNote, Ban,
   Bath, ShowerHead, Lock, Snowflake, Tv, Wind, Refrigerator, Wine, Shirt, Phone, Coffee, Sparkles, Ruler } from 'lucide-react';
@@ -60,6 +61,8 @@ type HotelHit = {
      *  other currency is a conversion we asked for, not a real price. */
     audSource?: 'supplier' | 'converted' | null;
     sellTotalAud?: number;
+    /** Transfer and city tax the guest pays at the hotel, in AUD. */
+    atHotelAud?: number;
     fxRate?: number;
     netNightly?: number;
     netTotal?: number;
@@ -108,6 +111,8 @@ type Quote = {
    *  other currency is a conversion we asked for, not a real price. */
   audSource?: 'supplier' | 'converted' | null;
   sellTotalAud?: number;
+  /** Transfer and city tax the guest pays at the hotel, in AUD. */
+  atHotelAud?: number;
   fxRate?: number;
   netNightly?: number;
   markupPct?: number;
@@ -324,12 +329,21 @@ const MIN_STARS: Array<{ value: MinStars; label: string }> = [
 // the card leads with (cheapest available sell). AUD only: comparing a USD
 // number against an AUD one would order the list wrongly. Null = no price to
 // sort on yet (still loading, unavailable, or no AUD figure), and those go last.
+// What the guest pays at the hotel (transfer, city tax) on top of a card rate.
+function atHotelAudOf(r: any): number {
+  return (r?.transferAtHotel?.aud ?? 0) + (r?.taxAtHotel?.aud ?? 0);
+}
+// Full price of a card quote, the same total the rate page shows.
+function cardTotal(q?: { sellTotal?: number; sellTotalAud?: number; atHotelAud?: number } | null): number {
+  if (!q) return Infinity;
+  return q.sellTotalAud != null ? q.sellTotalAud + (q.atHotelAud ?? 0) : (q.sellTotal ?? Infinity);
+}
 function sortPriceAud(h: HotelHit, kind: 'net' | 'client'): number | null {
   const p = h.priced;
   if (!p || !p.available) return null;
   const quotes: Array<Quote | NonNullable<HotelHit['priced']>> =
     p.quotes && p.quotes.length > 0 ? p.quotes.filter(q => q.available) : [p];
-  const best = [...quotes].sort((a, b) => (a.sellTotal ?? Infinity) - (b.sellTotal ?? Infinity))[0];
+  const best = [...quotes].sort((a, b) => cardTotal(a) - cardTotal(b))[0];
   if (!best) return null;
   const isAud = (best.currency || '').toUpperCase() === 'AUD';
   const v = kind === 'net'
@@ -1108,6 +1122,7 @@ export default function ConsoleSearchPage() {
             netTotalAud:             net?.aud?.totalAmount ?? undefined,
             audSource:               q.cheapestRate?.pricing?.audSource ?? undefined,
             sellTotalAud:            aud?.totalAmount ?? undefined,
+            atHotelAud:              atHotelAudOf(q.cheapestRate),
             fxRate:                  aud?.fxRate ?? undefined,
             netNightly:              net?.nightlyAmount,
             netTotal:                 net?.totalAmount,
@@ -1160,6 +1175,7 @@ export default function ConsoleSearchPage() {
           netTotalAud:             net?.aud?.totalAmount ?? undefined,
           audSource:               r.cheapestRate?.pricing?.audSource ?? undefined,
           sellTotalAud:            aud?.totalAmount ?? undefined,
+          atHotelAud:              atHotelAudOf(r.cheapestRate),
           fxRate:                  aud?.fxRate ?? undefined,
           netNightly:              net?.nightlyAmount,
           netTotal:                 net?.totalAmount,
@@ -1203,6 +1219,7 @@ export default function ConsoleSearchPage() {
             netTotalAud:             net?.aud?.totalAmount ?? undefined,
             audSource:               r.cheapestRate?.pricing?.audSource ?? undefined,
             sellTotalAud:            aud?.totalAmount ?? undefined,
+            atHotelAud:              atHotelAudOf(r.cheapestRate),
             fxRate:                  aud?.fxRate ?? undefined,
             netNightly:              net?.nightlyAmount,
             netTotal:                net?.totalAmount,
@@ -1237,8 +1254,8 @@ export default function ConsoleSearchPage() {
         const bn = nameMatchScore(b.name, nq);
         if (an !== bn) return bn - an;
         // available first, cheapest first
-        const aa = a.priced?.available ? (a.priced.sellNightly ?? Infinity) : Infinity;
-        const bb = b.priced?.available ? (b.priced.sellNightly ?? Infinity) : Infinity;
+        const aa = a.priced?.available ? cardTotal(a.priced) : Infinity;
+        const bb = b.priced?.available ? cardTotal(b.priced) : Infinity;
         return aa - bb;
       }));
       // Re-probe the transient-failure subset once (supplier timeout / 429).
@@ -5799,7 +5816,7 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
     : (h.priced?.available ? [{
         supplier: h.priced.supplier || null, available: true,
         sellNightly: h.priced.sellNightly, sellTotal: h.priced.sellTotal,
-        sellNightlyAud: h.priced.sellNightlyAud, sellTotalAud: h.priced.sellTotalAud, fxRate: h.priced.fxRate,
+        sellNightlyAud: h.priced.sellNightlyAud, sellTotalAud: h.priced.sellTotalAud, atHotelAud: h.priced.atHotelAud, fxRate: h.priced.fxRate,
         // Without these a single-supplier hotel — most of the list — lost the
         // AUD net and the marker saying the AUD is the supplier's own, so the
         // card printed USD under an AUD headline.
@@ -5820,7 +5837,7 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
   // available sell quote. Recommendation scoring stays in the detail room table.
   const best = quotes
     .filter(q => q.available)
-    .sort((a, b) => (a.sellTotal ?? Infinity) - (b.sellTotal ?? Infinity))[0];
+    .sort((a, b) => cardTotal(a) - cardTotal(b))[0];
   // Maldives: lead with the package TOTAL, not per-night (per-night is still in
   // the "Why this price?" breakdown). Transfer/meal make nightly misleading there.
   const isMaldives = /maldives/i.test(h.country || '');
@@ -5959,7 +5976,9 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
               const netUnit  = audIsReal ? (best.netNightlyAud ?? best.netNightly) : best.netNightly;
               const netTotal = audIsReal ? (best.netTotalAud ?? best.netTotal) : best.netTotal;
               const sellUnit  = audIsReal ? (best.sellNightlyAud ?? best.sellNightly) : best.sellNightly;
-              const sellTotal = audIsReal ? (best.sellTotalAud ?? best.sellTotal) : best.sellTotal;
+              // With what the guest pays at the hotel, as on the rate page.
+              const atHotel = audIsReal && best.sellTotalAud != null ? (best.atHotelAud ?? 0) : 0;
+              const sellTotal = atHotel ? best.sellTotalAud! + atHotel : (audIsReal ? (best.sellTotalAud ?? best.sellTotal) : best.sellTotal);
               // Maldives: the package total is the meaningful figure, per-night
               // is misleading once transfers and meals are in it.
               const sell = isMaldives ? (sellTotal ?? sellUnit) : sellUnit;
@@ -5977,6 +5996,11 @@ function MultiSupplierCard({ h, control, onOpen, onPrefetch, onCancelPrefetch, s
                   {!isMaldives && sellTotal != null && sellTotal !== sellUnit && (
                     <div style={{ fontSize: 11, color: 'var(--c-fg-muted)', fontFamily: 'var(--c-mono)' }}>
                       {fmtMoney(sellTotal)} {cur} total
+                    </div>
+                  )}
+                  {atHotel > 0 && (
+                    <div style={{ fontSize: 11, color: 'var(--c-fg-muted)' }}>
+                      total incl. {fmtMoney(atHotel)} {cur} paid at the hotel
                     </div>
                   )}
                 </>
@@ -6618,7 +6642,7 @@ function RoomGroupedRates({
       const cheapestPublicTwin = new Map<string, number>();
       for (const r of list) {
         if (r._channel !== 'b2c' || !hasChannelSplit(r.supplier)) continue;
-        const sell = admSellTotal(r);
+        const sell = admSellAud(r);
         if (!(sell > 0)) continue;
         const k = twinKey(r);
         const cur = cheapestPublicTwin.get(k);
@@ -6627,7 +6651,7 @@ function RoomGroupedRates({
       const displayList = list.filter(r => {
         if (r._channel === 'b2c' || !hasChannelSplit(r.supplier)) return true;
         const pub = cheapestPublicTwin.get(twinKey(r));
-        return !(pub !== undefined && admSellTotal(r) >= pub);
+        return !(pub !== undefined && admSellAud(r) >= pub);
       });
 
       // Dearer-rate suppression (Tina). Two rates the consultant should never
@@ -6649,40 +6673,7 @@ function RoomGroupedRates({
       // Display-only: the API still returns every rate, and a rate is only ever
       // dropped when a strictly better same-room, same-board alternative is
       // visible next to it.
-      const mealSigOf = (r: AdminRate) => r.ratePlan || 'nomeal';
-      const cheapestRefundable = new Map<string, number>();
-      const cheapestNonMember = new Map<string, number>();
-      for (const r of displayList) {
-        const sig = mealSigOf(r);
-        const sell = admSellTotal(r);
-        if (!(sell > 0)) continue;
-        if (r.refundable) {
-          const cur = cheapestRefundable.get(sig);
-          if (cur === undefined || sell < cur) cheapestRefundable.set(sig, sell);
-        }
-        if (r._channel === 'b2c') {
-          const pk = `${(r.supplier || '').toLowerCase()}|${sig}`;
-          const cur = cheapestNonMember.get(pk);
-          if (cur === undefined || sell < cur) cheapestNonMember.set(pk, sell);
-        }
-      }
-      const kept = displayList.filter(r => {
-        const sig = mealSigOf(r);
-        const sell = admSellTotal(r);
-        if (!(sell > 0)) return true;
-        if (!r.refundable) {
-          const bestRef = cheapestRefundable.get(sig);
-          if (bestRef !== undefined && sell >= bestRef) return false;
-        }
-        if (r._channel !== 'b2c' && !r.refundable && hasChannelSplit(r.supplier)) {
-          const bestPublic = cheapestNonMember.get(`${(r.supplier || '').toLowerCase()}|${sig}`);
-          if (bestPublic !== undefined && sell >= bestPublic) return false;
-        }
-        return true;
-      });
-      // Never empty a room card: if every rate for a board was suppressed, fall
-      // back to the full list rather than showing the consultant nothing.
-      const visibleList = kept.length ? kept : displayList;
+      const visibleList = hideDearer(displayList, admSellAud, hasChannelSplit);
 
       // Always cheapest first (Tina, Nov 2026: "always place them in order
       // from low to high"). The composite score used to order them, which put
