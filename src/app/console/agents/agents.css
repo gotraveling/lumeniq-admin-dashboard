@@ -1,5 +1,6 @@
-/* Two parts: the conversation leads in a card, the list of what Noa knows reads as plain text beside it. */
-.ag-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); gap: 32px; align-items: start; }
+/* The conversation is the page. What Noa knows reads as a plain list beside it. */
+.c-content:has(.ag-grid) { max-width: 1680px; }
+.ag-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 440px); gap: 32px; align-items: start; }
 .ag-card { padding: 20px; display: grid; gap: 16px; }
 .ag-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .ag-h { font-size: 16px; font-weight: 650; margin: 0; }
@@ -18,6 +19,9 @@
 .ag-said { justify-self: end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--c-accent-soft); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ag-answer { display: grid; gap: 8px; min-width: 0; }
 .ag-reply { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; background: var(--c-bg-soft); border-radius: 8px; padding: 12px 14px; margin: 0; max-width: 70ch; }
+.ag-start { display: grid; gap: 14px; align-content: end; }
+.ag-start ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; justify-items: start; }
+.ag-start .c-btn { height: auto; min-height: 36px; white-space: normal; text-align: left; font-weight: 500; }
 .ag-kind { display: flex; align-items: center; gap: 6px; }
 .ag-ask { display: grid; gap: 10px; }
 
@@ -55,9 +59,10 @@
 .ag-grid summary:focus-visible, .ag-grid .c-link-btn:focus-visible, .ag-adv .c-link-btn:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: 2px; }
 /* Beside a long list, the conversation stays in view and only its answers scroll. */
 @media (min-width: 1101px) {
-  .ag-card { position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+  .ag-card { position: sticky; top: 16px; height: calc(100vh - 200px); min-height: 480px; display: flex; flex-direction: column; }
   .ag-card > * { flex: none; }
-  .ag-card > .ag-chat { flex: 0 1 auto; min-height: 120px; overflow-y: auto; }
+  .ag-card > .ag-chat { flex: 1 1 0; min-height: 120px; overflow-y: auto; align-content: start; }
+  .ag-card > .ag-start { flex: 1 1 0; }
   .ag-card > .ag-more[open] { flex: 0 1 auto; min-height: 160px; overflow-y: auto; }
 }
 @media (max-width: 1100px) { .ag-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; } }

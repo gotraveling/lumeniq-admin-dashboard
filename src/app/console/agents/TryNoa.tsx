@@ -23,6 +23,11 @@ type Turn = { role: 'user' | 'noa'; kind: Kind; text: string; reply?: Reply; dra
 /** The pages as they are on screen: a save reaches Noa's own copy within a minute. */
 export type Knows = { guide?: string; knowledge?: string; sources?: string };
 
+const EXAMPLES: Array<[string, Kind]> = [
+  ['Which Maldives resort would you choose for a honeymoon?', 'chat'],
+  ['Do Australians need a visa for the Maldives?', 'chat'],
+  ['Hi, two of us would like to fly business class from Sydney to Rome in September.', 'email'],
+];
 const NUMBER = /^\s*#?(\d{1,9})\s*$/;
 const aud = (n: number) => `A$${n.toLocaleString('en-AU')}`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -89,7 +94,10 @@ export function TryNoa({ knows, onTaught }: { knows: Knows; onTaught: (t: Taught
           {error && <div className="c-error" role="alert">{error} {last?.role === 'user' && <button type="button" className="c-link-btn" onClick={() => void ask(turns)}>Try again</button>}</div>}
         </div>
       ) : (
-        <p className="ag-help">Ask what a customer would ask, or paste an enquiry. If the answer is wrong, correct it underneath. Nothing you try here is sent to anyone.</p>
+        <div className="ag-start">
+          <p className="ag-help">Ask what a customer would ask, or paste an enquiry. If the answer is wrong, correct it underneath. Nothing you try here is sent to anyone.</p>
+          <ul>{EXAMPLES.map(([t, kind]) => <li key={t}><button type="button" className="c-btn" onClick={() => send(t, kind)}>{kind === 'email' && <Mail size={13} />} {t}</button></li>)}</ul>
+        </div>
       )}
       {!busy && !!last?.reply?.pills.length && <div className="ag-row">{last.reply.pills.map((p) => <button key={p} type="button" className="c-btn" onClick={() => send(p, 'chat')}>{p}</button>)}</div>}
       <form className="ag-ask" onSubmit={(e) => { e.preventDefault(); send(text, 'chat'); }}>
