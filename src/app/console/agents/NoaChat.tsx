@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
+import { Teach, type Post, type Taught } from './Teach';
 import { missingWords, NEW_ENQUIRY, type Enquiry, type Trip } from './EnquiryForm';
 
 type Room = { room: string; includes: string | null; totalAud: number; freeCancellation: boolean; cancelBy: string | null; moreToPayAtHotel: boolean; payAtHotel: unknown[] };
@@ -14,15 +15,13 @@ type Hotel = {
   from?: { totalAud: number; nights: number; checkIn: string | null };
   prices?: { checkIn: string; checkOut: string; nights: number; adults: number; childAges: number[]; rooms: Room[] };
 };
-type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Trip; missing: string[]; unanswered: boolean; lookedUp: string[]; removed: number; checked?: Array<{ pass: boolean; problems: string[] }> };
+type Reply = { text: string; hotels: Hotel[]; pills: string[]; enquire: boolean; trip: Trip; missing: string[]; unanswered: boolean; lookedUp: string[]; sources?: Array<{ name: string; link: string }>; removed: number; checked?: Array<{ pass: boolean; problems: string[] }> };
 type Turn = { role: 'user' | 'noa'; text: string; reply?: Reply };
-export type Taught = { kind: 'rule' | 'fact'; title: string; text: string };
-type Post = <T>(path: string, method: string, body: unknown) => Promise<T>;
 
 const aud = (n: number) => `A$${n.toLocaleString('en-AU')}`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { typed: { guide?: string; knowledge?: string; prompt?: string }; post: Post; onTaught: (t: Taught) => void; form: Enquiry; onForm: (e: Enquiry) => void; onOpenForm: () => void }) {
+export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { typed: { guide?: string; knowledge?: string; prompt?: string; sources?: string }; post: Post; onTaught: (t: Taught) => void; form: Enquiry; onForm: (e: Enquiry) => void; onOpenForm: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,54 +83,22 @@ export function NoaChat({ typed, post, onTaught, form, onForm, onOpenForm }: { t
 function Answer({ turn, question, post, onTaught, onAgain }: { turn: Turn; question: string; post: Post; onTaught: (t: Taught) => void; onAgain?: () => void }) {
   const r = turn.reply!;
   const [open, setOpen] = useState(false);
-  const [correction, setCorrection] = useState('');
-  const [idea, setIdea] = useState<(Taught & { private?: boolean }) | null>(null);
-  const [state, setState] = useState<'' | 'busy' | 'added'>('');
-  const [error, setError] = useState('');
-  const fix = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (open) fix.current?.scrollIntoView({ block: 'nearest' }); }, [open, idea, state, error]);
-
-  async function suggest() {
-    setState('busy'); setError(''); setIdea(null);
-    try {
-      const t = await post<Taught & { private: boolean }>('agents/noa/teach', 'POST', { question: question.slice(0, 2000), answer: turn.text.slice(0, 2000), correction });
-      if (t.private) setError('That is about how we buy or a customer\u2019s details, so it cannot go in pages customers get answers from.');
-      else setIdea(t);
-    } catch (e) { setError((e as Error).message); }
-    setState('');
-  }
+  const about = [
+    r.lookedUp.length ? `Looked up: ${r.lookedUp.join('; ')}.` : 'Looked nothing up.',
+    r.unanswered && 'It did not have the answer.', r.enquire && 'It would offer the enquiry form here.',
+    !!r.checked?.length && (r.checked[0].pass ? 'Juno checked it and found nothing wrong.' : `Juno found a problem first: ${r.checked[0].problems.join(' ')} ${r.checked[r.checked.length - 1].pass ? 'Noa fixed it.' : 'It was still there after a second try, so Noa offered a specialist.'}`),
+    r.removed > 0 && `${r.removed} ${r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.`,
+  ].filter(Boolean).join(' ');
   return (
     <div className="ag-answer">
       <p className="ag-reply" style={{ margin: 0 }}>{turn.text}</p>
+      {!!r.sources?.length && <p className="ag-quiet" style={{ margin: 0 }}>Read: {r.sources.map((x, i) => <span key={x.link}>{i > 0 && ', '}<a href={x.link} target="_blank" rel="noreferrer">{x.name}</a></span>)}</p>}
       {r.hotels.map((h) => <Card key={h.id} h={h} />)}
       <div className="ag-row" style={{ margin: 0 }}>
-        <button type="button" className="c-link-btn" aria-expanded={open} onClick={() => { setOpen(!open); setState(''); }}>Teach Noa</button>
+        <button type="button" className="c-link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Teach Noa</button>
         {onAgain && <button type="button" className="c-link-btn" onClick={onAgain}>Ask again</button>}
       </div>
-      {open && (
-        <div className="ag-fix" ref={fix}>
-          <p className="ag-quiet" style={{ margin: 0 }}>{[
-            r.lookedUp.length ? `Looked up: ${r.lookedUp.join('; ')}.` : 'Looked nothing up.',
-            r.unanswered && 'It did not have the answer.', r.enquire && 'It would offer the enquiry form here.',
-            !!r.checked?.length && (r.checked[0].pass ? 'Juno checked it and found nothing wrong.' : `Juno found a problem first: ${r.checked[0].problems.join(' ')} ${r.checked[r.checked.length - 1].pass ? 'Noa fixed it.' : 'It was still there after a second try, so Noa offered a specialist.'}`),
-            r.removed > 0 && `${r.removed} ${r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.`,
-          ].filter(Boolean).join(' ')}</p>
-          {state === 'added' ? <p className="ag-help" style={{ margin: 0 }}>Added to the page, not saved yet. Press Ask again to check it, then Save.</p> : idea ? (<>
-            <label className="ag-quiet" htmlFor={`fix-${question.length}`}>{idea.kind === 'rule' ? 'New rule for Noa' : 'New fact Noa may tell customers'}</label>
-            {idea.kind === 'fact' && <input className="c-input" aria-label="Title" value={idea.title} onChange={(e) => setIdea({ ...idea, title: e.target.value })} />}
-            <textarea id={`fix-${question.length}`} className="c-input ag-text" style={{ minHeight: 80 }} value={idea.text} onChange={(e) => setIdea({ ...idea, text: e.target.value })} />
-            <div className="ag-row" style={{ margin: 0 }}>
-              <button type="button" className="c-btn c-btn-primary" disabled={!idea.text.trim() || (idea.kind === 'fact' && !idea.title.trim())} onClick={() => { onTaught(idea); setIdea(null); setCorrection(''); setState('added'); }}>{idea.kind === 'rule' ? 'Add to Instructions' : 'Add to Knowledge'}</button>
-              <button type="button" className="c-btn" onClick={() => setIdea({ ...idea, kind: idea.kind === 'rule' ? 'fact' : 'rule' })}>{idea.kind === 'rule' ? 'Make it a fact' : 'Make it a rule'}</button>
-              <button type="button" className="c-btn" onClick={() => setIdea(null)}>Back</button>
-            </div>
-          </>) : (<>
-            <textarea className="c-input ag-text" style={{ minHeight: 80 }} aria-label="What should Noa have said?" placeholder="What should Noa have said or done?" maxLength={2000} value={correction} onChange={(e) => setCorrection(e.target.value)} />
-            <div><button type="button" className="c-btn" disabled={state === 'busy' || !correction.trim()} onClick={() => void suggest()}>{state === 'busy' ? 'Writing it…' : 'Suggest wording'}</button></div>
-          </>)}
-          {error && <div className="c-error" role="alert">{error}</div>}
-        </div>
-      )}
+      {open && <Teach question={question} answer={turn.text} about={about} again="Ask again" post={post} onTaught={onTaught} />}
     </div>
   );
 }

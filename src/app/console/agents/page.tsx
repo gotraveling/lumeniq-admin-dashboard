@@ -12,7 +12,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, Loader2, Play, Save } from 'lucide-react';
-import { NoaChat, type Taught } from './NoaChat';
+import { NoaChat } from './NoaChat';
+import { Sources } from './Sources';
+import { Teach, type Taught } from './Teach';
 import { EnquiryForm, NEW_ENQUIRY } from './EnquiryForm';
 import './agents.css';
 
@@ -24,7 +26,7 @@ type Suggestion = { trip?: Record<string, string | null> | null; action: 'ask' |
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
 /** One page of text. `as` is what Try it and the chat call it. */
-type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt'; blank: string; file?: boolean };
+type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt' | 'sources'; blank: string; file?: boolean };
 type Item = { id: string; name: string; short: string; job: string; shared?: boolean; connect?: boolean; live?: boolean; chat?: boolean; checks?: boolean; part?: string; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
@@ -36,23 +38,21 @@ const agent = (id: string, name: string, short: string, job: string, topic: stri
     { topic: `${topic}-knowledge`, label: 'Knowledge', as: 'knowledge', file: true, help: `${live ? `Facts ${name} may use to answer a client.` : `What ${name} has learned. Paste it here or add a file.`} ${PARTS}`, blank: `# ${name} knowledge\n\n` },
   ],
 });
+/** The chat and enquiry emails use the same three pages, so a thing is written once. */
+const NOA: Tab[] = [
+  { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How Noa talks to clients, in the chat and in enquiry emails. ${RULES} Put something under In the chat or In enquiry emails only when it is not for both.`, blank: '# Noa\n\n## How to reply\n\n## Rules\n\n## In the chat\n\n## In enquiry emails\n\n## Waiting for approval\n' },
+  { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell clients, such as our opening hours. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa knowledge\n\n## Waiting for approval\n' },
+  { topic: 'noa-sources', label: 'Websites', as: 'sources', help: 'Websites Noa reads when a question needs them, such as an official visa page. Use official sites, and check whose passport the page is about. Some sites do not let programs read them, so press Test first.', blank: '# Websites Noa may read\n\n## Waiting for approval\n' },
+];
 const AGENTS: Item[] = [
   {
     id: 'noa', name: 'Noa', short: 'Chat and enquiry emails', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Juno checks each answer. Only staff can use the chat for now.',
-    tabs: [
-      { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format. ${RULES}`, blank: '# Noa\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
-      { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell customers. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa knowledge\n\n## Waiting for approval\n' },
-      { topic: 'noa-customers-prompt', label: 'System prompt', as: 'prompt', help: 'Who Noa is and what it must never do. Noa reads this first, then Instructions. Try a change in the chat before you save it. Our code still removes prices it did not look up, supplier names and promises, whatever is written here.', blank: '' },
-    ],
+    tabs: [...NOA, { topic: 'noa-customers-prompt', label: 'System prompt', as: 'prompt', help: 'For the chat only: who Noa is and what it must never do. Noa reads this first, then Instructions. Try a change in the chat before you save it. Our code still removes prices it did not look up, supplier names and promises, whatever is written here.', blank: '' }],
   },
   {
     // The same Noa, shown as a second part of its page and not as another agent.
     id: 'noa-emails', part: 'noa', name: 'Noa', short: '', live: true, job: 'Writes the reply to each new enquiry. Juno checks it, then a consultant approves it.',
-    tabs: [
-      { topic: 'enquiries', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format of the email. ${RULES}`, blank: '# Enquiries\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
-      { topic: 'enquiries-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts for enquiry emails only. Noa also uses its chat knowledge here, so write a fact once. ${PARTS}`, blank: '# Enquiries knowledge\n\n' },
-      { topic: 'noa-enquiries-prompt', label: 'System prompt', as: 'prompt', help: 'What Noa must decide and never write in an email. Noa reads this first, then Instructions. Use Try it before you save a change. Our code still throws away a draft with a price or link we did not approve, whatever is written here.', blank: '' },
-    ],
+    tabs: [...NOA, { topic: 'noa-enquiries-prompt', label: 'System prompt', as: 'prompt', help: 'For enquiry emails only: what Noa must decide and never write. Noa reads this first, then Instructions. Use Try it before you save a change. Our code still throws away a draft with a price or link we did not approve, whatever is written here.', blank: '' }],
   },
   {
     id: 'juno', name: 'Juno', short: 'Checks Noa', checks: true, job: 'Reads everything Noa writes, in the chat and in enquiry emails, before you see it.',
@@ -76,17 +76,20 @@ const other = (topic: string): Item => {
   return { id: topic, name, short: 'Rules', shared: true, job: JOB[topic] || 'Rules staff have taught the AI.', tabs: [{ topic, label: 'Rules', help: RULES, blank: '' }] };
 };
 const OUTCOME: Record<string, string> = { accepted: 'Kept the suggestion', changed: 'Changed it', refused: 'Said no', unsure: 'Not sure', added: 'Found it themselves' };
+/** Joined into Noa's pages in December 2026. Kept in Memory as a record. */
+const RETIRED = ['enquiries', 'enquiries-knowledge'];
+const PART = { both: 'Rules', chat: 'In the chat', email: 'In enquiry emails' } as const;
 const MOST = 80_000;
 /** Adds text above "Waiting for approval", so it is in use once saved. */
 const above = (text: string, part: string) => {
   const end = text.search(/^## Waiting for approval\s*$/im);
   return end < 0 ? `${text.trimEnd()}\n\n${part}\n` : `${text.slice(0, end).trimEnd()}\n\n${part}\n\n${text.slice(end)}`;
 };
-/** Adds one line at the end of the Rules part. */
-const withRule = (text: string, rule: string) => {
+/** Adds one line at the end of the Rules part, or of the part for one job. */
+const withRule = (text: string, rule: string, part: string) => {
   const line = `- ${rule.replace(/\s+/g, ' ').trim()}`;
-  const at = /^## Rules[ \t]*$/im.exec(text);
-  if (!at) return above(text, `## Rules\n${line}`);
+  const at = new RegExp(`^## ${part}[ \\t]*$`, 'im').exec(text);
+  if (!at) return above(text, `## ${part}\n${line}`);
   const from = at.index + at[0].length;
   const next = text.slice(from).search(/^## /m);
   const end = next < 0 ? text.length : from + next;
@@ -111,7 +114,7 @@ export default function AgentsPage() {
   const [dirty, setDirty] = useState(false);
   const items = useMemo(() => {
     const known = [...AGENTS, SHARED, PRICE_CHECKS];
-    const taken = new Set(known.flatMap((i) => i.tabs.map((t) => t.topic)));
+    const taken = new Set([...RETIRED, ...known.flatMap((i) => i.tabs.map((t) => t.topic))]);
     return [...known, ...topics.filter((t) => !taken.has(t.topic)).map((t) => other(t.topic))];
   }, [topics]);
   const loadTopics = useCallback(() => {
@@ -133,7 +136,7 @@ export default function AgentsPage() {
   }, [dirty]);
 
   const open = items.find((i) => i.id === asked.item) || items[0];
-  const waiting = (i: Item) => [i, ...items.filter((x) => x.part === i.id)].flatMap((x) => x.tabs).reduce((n, t) => n + (topics.find((x) => x.topic === t.topic)?.waiting || 0), 0);
+  const waiting = (i: Item) => [...new Set([i, ...items.filter((x) => x.part === i.id)].flatMap((x) => x.tabs.map((t) => t.topic)))].reduce((n, t) => n + (topics.find((x) => x.topic === t)?.waiting || 0), 0);
   const pick = (i: Item) => { setAsked({ item: i.id }); setDirty(false); window.history.replaceState(null, '', `${window.location.pathname}?agent=${i.id}`); };
   const group = (label: string, list: Item[]) => (
     <div className="ag-group">
@@ -184,6 +187,7 @@ function Setup({ item, first, onDirty, onSaved, onPart }: { item: Item; first?: 
   const [done, setDone] = useState('');
   const [saving, setSaving] = useState(false);
   const [sample, setSample] = useState('');
+  const [asked, setAsked] = useState('');
   const [trying, setTrying] = useState(false);
   const [tryError, setTryError] = useState('');
   const [result, setResult] = useState<Suggestion | null>(null);
@@ -248,11 +252,11 @@ function Setup({ item, first, onDirty, onSaved, onPart }: { item: Item; first?: 
     const title = t.title.replace(/^#+|\s+/g, ' ').trim();
     const body = t.text.replace(/^#+\s*/gm, '').trim();
     show(to.topic);
-    setTyped((x) => ({ ...x, [to.topic]: t.kind === 'rule' ? withRule(now, body) : above(now, `## ${title}\n${body}`) }));
+    setTyped((x) => ({ ...x, [to.topic]: t.kind === 'rule' ? withRule(now, body, PART[t.where || 'both']) : above(now, `## ${title}\n${body}`) }));
   }
 
   async function tryIt() {
-    setTrying(true); setTryError(''); setResult(null);
+    setAsked(sample); setTrying(true); setTryError(''); setResult(null);
     const id = /^\s*#?(\d{1,9})\s*$/.exec(sample)?.[1];
     try {
       const body: Record<string, unknown> = id ? { id: Number(id) } : { text: sample };
@@ -294,7 +298,7 @@ function Setup({ item, first, onDirty, onSaved, onPart }: { item: Item; first?: 
           <p className="ag-help" style={{ margin: 0 }}>{item.connect ? 'Claude' : item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.connect ? 'Claude' : item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
         ) : (<>
           <p className="ag-help" id="ag-help" style={tabs.length > 1 ? undefined : { marginTop: 12 }}>{tab.help}</p>
-          {saved ? <textarea className="c-input ag-text" aria-label={`${item.name}: ${tab.label}`} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />
+          {saved && tab.as === 'sources' ? <Sources body={text} onChange={write} post={api} /> : saved ? <textarea className="c-input ag-text" aria-label={`${item.name}: ${tab.label}`} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />
             : !error && <div className="c-loading"><Loader2 size={14} className="animate-spin" /> Loading…</div>}
           <div className="ag-row">
             <button type="button" className="c-btn c-btn-primary" disabled={saving || !changed(at)} onClick={() => void save()}><Save size={13} /> {saving ? 'Saving…' : 'Save'}</button>
@@ -342,6 +346,7 @@ function Setup({ item, first, onDirty, onSaved, onPart }: { item: Item; first?: 
                 <h3 className="ag-h">{ACTION[result.action]}</h3>
                 <p className="ag-quiet" style={{ margin: 0 }}>{result.reason}{result.source && ` From: ${result.source}.`}{!!result.missing.length && Object.values(result.trip || {}).some(Boolean) && ` Missing: ${result.missing.join(', ')}.`}</p>
                 {result.draft && <p className="ag-reply">{result.draft}</p>}
+                <Teach key={`${asked} ${result.draft || result.reason}`} question={/^\s*#?\d{1,9}\s*$/.test(asked) ? 'A new enquiry' : asked} answer={result.draft || `Left it for a consultant: ${result.reason}`} about="Not right? Tell Noa what to do differently." again="Try" post={api} onTaught={taught} />
               </div>
             )}
           </div>

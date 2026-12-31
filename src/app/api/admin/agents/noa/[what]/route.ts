@@ -5,7 +5,8 @@ import { requireConsoleAdmin } from '@/lib/apiAuth';
  * Noa, the hotel agent (fc-hotel-search/noa), for staff to train.
  * POST /api/admin/agents/noa/chat   { messages, guide?, knowledge? } → the reply and its hotel cards
  * POST /api/admin/agents/noa/teach  { question, answer, correction } → suggested wording
- * Neither saves anything; Noa checks the shape and sizes.
+ * POST /api/admin/agents/noa/source { link, question } → can Noa read this website, and what it finds
+ * None of these save anything; Noa checks the shape and sizes.
  */
 export const maxDuration = 120;
 const NOA_URL = process.env.NOA_URL;
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const auth = await requireConsoleAdmin(request);
   if ('response' in auth) return auth.response;
   const { what } = await params;
-  if (what !== 'chat' && what !== 'teach') return NextResponse.json({ error: 'not found' }, { status: 404 });
+  if (!['chat', 'teach', 'source'].includes(what)) return NextResponse.json({ error: 'not found' }, { status: 404 });
   if (!NOA_URL) return NextResponse.json({ error: 'Noa is not connected to the console yet.' }, { status: 503 });
   try {
     const r = await fetch(`${NOA_URL}/v1/${what}`, {

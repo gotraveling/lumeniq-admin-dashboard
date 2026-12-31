@@ -28,7 +28,7 @@ export const agentDecided = (id: number, draftId: number, by: string, changedTo:
   call('decided', { id, draftId, by, ...(changedTo === null ? {} : { changedTo }) }, 5_000)
     .catch((e) => console.error('[enquiries] outcome not recorded:', e.message));
 
-export type Typed = { guide?: string; knowledge?: string; shared?: string; prompt?: string };
+export type Typed = { guide?: string; knowledge?: string; shared?: string; prompt?: string; sources?: string };
 /** A draft from pages as typed, saved or not. Nothing is kept. */
 export const agentTry = (what: { id?: number; text?: string }, typed: Typed) => call<{ suggestion: Suggestion }>('try', { ...what, ...typed }, 85_000);
 export type AgentScore = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
