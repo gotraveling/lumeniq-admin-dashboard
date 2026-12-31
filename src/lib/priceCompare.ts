@@ -3,7 +3,7 @@ export type Meals = 'room_only' | 'breakfast' | 'half_board' | 'full_board' | 'a
 export type Basis = 'per_room' | 'per_person' | 'per_night';
 export type Status = 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'check_again' | 'no_entry';
 export type Stay = {
-  totalAud: number; nights: number | null; checkIn: string | null; checkOut: string | null; adults: number; children: number;
+  totalAud: number; /** What a signed-in member pays, when we hold a lower member rate. */ memberTotalAud?: number | null; nights: number | null; checkIn: string | null; checkOut: string | null; adults: number; children: number;
   room: string | null; meals: Meals | null; transfer: boolean; transferType: string | null; flights: boolean; refundable: boolean | null;
   offer: string | null; readAt: string | null; feesAtHotelAud: number; basis?: 'card' | 'same_nights' | 'their_dates';
 };
@@ -23,12 +23,15 @@ export type Markup = {
   currentPct: number; floorPct: number; status: 'lead' | 'lead_small' | 'cannot_lead' | 'no_match';
   suggestedPct: number | null; priceAud: number | null; gapAud: number | null; competitor: string | null;
 };
+/** Member price against member price; a side without one sells members its public price. */
+export type MemberResult = { oursAud: number; theirsAud: number; gapAud: number; oursIsMember: boolean; theirsIsMember: boolean };
 export type Row = {
   markup?: Markup | null;
   place: number; hotelId: number; name: string; rowIds: number[]; card: Stay | null; ours: Stay | null; theirs: Entry | null;
   stays: { nights: number; totalAud: number; checkIn: string; checkOut: string }[];
   result: {
     status: Status; headline: string; gapAud: number | null; differs: { field: string; label: string }[];
+    reasons?: string[]; member?: MemberResult | null; transferAddedAud?: number | null;
     oursPerNight: number | null; theirsPerNight: number | null; theirsTotalAud: number | null; last: { status: Status; headline: string; gapAud: number | null } | null;
   };
   trend: { text: string; direction: 'grew' | 'shrank' | 'same'; day: string } | null;
@@ -99,6 +102,12 @@ export function includes(s: Pick<Entry | Stay, 'meals' | 'transfer' | 'transferT
   const transfer = s.transferType && s.transfer ? (/transfer/.test(s.transferType) ? s.transferType : `${s.transferType} transfer`) : 'return transfer';
   return [s.meals && MEALS[s.meals], s.transfer == null ? '' : s.transfer ? transfer : 'no transfer', s.flights == null ? '' : s.flights ? 'flights' : 'no flights',
     s.refundable == null ? '' : s.refundable ? 'refundable' : 'not refundable'].filter(Boolean).join(', ');
+}
+
+/** Our page for this hotel, on the dates compared. */
+export function hotelHref(hotelId: number, s: Pick<Stay, 'checkIn' | 'checkOut'> | null): string {
+  const q = s?.checkIn && s?.checkOut ? `?checkIn=${s.checkIn}&checkOut=${s.checkOut}` : '';
+  return `https://www.firstclass.com.au/luxury-hotels/${hotelId}${q}`;
 }
 
 /** Our price is not always the card's; say which stay it is. */

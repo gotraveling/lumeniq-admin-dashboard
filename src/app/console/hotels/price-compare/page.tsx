@@ -14,8 +14,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ClipboardPaste, Download, ExternalLink, EyeOff, History as HistoryIcon, Pencil } from 'lucide-react';
 import {
-  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, day, guests, includes, markupNote, nightsText, oursNote, pct, quoted, toCsv, when, who, yesNo,
-  type AllBoard, type AllRow, type Band, type Board, type HiddenHotel, type Row, type Status,
+  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, day, guests, hotelHref, includes, markupNote, nightsText, oursNote, pct, quoted, toCsv, when, who, yesNo,
+  type AllBoard, type AllRow, type Band, type Board, type Entry, type HiddenHotel, type Stay, type Row, type Status,
 } from '@/lib/priceCompare';
 import EntryForm from './_entry';
 import History from './_history';
@@ -208,7 +208,7 @@ export default function PriceComparePage() {
           <li><span className="pc-legend-dot pc-dot-good" />Our price A$200+ cheaper</li>
           <li><span className="pc-legend-dot pc-dot-thin" />Smaller saving / same</li>
           <li><span className="pc-legend-dot pc-dot-dearer" />Our price dearer</li>
-          <li><span className="pc-legend-dot pc-dot-review" />Needs matching / recheck</li>
+          <li><span className="pc-legend-dot pc-dot-review" />Not the same stay / recheck</li>
           <li><span className="pc-legend-dot pc-dot-none" />No quote</li>
         </ul>}
         {!rows.length && <div className="c-card c-empty"><div className="c-empty-title">No hotels here</div>{filter === 'all' ? 'This collection has no hotels.' : 'Choose All to see the rest.'}</div>}
@@ -314,6 +314,20 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
   );
 }
 
+/** Meals with the transfer beside them, the same on our side and theirs. */
+function MealsTransfer({ s, added }: { s: Pick<Entry | Stay, 'meals' | 'transfer' | 'transferType' | 'refundable'>; added?: number | null }) {
+  const fee = s.transfer == null && /^A\$/.test(s.transferType || '') ? s.transferType : null;
+  const [cls, words] = s.transfer ? ['yes', 'Transfer included'] : added ? ['added', `No transfer, ${aud(added)} added by us`]
+    : s.transfer === false ? ['no', 'Transfer not included'] : ['no', fee || 'Transfer not stated'];
+  return (
+    <span className="pc-t-facts">
+      <span className="pc-tag">{s.meals ? MEALS[s.meals] : 'Meals not stated'}</span>
+      <span className={`pc-tag pc-tag-${cls}`} title={(s.transfer && s.transferType) || undefined}>{words}</span>
+      {s.refundable != null && <span className="pc-tag">{s.refundable ? 'Refundable' : 'Not refundable'}</span>}
+    </span>
+  );
+}
+
 /** All-competitors view: one dense row per hotel, a column per competitor — like Tina's spreadsheet. */
 function AllTable({ rows, board, onHide }: { rows: AllRow[]; board: AllBoard; onHide: (r: AllRow) => Promise<void> }) {
   const canHide = rows.some((r) => r.rowIds.length > 0);
@@ -360,7 +374,7 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
   return (
     <tr>
       <th scope="row" className="pc-t-hotel">
-        <span className="pc-t-name">{r.name}</span>
+        <a className="pc-t-name" href={hotelHref(r.hotelId, ours)} target="_blank" rel="noopener noreferrer" title="Open on our website">{r.name}</a>
         <span className="c-field-help">Number {r.place} on the website</span>
         {!!r.sourceChecks?.some((s) => s.url) && <details className="pc-t-quote">
           <summary>Check other sources</summary>
@@ -369,10 +383,10 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
           </p>)}
         </details>}
       </th>
-      <td className="pc-t-left pc-t-room">{ours ? <><span>{ours.room || 'Room not stated'}</span><span className="c-field-help">{includes(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-left pc-t-room">{ours ? <><span>{ours.room || 'Room not stated'}</span><MealsTransfer s={ours} /></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-left pc-t-stay">{ours ? <><span>{nightsText(ours.nights)}</span><span className="c-field-help">{dates(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-num">
-        {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span></> : <span className="pc-t-muted">—</span>}
+        {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span><span className="c-field-help">Non-member</span>{ours.memberTotalAud ? <span className="pc-t-member">Members {aud(ours.memberTotalAud)}</span> : <span className="c-field-help">No lower member rate saved</span>}</> : <span className="pc-t-muted">—</span>}
       </td>
       <td className="pc-t-num">{r.markup ? <span className="pc-t-price">{pct(r.markup.currentPct)}</span> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-left pc-t-markup">
@@ -384,16 +398,24 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
         const c = byName.get(name);
         if (!c) return <td key={name} className="pc-t-num pc-cell-none"><span className="pc-t-muted">No quote</span></td>;
         const shown = c.theirs.priceTotal ?? c.theirs.memberPrice;
+        const price = c.theirs.currency === 'AUD' && c.result.theirsTotalAud != null ? aud(c.result.theirsTotalAud) : quoted(shown, c.theirs.currency) || '—';
+        const st = c.result.status;
+        const gapWords = (gap: number | null) => (gap == null ? '' : Math.abs(gap) < 1 ? 'Same price' : `Ours ${aud(Math.abs(gap))} ${gap > 0 ? 'dearer' : 'cheaper'}`);
+        const otherStay = c.ours && ours && (c.ours.checkIn !== ours.checkIn || c.ours.meals !== ours.meals || c.ours.room !== ours.room);
         return (
           <td key={name} className={`pc-t-num pc-cell-${c.result.band} ${BAND_TEXT[c.result.band]}`}>
-            <span className="pc-t-price">{c.theirs.currency === 'AUD' && c.result.theirsTotalAud != null ? aud(c.result.theirsTotalAud) : quoted(shown, c.theirs.currency) || '—'}</span>
-            <span className={`pc-t-state ${['not_comparable', 'check_again'].includes(c.result.status) ? 'pc-band-thin' : ''}`}>
-              {c.theirs.referenceOnly ? 'Spreadsheet reference' : c.result.status === 'not_comparable' ? 'Needs matching' : c.result.status === 'check_again' ? 'Recheck needed' : c.result.status === 'same' ? 'Same price' : c.result.status === 'dearer' || c.result.status === 'cheaper' ? `Ours ${aud(Math.abs(c.result.gapAud || 0))} ${c.result.status}` : ''}
-            </span>
+            <span className="pc-t-price">{c.theirs.link
+              ? <a href={c.theirs.link} target="_blank" rel="noopener noreferrer nofollow" title={`Open ${r.name} on ${name}`}>{price}</a> : price}</span>
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
-            {c.result.transferAddedAud ? <span className="c-field-help">Transfer {aud(c.result.transferAddedAud)} added by us</span> : null}
-            {c.theirs.transfer == null && /^A\$/.test(c.theirs.transferType || '') && <span className="c-field-help">{c.theirs.transferType}</span>}
+            <span className={`pc-t-state ${['not_comparable', 'check_again'].includes(st) ? 'pc-band-thin' : ''}`}>
+              {c.theirs.referenceOnly ? 'Spreadsheet reference' : st === 'not_comparable' ? 'Not the same stay' : st === 'check_again' ? 'Recheck needed' : ['same', 'dearer', 'cheaper'].includes(st) ? gapWords(c.result.gapAud) : ''}
+            </span>
+            {!c.theirs.referenceOnly && !!c.result.reasons?.length && <ul className="pc-t-reasons">{c.result.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+            {c.result.member && <span className="pc-t-member">Members: {aud(c.result.member.theirsAud)}, {gapWords(c.result.member.gapAud).toLowerCase()}</span>}
+            <span className="pc-t-theirs">{c.theirs.room || 'Room not stated'}</span>
+            <MealsTransfer s={c.theirs} added={c.result.transferAddedAud} />
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
+            {otherStay && c.ours && <span className="c-field-help">Set against our {[dates(c.ours), c.ours.room, c.ours.meals && MEALS[c.ours.meals]].filter(Boolean).join(', ')}: {aud(c.ours.totalAud)}</span>}
             <span className="c-field-help">{c.theirs.referenceOnly ? `Sheet checked: ${day(c.theirs.observedDay) || 'date not recorded'}` : `Read ${when(c.theirs.enteredAt)}`}</span>
             <details className="pc-t-quote">
               <summary>Quote details</summary>
