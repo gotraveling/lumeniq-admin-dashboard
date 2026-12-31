@@ -9,7 +9,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { airlineName, cabinLabel, cabinOf, priceNotes, datesText, findSession, groupTrips, answerText, questionText, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
+import JustBookedForm from './JustBookedForm';
+import { justBookedFrom, airlineName, cabinLabel, cabinOf, priceNotes, datesText, findSession, groupTrips, answerText, questionText, isScroll, lowestByTrip, money, day, sessionLink, span, stopsOf, typedLabel, when, type Lowest, type Row } from '@/lib/amadeusView';
 
 type View = 'lowest' | 'questions' | 'pricing' | 'sessions' | 'fares' | 'availability' | 'computers' | 'records';
 
@@ -98,6 +99,7 @@ export default function AmadeusPricesPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [raw, setRaw] = useState<Row | null>(null);
   const [steps, setSteps] = useState<Row[] | null>(null);
+  const [booked, setBooked] = useState<Row | null>(null);
   const latest = useRef('');
 
   const get = useCallback(async (path: string) => {
@@ -188,6 +190,7 @@ export default function AmadeusPricesPage() {
 
   const price = (r: Row) => <><strong style={{ whiteSpace: 'nowrap' }}>{money(r.currency, r.total)}</strong>{priceNotes(r).map(n => <div key={n} style={{ ...muted, fontSize: 12 }}>{n}</div>)}</>;
   const nowrap = { whiteSpace: 'nowrap' } as const;
+  const bookedButton = (r: Row) => justBookedFrom(r) && <button className="c-btn" title="Send this trip to the website's Just Booked review" onClick={() => setBooked(r)}>Just Booked</button>;
 
   const lowest = () => {
     // Latest seen first; prices seen at the same time stay cheapest first.
@@ -196,13 +199,14 @@ export default function AmadeusPricesPage() {
     return (
       <section className="c-card" style={{ overflowX: 'auto' }}>
         <table className="c-table">
-          <thead><tr>{['Trip', 'Lowest per adult', 'Airline', 'Cabin', 'Travel dates', 'Seen', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Trip', 'Lowest per adult', 'Airline', 'Cabin', 'Travel dates', 'Seen', '', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>{list.map((r, i) => (
             <tr key={i}>
               <td style={nowrap}><strong>{r.info.stops.replaceAll('-', ' – ')}</strong></td>
               <td>{price(r)}</td><td>{airlineName(r.info.airline)}</td><td>{cabinLabel(r)}</td>
               <td style={nowrap}>{datesText(r.info.dates)}</td><td style={nowrap}>{when(r.at)}</td>
               <td style={nowrap}><Link href={sessionLink(r.device, r.at)} style={{ color: 'var(--c-accent)' }}>Open session</Link></td>
+              <td style={nowrap}>{bookedButton(r)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -257,11 +261,12 @@ export default function AmadeusPricesPage() {
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table className="c-table">
-                <thead><tr>{['Airline', 'Lowest per adult', 'Cabin', 'Travel dates', 'Booking class', 'Fare basis'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <thead><tr>{['Airline', 'Lowest per adult', 'Cabin', 'Travel dates', 'Booking class', 'Fare basis', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
                 <tbody>{t.rows.map((r, i) => (
                   <tr key={i}>
                     <td>{airlineName(r.info.airline)}</td><td>{price(r)}</td><td>{cabinLabel(r)}</td>
                     <td style={nowrap}>{datesText(r.info.dates)}</td><td>{r.classes}</td><td>{r.fare_basis}</td>
+                    <td style={nowrap}>{bookedButton(r)}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -382,6 +387,8 @@ export default function AmadeusPricesPage() {
           {technical && view !== 'computers' && rows.length >= (view === 'pricing' ? 1000 : 500) && <p style={{ ...muted, fontSize: 13 }}>Showing the newest {rows.length}. Search to find older ones.</p>}
         </Fragment>
       )}
+
+      {booked && <JustBookedForm row={booked} onClose={() => setBooked(null)} />}
 
       {raw && (
         <div role="dialog" aria-modal="true" aria-label="Full result" onClick={() => setRaw(null)} onKeyDown={e => { if (e.key === 'Escape') setRaw(null); }}

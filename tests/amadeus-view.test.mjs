@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName, questionText, answerText, cabinLabel, priceNotes } from '../src/lib/amadeusView.ts';
+import { groupTrips, stopsOf, isScroll, typedLabel, typedSummary, span, money, lowestByTrip, sessionLink, findSession, airlineName, questionText, answerText, cabinLabel, priceNotes, justBookedFrom } from '../src/lib/amadeusView.ts';
 
 const seg = (from, to, date, connection = false) => ({ from, to, date, connection, flight: 'MU1', class: 'I' });
 const viaNKG = { currency: 'AUD', total: '6357.7', segments: [seg('SYD', 'SHA', '2027-05-06', true), seg('SHA', 'PAR', '2027-05-07'), seg('PAR', 'NKG', '2027-05-12', true), seg('NKG', 'SYD', '2027-05-13')] };
@@ -67,4 +67,13 @@ test('cabin by direction, and what to know before using a price', () => {
 test('a First fare we are not sure of is never the "lowest first"', () => {
   const q = (total, info) => ({ total, currency: 'AUD', info: { stops: 'SYD-LON-SYD', cabin: 'First', airline: 'JL', ...info } });
   assert.deepEqual(lowestByTrip([q(14891, { unsure: true }), q(16873, {})])[0].best.map(x => x.total), [16873]);
+});
+
+test('Just Booked form: months only, no price carried over, mixed economy left to choose', () => {
+  const info = { stops: 'SYD-LON-SYD', dates: ['2027-05-06', '2027-06-01'], airline: 'SQ/LH', cabin: 'Business + First' };
+  assert.deepEqual(justBookedFrom({ total: '8123.10', fare_basis: 'X', info }), { stops: ['SYD', 'LON', 'SYD'], airlines: ['SQ', 'LH'], cabin: 'First & Business Class', depart: '2027-05', back: '2027-06', price: '', rtw: false, private: false });
+  assert.equal(justBookedFrom({ info: { ...info, cabin: 'Business + Economy' } }).cabin, '');
+  assert.equal(justBookedFrom({ info: { ...info, unsure: true, deal: true } }).private, true);
+  assert.equal(justBookedFrom({ info: { ...info, stops: 'SYD-LON', dates: ['2027-05-06'] } }).back, '');
+  for (const bad of [{ info: { ...info, part: true } }, { info: { ...info, dates: [] } }, {}]) assert.equal(justBookedFrom(bad), null);
 });

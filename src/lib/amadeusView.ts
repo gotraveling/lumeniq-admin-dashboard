@@ -119,3 +119,21 @@ export function answerText(r: Row): string {
   if (!r.matches) return r.unclear ? 'Only prices with no clear cabin' : 'Trip searched, but nothing matched';
   return `${Number(r.matches).toLocaleString('en-AU')} ${r.matches === 1 ? 'price' : 'prices'}, lowest ${money(r.currency, r.lowest)}`;
 }
+
+/** The cabins the website uses, by the name Amadeus gave. A trip partly in economy is left for the person to choose. */
+export const SITE_CABINS = ['First Class', 'First & Business Class', 'Business Class', 'Premium Economy', 'Economy'];
+const SITE_CABIN: Record<string, string> = { First: 'First Class', 'Business + First': 'First & Business Class', Business: 'Business Class', 'Premium economy': 'Premium Economy', Economy: 'Economy' };
+export type JustBooked = { stops: string[]; airlines: string[]; cabin: string; depart: string; back: string; price: string; rtw: boolean; private: boolean };
+/**
+ * What the Just Booked form starts with. Null for one direction priced on its own.
+ * The price stays empty: Amadeus shows the airline's fare, which can be our cost.
+ */
+export function justBookedFrom(r: Row): JustBooked | null {
+  const stops: string[] = String(r.info?.stops || '').toUpperCase().split('-').filter(Boolean), dates: string[] = r.info?.dates || [];
+  if (r.info?.part || stops.length < 2 || !r.info?.airline || !dates.length) return null;
+  const returns = stops.length > 2 && stops[0] === stops.at(-1) && dates.length > 1;
+  return {
+    stops, airlines: r.info.airline.split('/'), cabin: r.info.unsure ? '' : SITE_CABIN[cabinOf(r)] || '',
+    depart: dates[0].slice(0, 7), back: returns ? dates.at(-1)!.slice(0, 7) : '', price: '', rtw: false, private: !!r.info.deal,
+  };
+}

@@ -124,17 +124,18 @@ const cell = (v: unknown) => {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+/** Can be passed around, so our markup stays out of it. */
 export function toCsv(b: Pick<Board, 'rows' | 'competitor'>): string {
   const inc = (v: boolean | null | undefined) => yesNo(v, 'Included', 'Not included');
   const t = b.competitor;
   const head = ['Place on website', 'Hotel', 'Result', 'We are dearer by (A$)', 'Since last time',
-    'Our price (A$)', 'Markup now (%)', 'Suggested markup (%)', 'With the suggested markup', 'Our price is', 'Our nights', 'Our check-in', 'Our check-out', 'Our guests', 'Our room', 'Our meals', 'Our transfer', 'Our flights', 'Our refundable', 'Our price read',
+    'Our price (A$)', 'Our price is', 'Our nights', 'Our check-in', 'Our check-out', 'Our guests', 'Our room', 'Our meals', 'Our transfer', 'Our flights', 'Our refundable', 'Our price read',
     ...['price', 'member price', 'price is', 'currency', 'fees at hotel', 'total with fees (A$)', 'nights', 'check-in', 'check-out', 'guests', 'room', 'meals', 'transfer', 'flights', 'refundable', 'includes', 'link', 'note'].map((h) => `${t} ${h}`),
     'Entered by', 'Entered at', 'How'];
   const lines = b.rows.map((r) => {
     const o = r.ours; const e = r.theirs;
     return [r.place, r.name, r.result.headline, r.result.gapAud, r.trend?.text,
-      o?.totalAud, r.markup?.currentPct, r.markup?.suggestedPct, r.markup && markupNote(r.markup), oursNote(r), o?.nights, o?.checkIn, o?.checkOut, o && guests(o), o?.room, o?.meals && MEALS[o.meals], inc(o?.transfer), inc(o?.flights), yesNo(o?.refundable), when(o?.readAt),
+      o?.totalAud, oursNote(r), o?.nights, o?.checkIn, o?.checkOut, o && guests(o), o?.room, o?.meals && MEALS[o.meals], inc(o?.transfer), inc(o?.flights), yesNo(o?.refundable), when(o?.readAt),
       e?.priceTotal, e?.memberPrice, e?.basis && BASES[e.basis], e?.currency, e?.feesAtHotel, r.result.theirsTotalAud, e?.nights, e?.checkIn, e?.checkOut, e && guests(e), e?.room, e?.meals && MEALS[e.meals],
       inc(e?.transfer), inc(e?.flights), yesNo(e?.refundable), e?.inclusions, e?.link, e?.note, e && who(e.enteredBy), when(e?.enteredAt), e && SOURCES[e.source]];
   });
