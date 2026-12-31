@@ -3,7 +3,7 @@ export type Meals = 'room_only' | 'breakfast' | 'half_board' | 'full_board' | 'a
 export type Basis = 'per_room' | 'per_person' | 'per_night';
 export type Status = 'dearer' | 'cheaper' | 'same' | 'not_comparable' | 'check_again' | 'no_entry';
 export type Stay = {
-  totalAud: number; /** What a signed-in member pays, when we hold a lower member rate. */ memberTotalAud?: number | null; nights: number | null; checkIn: string | null; checkOut: string | null; adults: number; children: number;
+  totalAud: number; /** What a signed-in member pays, when we hold a lower member rate. */ memberTotalAud?: number | null; /** We looked for one for this exact stay in the last week. */ memberChecked?: boolean; nights: number | null; checkIn: string | null; checkOut: string | null; adults: number; children: number;
   room: string | null; meals: Meals | null; transfer: boolean; transferType: string | null; flights: boolean; refundable: boolean | null;
   offer: string | null; readAt: string | null; feesAtHotelAud: number; basis?: 'card' | 'same_nights' | 'their_dates';
 };

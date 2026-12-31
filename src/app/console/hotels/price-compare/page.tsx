@@ -386,7 +386,7 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
       <td className="pc-t-left pc-t-room">{ours ? <><span>{ours.room || 'Room not stated'}</span><MealsTransfer s={ours} /></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-left pc-t-stay">{ours ? <><span>{nightsText(ours.nights)}</span><span className="c-field-help">{dates(ours)}</span></> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-num">
-        {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span><span className="c-field-help">Non-member</span>{ours.memberTotalAud ? <span className="pc-t-member">Members {aud(ours.memberTotalAud)}</span> : <span className="c-field-help">No lower member rate saved</span>}</> : <span className="pc-t-muted">—</span>}
+        {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span><span className="c-field-help">Non-member</span>{ours.memberTotalAud ? <span className="pc-t-member">Members {aud(ours.memberTotalAud)}</span> : <span className="c-field-help">{ours.memberChecked ? 'Members pay the same' : 'Member rate not checked yet'}</span>}</> : <span className="pc-t-muted">—</span>}
       </td>
       <td className="pc-t-num">{r.markup ? <span className="pc-t-price">{pct(r.markup.currentPct)}</span> : <span className="pc-t-muted">—</span>}</td>
       <td className="pc-t-left pc-t-markup">
