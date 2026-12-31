@@ -18,7 +18,13 @@ export type Entry = {
 };
 export type SourceCheck = { source: string; status: string; url: string | null };
 export type SourceCoverage = { name: string; mode: string; daily: boolean; referenceQuotes: number; detail: string };
+/** Our markup on the stay compared, and the one that would make us the lowest. Shown only, never applied (booking engine: services/markupAdvice.js). */
+export type Markup = {
+  currentPct: number; floorPct: number; status: 'lead' | 'lead_small' | 'cannot_lead' | 'no_match';
+  suggestedPct: number | null; priceAud: number | null; gapAud: number | null; competitor: string | null;
+};
 export type Row = {
+  markup?: Markup | null;
   place: number; hotelId: number; name: string; rowIds: number[]; card: Stay | null; ours: Stay | null; theirs: Entry | null;
   stays: { nights: number; totalAud: number; checkIn: string; checkOut: string }[];
   result: {
@@ -35,11 +41,12 @@ export type HiddenHotel = OurHotel & { rowIds: number[] };
 export type Band = 'good' | 'thin' | 'dearer' | 'not_comparable' | 'check' | 'none';
 export type CompetitorResult = {
   status: Status; headline: string; gapAud: number | null; band: Band;
-  oursPerNight: number | null; theirsPerNight: number | null; theirsTotalAud: number | null;
+  oursPerNight: number | null; theirsPerNight: number | null; theirsTotalAud: number | null; transferAddedAud?: number | null;
   differs: { field: string; label: string }[]; last: { status: Status; headline: string; gapAud: number | null } | null;
 };
 export type CompetitorCell = { competitor: string; theirs: Entry; ours: Stay; result: CompetitorResult };
 export type AllRow = {
+  markup?: Markup | null;
   place: number; hotelId: number; name: string; rowIds: number[]; card: Stay | null; ours: Stay | null;
   competitors: CompetitorCell[];
   overall: { status: Status; headline: string; gapAud: number | null; band: Band; competitor: string | null };
@@ -76,6 +83,14 @@ export const dates = (s: { checkIn: string | null; checkOut: string | null }) =>
 export const nightsText = (n: number | null | undefined) => (n ? `${n} night${n === 1 ? '' : 's'}` : '');
 export const guests = (s: { adults: number | null; children: number | null }) => (s.adults
   ? `${s.adults} adult${s.adults === 1 ? '' : 's'}${s.children ? `, ${s.children} child${s.children === 1 ? '' : 'ren'}` : ''}` : '');
+export const pct = (n: number | null | undefined) => (n == null ? '—' : `${n}%`);
+/** What the suggested markup would do, in one line. */
+export function markupNote(m: Markup): string {
+  if (m.suggestedPct == null || m.gapAud == null) return 'No matching price to work from';
+  const gap = aud(Math.abs(m.gapAud));
+  if (m.status === 'cannot_lead') return `Lowest we go. Still ${gap} dearer than ${m.competitor}`;
+  return `We sell at ${aud(m.priceAud)}, ${gap} under ${m.competitor}${m.status === 'lead_small' ? `. ${pct(m.floorPct)} is the lowest we go` : ''}`;
+}
 export const yesNo = (v: boolean | null | undefined, yes = 'Yes', no = 'No') => (v == null ? '' : v ? yes : no);
 export const who = (e: string) => e.split('@')[0];
 
@@ -104,13 +119,13 @@ export function toCsv(b: Pick<Board, 'rows' | 'competitor'>): string {
   const inc = (v: boolean | null | undefined) => yesNo(v, 'Included', 'Not included');
   const t = b.competitor;
   const head = ['Place on website', 'Hotel', 'Result', 'We are dearer by (A$)', 'Since last time',
-    'Our price (A$)', 'Our price is', 'Our nights', 'Our check-in', 'Our check-out', 'Our guests', 'Our room', 'Our meals', 'Our transfer', 'Our flights', 'Our refundable', 'Our price read',
+    'Our price (A$)', 'Markup now (%)', 'Suggested markup (%)', 'With the suggested markup', 'Our price is', 'Our nights', 'Our check-in', 'Our check-out', 'Our guests', 'Our room', 'Our meals', 'Our transfer', 'Our flights', 'Our refundable', 'Our price read',
     ...['price', 'member price', 'price is', 'currency', 'fees at hotel', 'total with fees (A$)', 'nights', 'check-in', 'check-out', 'guests', 'room', 'meals', 'transfer', 'flights', 'refundable', 'includes', 'link', 'note'].map((h) => `${t} ${h}`),
     'Entered by', 'Entered at', 'How'];
   const lines = b.rows.map((r) => {
     const o = r.ours; const e = r.theirs;
     return [r.place, r.name, r.result.headline, r.result.gapAud, r.trend?.text,
-      o?.totalAud, oursNote(r), o?.nights, o?.checkIn, o?.checkOut, o && guests(o), o?.room, o?.meals && MEALS[o.meals], inc(o?.transfer), inc(o?.flights), yesNo(o?.refundable), when(o?.readAt),
+      o?.totalAud, r.markup?.currentPct, r.markup?.suggestedPct, r.markup && markupNote(r.markup), oursNote(r), o?.nights, o?.checkIn, o?.checkOut, o && guests(o), o?.room, o?.meals && MEALS[o.meals], inc(o?.transfer), inc(o?.flights), yesNo(o?.refundable), when(o?.readAt),
       e?.priceTotal, e?.memberPrice, e?.basis && BASES[e.basis], e?.currency, e?.feesAtHotel, r.result.theirsTotalAud, e?.nights, e?.checkIn, e?.checkOut, e && guests(e), e?.room, e?.meals && MEALS[e.meals],
       inc(e?.transfer), inc(e?.flights), yesNo(e?.refundable), e?.inclusions, e?.link, e?.note, e && who(e.enteredBy), when(e?.enteredAt), e && SOURCES[e.source]];
   });

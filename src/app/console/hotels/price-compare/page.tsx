@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ClipboardPaste, Download, ExternalLink, EyeOff, History as HistoryIcon, Pencil } from 'lucide-react';
 import {
-  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, day, guests, includes, nightsText, oursNote, quoted, toCsv, when, who, yesNo,
+  BASES, COMPETITOR, MEALS, SOURCES, aud, dates, day, guests, includes, markupNote, nightsText, oursNote, pct, quoted, toCsv, when, who, yesNo,
   type AllBoard, type AllRow, type Band, type Board, type HiddenHotel, type Row, type Status,
 } from '@/lib/priceCompare';
 import EntryForm from './_entry';
@@ -23,6 +23,7 @@ import Paste from './_paste';
 import './price-compare.css';
 
 const DEFAULT = 'maldives-finest-luxury-resorts';
+const OTHERS = 'maldives-other-hotels'; // not a collection: every other Maldives hotel we hold a price for
 type Filter = keyof Board['counts'];
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'dearer', label: 'Dearer' }, { key: 'cheaper', label: 'Cheaper' }, { key: 'same', label: 'Same' },
@@ -145,7 +146,8 @@ export default function PriceComparePage() {
         <label className="pc-field">
           <span className="c-label">Collection</span>
           <select className="c-select" value={slug} onChange={(e) => { setSlug(e.target.value); reset(); }}>
-            {!collections.some((c) => c.slug === slug) && <option value={slug}>{board?.collection.title || 'Loading…'}</option>}
+            {slug !== OTHERS && !collections.some((c) => c.slug === slug) && <option value={slug}>{board?.collection.title || 'Loading…'}</option>}
+            <option value={OTHERS}>Other Maldives hotels</option>
             {collections.map((c) => <option key={c.slug} value={c.slug}>{c.title}{c.status === 'published' ? '' : ' (draft)'}</option>)}
           </select>
         </label>
@@ -219,7 +221,9 @@ export default function PriceComparePage() {
           {board.total > board.rows.length ? `The first ${board.rows.length} of ${board.total} hotels. ` : ''}
           {none ? 'In the website’s order. ' : 'Dearest first. '}
           Our prices are for 2 adults without flights, and include the transfer and any tax paid at the hotel. A record is kept each day, so you can see if a gap grows.
-          {!board.collection.pinned && ' The hotels here are chosen by a rule, so there is no Hide button. Change the rule under Collections.'}
+          {' '}The suggested markup puts us A$200 under the lowest seller with the same room, dates, meals and transfer, and never goes below 3% (5% for Anantara). It is only shown here: no markup is changed.
+          {slug === OTHERS && ' These hotels are read in turn, so each price is up to about three days old.'}
+          {!board.collection.pinned && slug !== OTHERS && ' The hotels here are chosen by a rule, so there is no Hide button. Change the rule under Collections.'}
         </p>
         {board.hidden.length > 0 && (
           <section className="c-card">
@@ -269,6 +273,7 @@ function HotelCard({ r, board, quiet, onSaved, onHide }: { r: Row; board: Board;
             <div className="pc-price">{aud(ours.totalAud)} <span>{aud(result.oursPerNight)} a night</span></div>
             <div>{[nightsText(ours.nights), dates(ours)].filter(Boolean).join(', ')}</div>
             <div>{[ours.room, includes(ours)].filter(Boolean).join('. ')}</div>
+            {r.markup && <div>Markup {pct(r.markup.currentPct)}{r.markup.suggestedPct != null ? `. Suggested ${pct(r.markup.suggestedPct)}: ${markupNote(r.markup)}` : ''}</div>}
             <div className="c-field-help">{oursNote(r)}{ours.basis !== 'card' && r.card ? `. The card shows ${aud(r.card.totalAud)} for ${nightsText(r.card.nights)}` : ''}</div>
           </> : <div className="c-field-help">{oursNote(r)}</div>}
         </div>
@@ -321,6 +326,8 @@ function AllTable({ rows, board, onHide }: { rows: AllRow[]; board: AllBoard; on
             <th className="pc-t-left pc-t-room">Room &amp; meals</th>
             <th className="pc-t-left pc-t-stay">Stay</th>
             <th>Our price</th>
+            <th>Markup now</th>
+            <th className="pc-t-left pc-t-markup">Suggested markup</th>
             {board.competitors.map((c) => <th key={c}>{c}</th>)}
             <th>Lowest quote</th>
             <th>Credit</th>
@@ -367,6 +374,12 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
       <td className="pc-t-num">
         {ours ? <><span className="pc-t-price">{aud(ours.totalAud)}</span><span className="c-field-help">{aud(oursPerNight)} a night</span></> : <span className="pc-t-muted">—</span>}
       </td>
+      <td className="pc-t-num">{r.markup ? <span className="pc-t-price">{pct(r.markup.currentPct)}</span> : <span className="pc-t-muted">—</span>}</td>
+      <td className="pc-t-left pc-t-markup">
+        {r.markup?.suggestedPct != null
+          ? <><span className="pc-t-price">{pct(r.markup.suggestedPct)}</span><span className="c-field-help">{markupNote(r.markup)}</span></>
+          : <span className="pc-t-muted">{r.markup ? 'No matching price' : '—'}</span>}
+      </td>
       {board.competitors.map((name) => {
         const c = byName.get(name);
         if (!c) return <td key={name} className="pc-t-num pc-cell-none"><span className="pc-t-muted">No quote</span></td>;
@@ -378,6 +391,8 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
               {c.theirs.referenceOnly ? 'Spreadsheet reference' : c.result.status === 'not_comparable' ? 'Needs matching' : c.result.status === 'check_again' ? 'Recheck needed' : c.result.status === 'same' ? 'Same price' : c.result.status === 'dearer' || c.result.status === 'cheaper' ? `Ours ${aud(Math.abs(c.result.gapAud || 0))} ${c.result.status}` : ''}
             </span>
             {c.theirs.currency !== 'AUD' && c.result.theirsTotalAud != null && <span className="c-field-help">{aud(c.result.theirsTotalAud)}</span>}
+            {c.result.transferAddedAud ? <span className="c-field-help">Transfer {aud(c.result.transferAddedAud)} added by us</span> : null}
+            {c.theirs.transfer == null && /^A\$/.test(c.theirs.transferType || '') && <span className="c-field-help">{c.theirs.transferType}</span>}
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}
             <span className="c-field-help">{c.theirs.referenceOnly ? `Sheet checked: ${day(c.theirs.observedDay) || 'date not recorded'}` : `Read ${when(c.theirs.enteredAt)}`}</span>
             <details className="pc-t-quote">

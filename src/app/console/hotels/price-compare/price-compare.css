@@ -77,6 +77,8 @@
 .pc-table .pc-t-hotel { text-align: left; white-space: normal; font-weight: 450; min-width: 220px; max-width: 260px; }
 .pc-table .pc-t-room { min-width: 260px; max-width: 300px; }
 .pc-table .pc-t-stay { min-width: 170px; }
+.pc-table .pc-t-markup { min-width: 170px; max-width: 210px; }
+.pc-table .pc-t-markup > span { display: block; }
 .pc-table .pc-t-room > span, .pc-table .pc-t-stay > span { display: block; }
 .pc-table .pc-t-room .c-field-help { margin-top: 4px; }
 .pc-table .pc-t-stay .c-field-help { white-space: normal; max-width: 165px; }
