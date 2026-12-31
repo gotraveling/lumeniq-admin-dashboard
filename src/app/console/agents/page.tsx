@@ -5,9 +5,9 @@
  * FirstClass Memory, so every save is a version and only Tina or Murali can
  * change what is in use. Rules for a console feature (room matching) and topics
  * staff start through FirstClass Tools are listed under Shared. Juno runs on our servers, and "Try it" uses the text as
- * typed, before it is saved. Noa for customers (noa-customers) also runs on our servers and is
- * trained by chatting with it; it never reads Tina's price-check pages (noa), which
- * hold markups. Those and Sky run on Tina's computer: Tina moves what
+ * typed, before it is saved. Noa (noa-customers) also runs on our servers and is
+ * trained by chatting with it. Price check rules (topic noa) hold markups, so Noa
+ * never reads them. Those and Sky run on Tina's computer: Tina moves what
  * they learned here, and FirstClass Tools (read_memory) hands it out.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,30 +23,35 @@ type Suggestion = { trip?: Record<string, string | null> | null; action: 'ask' |
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
 /** One page of text. `as` is what Juno's Try it calls it. */
-type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge'; blank: string; file?: boolean };
-type Item = { id: string; name: string; short: string; job: string; shared?: boolean; live?: boolean; chat?: boolean; tabs: Tab[] };
+type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt'; blank: string; file?: boolean };
+type Item = { id: string; name: string; short: string; job: string; shared?: boolean; connect?: boolean; live?: boolean; chat?: boolean; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
 const PARTS = 'Start each part with ## and a short title. Text under Waiting for approval is not used.';
 const agent = (id: string, name: string, short: string, job: string, topic: string, live: boolean): Item => ({
   id, name, short, job, live,
   tabs: [
-    { topic, label: 'Instructions', as: 'guide', help: `${live ? 'How to reply is the prompt: tone, length and format.' : `How ${name} should work.`} ${RULES}`, blank: `# ${name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` },
+    { topic, label: 'Instructions', as: 'guide', help: `${live ? 'How to reply is the prompt: tone, length and format.' : `How ${name === 'Price check rules' ? 'price checks' : name} should work.`} ${RULES}`, blank: `# ${name}\n\n## How to work\n\n## Rules\n\n## Waiting for approval\n` },
     { topic: `${topic}-knowledge`, label: 'Knowledge', as: 'knowledge', file: true, help: `${live ? `Facts ${name} may use to answer a client.` : `What ${name} has learned. Paste it here or add a file.`} ${PARTS}`, blank: `# ${name} knowledge\n\n` },
   ],
 });
 const AGENTS: Item[] = [
   agent('juno', 'Juno', 'Enquiries', 'Drafts replies to new enquiries. A consultant approves each one.', 'enquiries', true),
   {
-    id: 'noa-customers', name: 'Noa for customers', short: 'Hotel answers', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Only staff can use it for now.',
+    id: 'noa', name: 'Noa', short: 'Hotel answers', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Only staff can use it for now.',
     tabs: [
-      { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format. ${RULES}`, blank: '# Noa for customers\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
-      { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell customers. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa for customers knowledge\n\n## Waiting for approval\n' },
+      { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format. ${RULES}`, blank: '# Noa\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
+      { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell customers. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa knowledge\n\n## Waiting for approval\n' },
+      { topic: 'noa-customers-prompt', label: 'System prompt', as: 'prompt', help: 'Who Noa is and what it must never do. Noa reads this first, then Instructions. Try a change in the chat before you save it. Our code still removes prices it did not look up, supplier names and promises, whatever is written here.', blank: '' },
     ],
   },
-  agent('noa', 'Noa for price checks', 'Hotel research', 'How we check hotel prices and set markups. Claude follows it in FirstClass Tools.', 'noa', false),
   agent('sky', 'Sky', 'Airfare research', 'Researches airfares. Runs on Tina\u2019s computer.', 'sky', false),
 ];
+/** Tina's notes for Claude. Kept apart from Noa, because they hold markups. */
+const PRICE_CHECKS: Item = {
+  ...agent('price-checks', 'Price check rules', 'Checking prices and markups', 'How we check hotel prices and set markups. For staff only: Claude follows it through FirstClass Tools, and Noa never sees it.', 'noa', false),
+  shared: true, connect: true,
+};
 const SHARED: Item = {
   id: 'shared', name: 'Shared knowledge', short: 'For every agent', shared: true, job: 'Facts every agent may use, such as office hours.',
   tabs: [{ topic: 'shared-knowledge', label: 'Knowledge', file: true, help: PARTS, blank: '# Shared knowledge\n\n' }],
@@ -92,7 +97,7 @@ export default function AgentsPage() {
   const [asked, setAsked] = useState<{ item: string; topic?: string }>({ item: 'juno' });
   const [dirty, setDirty] = useState(false);
   const items = useMemo(() => {
-    const known = [...AGENTS, SHARED];
+    const known = [...AGENTS, SHARED, PRICE_CHECKS];
     const taken = new Set(known.flatMap((i) => i.tabs.map((t) => t.topic)));
     return [...known, ...topics.filter((t) => !taken.has(t.topic)).map((t) => other(t.topic))];
   }, [topics]);
@@ -103,7 +108,7 @@ export default function AgentsPage() {
     loadTopics();
     const q = new URLSearchParams(window.location.search);
     const topic = q.get('topic') || undefined;
-    if (topic) setAsked({ item: [...AGENTS, SHARED].find((i) => i.tabs.some((t) => t.topic === topic))?.id || topic, topic });
+    if (topic) setAsked({ item: [...AGENTS, SHARED, PRICE_CHECKS].find((i) => i.tabs.some((t) => t.topic === topic))?.id || topic, topic });
     else if (q.get('agent')) setAsked({ item: q.get('agent')! });
   }, [loadTopics]);
   // Typing is easy to lose by closing the tab.
@@ -255,12 +260,12 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
                 {t.label}{changed(t.topic) ? ' (not saved)' : ''}
               </button>
             ))}
-            {!item.shared && !item.live && !item.chat && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
+            {(item.connect || !item.shared) && !item.live && !item.chat && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
           </div>
         )}
         {error && <div className="c-error" role="alert">{error}</div>}
         {about ? (
-          <p className="ag-help" style={{ margin: 0 }}>{item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
+          <p className="ag-help" style={{ margin: 0 }}>{item.connect ? 'Claude' : item.name} reads these pages through FirstClass Tools, so connect that first. Then ask {item.connect ? 'Claude' : item.name} to read the topics &ldquo;{tabs[0].topic}&rdquo;, &ldquo;{tabs[1].topic}&rdquo; and &ldquo;shared-knowledge&rdquo; before it starts.</p>
         ) : (<>
           <p className="ag-help" id="ag-help" style={tabs.length > 1 ? undefined : { marginTop: 12 }}>{tab.help}</p>
           {saved ? <textarea className="c-input ag-text" aria-label={`${item.name}: ${tab.label}`} aria-describedby="ag-help" value={text} onChange={(e) => write(e.target.value)} />

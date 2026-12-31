@@ -22,13 +22,19 @@ const TRIP: Array<[string, string]> = [['destination', 'Destination'], ['dates',
 const aud = (n: number) => `A$${n.toLocaleString('en-AU')}`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; knowledge?: string }; post: Post; onTaught: (t: Taught) => void }) {
+export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; knowledge?: string; prompt?: string }; post: Post; onTaught: (t: Taught) => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (turns.length) end.current?.scrollIntoView({ block: 'nearest' }); }, [turns, busy]);
+  const log = useRef<HTMLDivElement>(null);
+  // Start at the newest question, so the reply is read before its hotels.
+  useEffect(() => {
+    const box = log.current;
+    const asked = box?.querySelectorAll<HTMLElement>('.ag-said');
+    const newest = asked?.[asked.length - 1];
+    if (box && newest) box.scrollTop += newest.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, [turns, busy]);
 
   async function ask(list: Turn[]) {
     setBusy(true); setError(''); setTurns(list);
@@ -47,19 +53,18 @@ export function NoaChat({ typed, post, onTaught }: { typed: { guide?: string; kn
         <h2 className="ag-h">Chat with Noa</h2>
         {!!turns.length && <button type="button" className="c-link-btn" disabled={busy} onClick={() => { setTurns([]); setError(''); }}>Start again</button>}
       </div>
-      <p className="ag-help">Ask what a customer would ask. Correct an answer and Noa turns it into a rule or fact. Chats are not saved or sent.</p>
-      <div className="ag-chat" role="log" aria-live="polite">
+      <p className="ag-help">This is what a customer would see. Use Teach Noa under an answer to correct it. Chats are not saved.{Object.keys(typed).length > 0 && ' Your unsaved changes are used here.'}</p>
+      <div className="ag-chat" ref={log} role="log" aria-live="polite">
         {turns.map((t, i) => t.role === 'user'
           ? <p key={i} className="ag-said">{t.text}</p>
           : <Answer key={i} turn={t} question={turns[i - 1]?.text || ''} post={post} onTaught={onTaught}
               onAgain={i === turns.length - 1 && !busy ? () => void ask(turns.slice(0, i)) : undefined} />)}
         {busy && <p className="ag-quiet">Noa is looking. Live prices can take 30 seconds.</p>}
         {error && <div className="c-error" role="alert">{error} {last?.role === 'user' && <button type="button" className="c-link-btn" onClick={() => void ask(turns)}>Try again</button>}</div>}
-        <div ref={end} />
       </div>
       {!busy && !!last?.reply?.pills.length && <div className="ag-row">{last.reply.pills.map((p) => <button key={p} type="button" className="c-btn" onClick={() => send(p)}>{p}</button>)}</div>}
       <form className="ag-ask" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        <textarea className="c-input ag-text" rows={2} style={{ minHeight: 64 }} aria-label="Message to Noa" value={text} maxLength={2000} placeholder="Overwater villa in the Maldives, 10 to 15 May 2027, 2 adults"
+        <textarea className="c-input ag-text" rows={2} style={{ minHeight: 64 }} aria-label="Message to Noa" value={text} maxLength={2000} placeholder="Hi, thinking of the Maldives in June with our two kids, 6 and 9. What would you suggest?"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
         <button type="submit" className="c-btn c-btn-primary" disabled={busy || !text.trim()}><Send size={13} /> Send</button>
       </form>
@@ -91,22 +96,18 @@ function Answer({ turn, question, post, onTaught, onAgain }: { turn: Turn; quest
     <div className="ag-answer">
       <p className="ag-reply" style={{ margin: 0 }}>{turn.text}</p>
       {r.hotels.map((h) => <Card key={h.id} h={h} />)}
-      {(r.enquire || r.unanswered) && <p className="ag-quiet" style={{ margin: 0 }}>{r.unanswered ? 'Noa did not have the answer. ' : ''}{r.enquire ? 'Offers the enquiry form here.' : ''}</p>}
-      <details>
-        <summary className="ag-quiet" style={{ cursor: 'pointer' }}>What Noa did</summary>
-        <ul className="ag-saves">
-          {r.lookedUp.map((l, i) => <li key={i}>{l}</li>)}
-          {!r.lookedUp.length && <li>Looked nothing up.</li>}
-          {r.removed > 0 && <li>{r.removed} {r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.</li>}
-          {trip.map(([l, v]) => <li key={l}><span>{l}</span><span>{String(v)}</span></li>)}
-        </ul>
-      </details>
       <div className="ag-row" style={{ margin: 0 }}>
-        <button type="button" className="c-link-btn" aria-expanded={open} onClick={() => { setOpen(!open); setState(''); }}>Correct this answer</button>
+        <button type="button" className="c-link-btn" aria-expanded={open} onClick={() => { setOpen(!open); setState(''); }}>Teach Noa</button>
         {onAgain && <button type="button" className="c-link-btn" onClick={onAgain}>Ask again</button>}
       </div>
       {open && (
         <div className="ag-fix" ref={fix}>
+          <p className="ag-quiet" style={{ margin: 0 }}>{[
+            r.lookedUp.length ? `Looked up: ${r.lookedUp.join('; ')}.` : 'Looked nothing up.',
+            trip.length > 0 && `Understood: ${trip.map(([l, v]) => `${l.toLowerCase()} ${v}`).join(', ')}.`,
+            r.unanswered && 'It did not have the answer.', r.enquire && 'It would offer the enquiry form here.',
+            r.removed > 0 && `${r.removed} ${r.removed === 1 ? 'sentence' : 'sentences'} removed by the safety checks.`,
+          ].filter(Boolean).join(' ')}</p>
           {state === 'added' ? <p className="ag-help" style={{ margin: 0 }}>Added to the page, not saved yet. Press Ask again to check it, then Save.</p> : idea ? (<>
             <label className="ag-quiet" htmlFor={`fix-${question.length}`}>{idea.kind === 'rule' ? 'New rule for Noa' : 'New fact Noa may tell customers'}</label>
             {idea.kind === 'fact' && <input className="c-input" aria-label="Title" value={idea.title} onChange={(e) => setIdea({ ...idea, title: e.target.value })} />}
