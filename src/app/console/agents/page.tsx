@@ -5,11 +5,14 @@
  * FirstClass Memory, so every save is a version and only Tina or Murali can
  * change what is in use. Rules for a console feature (room matching) and topics
  * staff start through FirstClass Tools are listed under Shared. Juno runs on our servers, and "Try it" uses the text as
- * typed, before it is saved. Noa and Sky run on Tina's computer: Tina moves what
+ * typed, before it is saved. Noa for customers (noa-customers) also runs on our servers and is
+ * trained by chatting with it; it never reads Tina's price-check pages (noa), which
+ * hold markups. Those and Sky run on Tina's computer: Tina moves what
  * they learned here, and FirstClass Tools (read_memory) hands it out.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, Loader2, Play, Save } from 'lucide-react';
+import { NoaChat, type Taught } from './NoaChat';
 import './agents.css';
 
 type Page = { body: string; version: number; savedBy?: string | null; savedAt?: string; decisions?: Decision[]; score?: Judged };
@@ -21,7 +24,7 @@ type Score = { enquiries: number; withReply: number; accepted: number; changed: 
 
 /** One page of text. `as` is what Juno's Try it calls it. */
 type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge'; blank: string; file?: boolean };
-type Item = { id: string; name: string; short: string; job: string; shared?: boolean; live?: boolean; tabs: Tab[] };
+type Item = { id: string; name: string; short: string; job: string; shared?: boolean; live?: boolean; chat?: boolean; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
 const PARTS = 'Start each part with ## and a short title. Text under Waiting for approval is not used.';
@@ -34,7 +37,14 @@ const agent = (id: string, name: string, short: string, job: string, topic: stri
 });
 const AGENTS: Item[] = [
   agent('juno', 'Juno', 'Enquiries', 'Drafts replies to new enquiries. A consultant approves each one.', 'enquiries', true),
-  agent('noa', 'Noa', 'Hotel research', 'How we check hotel prices and set markups. Claude follows it in FirstClass Tools.', 'noa', false),
+  {
+    id: 'noa-customers', name: 'Noa for customers', short: 'Hotel answers', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Only staff can use it for now.',
+    tabs: [
+      { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format. ${RULES}`, blank: '# Noa for customers\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
+      { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell customers. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa for customers knowledge\n\n## Waiting for approval\n' },
+    ],
+  },
+  agent('noa', 'Noa for price checks', 'Hotel research', 'How we check hotel prices and set markups. Claude follows it in FirstClass Tools.', 'noa', false),
   agent('sky', 'Sky', 'Airfare research', 'Researches airfares. Runs on Tina\u2019s computer.', 'sky', false),
 ];
 const SHARED: Item = {
@@ -49,6 +59,21 @@ const other = (topic: string): Item => {
 };
 const OUTCOME: Record<string, string> = { accepted: 'Kept the suggestion', changed: 'Changed it', refused: 'Said no', unsure: 'Not sure', added: 'Found it themselves' };
 const MOST = 80_000;
+/** Adds text above "Waiting for approval", so it is in use once saved. */
+const above = (text: string, part: string) => {
+  const end = text.search(/^## Waiting for approval\s*$/im);
+  return end < 0 ? `${text.trimEnd()}\n\n${part}\n` : `${text.slice(0, end).trimEnd()}\n\n${part}\n\n${text.slice(end)}`;
+};
+/** Adds one line at the end of the Rules part. */
+const withRule = (text: string, rule: string) => {
+  const line = `- ${rule.replace(/\s+/g, ' ').trim()}`;
+  const at = /^## Rules[ \t]*$/im.exec(text);
+  if (!at) return above(text, `## Rules\n${line}`);
+  const from = at.index + at[0].length;
+  const next = text.slice(from).search(/^## /m);
+  const end = next < 0 ? text.length : from + next;
+  return `${text.slice(0, end).trimEnd()}\n${line}\n${next < 0 ? '' : `\n${text.slice(end)}`}`;
+};
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ACTION = { ask: 'Replies to the client', answer: 'Answers from your knowledge', leave: 'Leaves it for a consultant' } as const;
 const when = (v: string) => new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
@@ -178,7 +203,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
       await load(tab);
       setTyped((t) => ({ ...t, [at]: undefined }));
       setVersions(await history(at));
-      setDone(item.live ? `Saved. ${item.name} uses it within a minute.` : 'Saved.');
+      setDone(item.live || item.chat ? `Saved. ${item.name} uses it within a minute.` : 'Saved.');
       onSaved();
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
@@ -191,9 +216,18 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
     if (more.includes('\u0000')) { setError('That file is not plain text. Save it as .txt or .md first.'); return; }
     if (!more || text.length + more.length > MOST) { setError(more ? 'That file is too long for one page (80,000 characters).' : 'That file is empty.'); return; }
     const part = /^##\s/m.test(more) ? more : `## ${f.name.replace(/\.[^.]+$/, '')}\n${more}`;
-    const end = text.search(/^## Waiting for approval\s*$/im);
-    write(end < 0 ? `${text.trimEnd()}\n\n${part}\n` : `${text.slice(0, end).trimEnd()}\n\n${part}\n\n${text.slice(end)}`);
+    write(above(text, part));
     setDone(`${f.name} added below. Check it, then save.`);
+  }
+
+  /** A correction from the chat goes into the page as unsaved text, so it can be tried first. */
+  function taught(t: Taught) {
+    const to = tabs.find((x) => x.as === (t.kind === 'rule' ? 'guide' : 'knowledge'))!;
+    const now = typed[to.topic] ?? pages[to.topic]?.body ?? to.blank;
+    const title = t.title.replace(/^#+|\s+/g, ' ').trim();
+    const body = t.text.replace(/^#+\s*/gm, '').trim();
+    show(to.topic);
+    setTyped((x) => ({ ...x, [to.topic]: t.kind === 'rule' ? withRule(now, body) : above(now, `## ${title}\n${body}`) }));
   }
 
   async function tryIt() {
@@ -209,7 +243,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
   const judged = score ? score.accepted + score.changed : 0;
   const decided = saved?.score?.judged ? saved : null;
   return (
-    <div className={item.live ? 'ag-grid' : 'ag-one'}>
+    <div className={item.live || item.chat ? 'ag-grid' : 'ag-one'}>
       <section className="c-card ag-card" aria-labelledby="ag-name">
         <h2 className="ag-h" id="ag-name">{item.name}</h2>
         <p className="ag-quiet" style={{ margin: 0 }}>{item.job}</p>
@@ -221,7 +255,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
                 {t.label}{changed(t.topic) ? ' (not saved)' : ''}
               </button>
             ))}
-            {!item.shared && !item.live && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
+            {!item.shared && !item.live && !item.chat && <button type="button" className={`c-tab ag-tab${about ? ' is-active' : ''}`} aria-pressed={about} onClick={() => show(null)}>Connect</button>}
           </div>
         )}
         {error && <div className="c-error" role="alert">{error}</div>}
@@ -260,6 +294,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
           )}
         </>)}
       </section>
+      {item.chat && <NoaChat post={api} onTaught={taught} typed={Object.fromEntries(unsaved.map((t) => [t.as, typed[t.topic]]))} />}
       {item.live && <section className="c-card ag-card" aria-label="Try it">
           <h2 className="ag-h">Try it</h2>
           <p className="ag-help">Paste an enquiry, or type the number of a real one. Nothing is saved or sent.</p>

@@ -31,3 +31,11 @@
 }
 @media (max-width: 720px) { .ag-text { font-size: 16px; } }
 .ag-card .c-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ag-chat { display: grid; gap: 14px; max-height: 620px; overflow-y: auto; }
+.ag-said { justify-self: end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--c-accent-soft); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-answer, .ag-fix { display: grid; gap: 8px; min-width: 0; }
+.ag-hotel { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--c-line-soft); }
+.ag-hotel img { width: 84px; height: 64px; object-fit: cover; border-radius: 6px; }
+.ag-hotel > div:only-child { grid-column: 1 / -1; }
+.ag-hotel strong { white-space: nowrap; }
+.ag-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 12px; }
