@@ -4,9 +4,9 @@
  * /console/agents: one place to set up each AI agent. Its pages live in
  * FirstClass Memory, so every save is a version and only Tina or Murali can
  * change what is in use. Rules for a console feature (room matching) and topics
- * staff start through FirstClass Tools are listed under Shared. Juno runs on our servers, and "Try it" uses the text as
- * typed, before it is saved. Noa (noa-customers) also runs on our servers and is
- * trained by chatting with it. Price check rules (topic noa) hold markups, so Noa
+ * staff start through FirstClass Tools are listed under Shared. Noa runs on our
+ * servers and has two parts: the chat (trained by chatting with it) and enquiry
+ * emails ("Try it"). Both use the text as typed, before it is saved. Juno checks both. Price check rules (topic noa) hold markups, so Noa
  * never reads them. Those and Sky run on Tina's computer: Tina moves what
  * they learned here, and FirstClass Tools (read_memory) hands it out.
  */
@@ -23,9 +23,9 @@ type Version = Page & { savedBy: string | null; savedAt: string };
 type Suggestion = { trip?: Record<string, string | null> | null; action: 'ask' | 'answer' | 'leave'; reason: string; missing: string[]; draft: string | null; source: string | null };
 type Score = { enquiries: number; withReply: number; accepted: number; changed: number; failed: number };
 
-/** One page of text. `as` is what Juno's Try it calls it. */
-type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt' | 'check'; blank: string; file?: boolean };
-type Item = { id: string; name: string; short: string; job: string; shared?: boolean; connect?: boolean; live?: boolean; chat?: boolean; tabs: Tab[] };
+/** One page of text. `as` is what Try it and the chat call it. */
+type Tab = { topic: string; label: string; help: string; as?: 'guide' | 'knowledge' | 'prompt'; blank: string; file?: boolean };
+type Item = { id: string; name: string; short: string; job: string; shared?: boolean; connect?: boolean; live?: boolean; chat?: boolean; checks?: boolean; part?: string; tabs: Tab[] };
 
 const RULES = 'Under Rules, write one rule per line, starting with a dash. Lines under Waiting for approval are not used until you move them up.';
 const PARTS = 'Start each part with ## and a short title. Text under Waiting for approval is not used.';
@@ -37,16 +37,26 @@ const agent = (id: string, name: string, short: string, job: string, topic: stri
   ],
 });
 const AGENTS: Item[] = [
-  ((juno: Item): Item => ({ ...juno, tabs: [...juno.tabs,
-    { topic: 'juno-prompt', label: 'System prompt', as: 'check', help: 'What Juno looks for when it checks an answer Noa wrote. Juno also reads Noa\u2019s Instructions, so a rule only needs writing once. Used in the Noa chat after you save. It does not change how enquiry replies are drafted.', blank: '' },
-  ] }))(agent('juno', 'Juno', 'Checks Noa, drafts enquiries', 'Checks Noa\u2019s answers in the chat before you see them. Also drafts replies to new enquiries, and a consultant approves each one.', 'enquiries', true)),
   {
-    id: 'noa', name: 'Noa', short: 'Hotel answers', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Only staff can use it for now.',
+    id: 'noa', name: 'Noa', short: 'Chat and enquiry emails', chat: true, job: 'Answers customers\u2019 hotel questions with our hotels and live prices. Juno checks each answer. Only staff can use the chat for now.',
     tabs: [
       { topic: 'noa-customers', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format. ${RULES}`, blank: '# Noa\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
       { topic: 'noa-customers-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts Noa may tell customers. Never put markups or supplier details here. ${PARTS}`, blank: '# Noa knowledge\n\n## Waiting for approval\n' },
       { topic: 'noa-customers-prompt', label: 'System prompt', as: 'prompt', help: 'Who Noa is and what it must never do. Noa reads this first, then Instructions. Try a change in the chat before you save it. Our code still removes prices it did not look up, supplier names and promises, whatever is written here.', blank: '' },
     ],
+  },
+  {
+    // The same Noa, shown as a second part of its page and not as another agent.
+    id: 'noa-emails', part: 'noa', name: 'Noa', short: '', live: true, job: 'Writes the reply to each new enquiry. Juno checks it, then a consultant approves it.',
+    tabs: [
+      { topic: 'enquiries', label: 'Instructions', as: 'guide', help: `How to reply is the prompt: tone, length and format of the email. ${RULES}`, blank: '# Enquiries\n\n## How to reply\n\n## Rules\n\n## Waiting for approval\n' },
+      { topic: 'enquiries-knowledge', label: 'Knowledge', as: 'knowledge', file: true, help: `Facts for enquiry emails only. Noa also uses its chat knowledge here, so write a fact once. ${PARTS}`, blank: '# Enquiries knowledge\n\n' },
+      { topic: 'noa-enquiries-prompt', label: 'System prompt', as: 'prompt', help: 'What Noa must decide and never write in an email. Noa reads this first, then Instructions. Use Try it before you save a change. Our code still throws away a draft with a price or link we did not approve, whatever is written here.', blank: '' },
+    ],
+  },
+  {
+    id: 'juno', name: 'Juno', short: 'Checks Noa', checks: true, job: 'Reads everything Noa writes, in the chat and in enquiry emails, before you see it.',
+    tabs: [{ topic: 'juno-prompt', label: 'System prompt', help: 'Juno\u2019s system prompt: what it looks for. Juno also reads Noa\u2019s Instructions, so a rule only needs writing once. If Noa cannot fix a problem, the enquiry is left to a consultant.', blank: '' }],
   },
   agent('sky', 'Sky', 'Airfare research', 'Researches airfares. Runs on Tina\u2019s computer.', 'sky', false),
 ];
@@ -97,7 +107,7 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 
 export default function AgentsPage() {
   const [topics, setTopics] = useState<Array<{ topic: string; waiting: number }>>([]);
-  const [asked, setAsked] = useState<{ item: string; topic?: string }>({ item: 'juno' });
+  const [asked, setAsked] = useState<{ item: string; topic?: string }>({ item: 'noa' });
   const [dirty, setDirty] = useState(false);
   const items = useMemo(() => {
     const known = [...AGENTS, SHARED, PRICE_CHECKS];
@@ -123,13 +133,13 @@ export default function AgentsPage() {
   }, [dirty]);
 
   const open = items.find((i) => i.id === asked.item) || items[0];
-  const waiting = (i: Item) => i.tabs.reduce((n, t) => n + (topics.find((x) => x.topic === t.topic)?.waiting || 0), 0);
+  const waiting = (i: Item) => [i, ...items.filter((x) => x.part === i.id)].flatMap((x) => x.tabs).reduce((n, t) => n + (topics.find((x) => x.topic === t.topic)?.waiting || 0), 0);
   const pick = (i: Item) => { setAsked({ item: i.id }); setDirty(false); window.history.replaceState(null, '', `${window.location.pathname}?agent=${i.id}`); };
   const group = (label: string, list: Item[]) => (
     <div className="ag-group">
       <h2 className="ag-group-h">{label}</h2>
       {list.map((i) => (
-        <button key={i.id} type="button" className={`ag-item${i.id === open.id ? ' is-on' : ''}`} aria-current={i.id === open.id ? 'page' : undefined} disabled={dirty && i.id !== open.id} onClick={() => pick(i)}>
+        <button key={i.id} type="button" className={`ag-item${i.id === (open.part || open.id) ? ' is-on' : ''}`} aria-current={i.id === (open.part || open.id) ? 'page' : undefined} disabled={dirty && i.id !== open.id} onClick={() => pick(i)}>
           <span className="ag-item-name">{i.name}</span>
           <span className="ag-item-job">{waiting(i) ? `${waiting(i)} waiting for approval` : i.short}</span>
         </button>
@@ -146,17 +156,17 @@ export default function AgentsPage() {
       </div>
       <div className="ag-page">
         <nav className="ag-list" aria-label="Agents">
-          {group('Agents', items.filter((i) => !i.shared))}
+          {group('Agents', items.filter((i) => !i.shared && !i.part))}
           {group('Shared', items.filter((i) => i.shared))}
           {dirty && <p className="ag-quiet">Save or undo your changes to open another.</p>}
         </nav>
-        <Setup key={`${open.id} ${asked.topic || ''}`} item={open} first={asked.topic} onDirty={setDirty} onSaved={loadTopics} />
+        <Setup key={`${open.id} ${asked.topic || ''}`} item={open} first={asked.topic} onDirty={setDirty} onSaved={loadTopics} onPart={(id) => pick(items.find((i) => i.id === id)!)} />
       </div>
     </>
   );
 }
 
-function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; onDirty: (v: boolean) => void; onSaved: () => void }) {
+function Setup({ item, first, onDirty, onSaved, onPart }: { item: Item; first?: string; onDirty: (v: boolean) => void; onSaved: () => void; onPart: (id: string) => void }) {
   // The list is rebuilt when topics load; the pages of one item never change.
   const tabs = useRef(item.tabs).current;
   const file = useRef<HTMLInputElement>(null);
@@ -214,7 +224,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
       await load(tab);
       setTyped((t) => ({ ...t, [at]: undefined }));
       setVersions(await history(at));
-      setDone(item.live || item.chat ? `Saved. ${item.name} uses it within a minute.` : 'Saved.');
+      setDone(item.live || item.chat || item.checks ? `Saved. ${item.name} uses it within a minute.` : 'Saved.');
       onSaved();
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
@@ -246,7 +256,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
     const id = /^\s*#?(\d{1,9})\s*$/.exec(sample)?.[1];
     try {
       const body: Record<string, unknown> = id ? { id: Number(id) } : { text: sample };
-      for (const t of unsaved) if (t.as && t.as !== 'check') body[t.as] = typed[t.topic];
+      for (const t of unsaved) if (t.as) body[t.as] = typed[t.topic];
       setResult((await api<{ suggestion: Suggestion }>('agents/juno/try', 'POST', body)).suggestion);
     } catch (e) { setTryError((e as Error).message); } finally { setTrying(false); }
   }
@@ -256,7 +266,16 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
   return (
     <div className={item.live || item.chat ? 'ag-grid' : 'ag-one'}>
       <section ref={card} className="c-card ag-card" aria-labelledby="ag-name">
-        <h2 className="ag-h" id="ag-name">{item.name}</h2>
+        <div className="ag-row" style={{ margin: 0, justifyContent: 'space-between' }}>
+          <h2 className="ag-h" id="ag-name">{item.name}</h2>
+          {(item.part || item.id) === 'noa' && (
+            <div className="ag-parts" role="group" aria-label="What Noa is doing">
+              {([['noa', 'Chat'], ['noa-emails', 'Enquiry emails']] as const).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={item.id === id} disabled={dirty && item.id !== id} title={dirty && item.id !== id ? 'Save or undo your changes first' : undefined} onClick={() => { if (item.id !== id) onPart(id); }}>{label}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <p className="ag-quiet" style={{ margin: 0 }}>{item.job}</p>
         {item.live && <p className="ag-quiet" style={{ margin: '2px 0 0' }}>{!score ? (scoreFailed ? 'Numbers did not load.' : 'Loading numbers…') : `${count(score.enquiries, 'enquiry', 'enquiries')} read, ${count(score.withReply, 'reply', 'replies')} drafted in the last 30 days.${judged ? ` Staff used ${score.accepted} of ${judged} as written.` : ''}${score.failed ? ` ${score.failed} failed.` : ''}`} Never sends anything itself.</p>}
         {(tabs.length > 1 || item.live) && (
@@ -314,7 +333,7 @@ function Setup({ item, first, onDirty, onSaved }: { item: Item; first?: string; 
             placeholder="Hi, we are two people looking at business class to Rome in June. What would it cost?" />
           <div className="ag-row">
             <button type="button" className="c-btn c-btn-primary" disabled={trying || !sample.trim()} onClick={() => void tryIt()}><Play size={13} /> {trying ? `${item.name} is reading…` : 'Try'}</button>
-            {unsaved.some((t) => t.as !== 'check') && <span className="ag-quiet">Uses your unsaved changes.</span>}
+            {dirty && <span className="ag-quiet">Uses your unsaved changes.</span>}
           </div>
           <div aria-live="polite">
             {tryError && <div className="c-error" role="alert" style={{ marginTop: 10 }}>{tryError}</div>}

@@ -65,7 +65,7 @@ export default function EnquiriesPage() {
     return () => clearInterval(t);
   }, [refresh]);
 
-  // Which cards have a reply from Juno. The board works without it.
+  // Which cards have a reply from Noa. The board works without it.
   const loadReady = useCallback(() => { api<{ ready: number[] }>('/api/console/enquiries/ready').then((j) => setReady(new Set(j.ready)), () => {}); }, []);
   useEffect(() => {
     loadReady();
@@ -223,7 +223,7 @@ export default function EnquiriesPage() {
           <button type="button" aria-pressed={view === 'inbox'} onClick={() => change('inbox')}><Inbox size={14} /> Inbox</button>
         </div>
         <div className="enq-seg" role="group" aria-label="Show">
-          {([['all', 'Everyone'], ['mine', 'Mine'], ['none', 'Not assigned'], ['juno', `Juno\u2019s replies${ready.size ? ` (${ready.size})` : ''}`]] as const).map(([v, label]) => (
+          {([['all', 'Everyone'], ['mine', 'Mine'], ['none', 'Not assigned'], ['juno', `Noa\u2019s replies${ready.size ? ` (${ready.size})` : ''}`]] as const).map(([v, label]) => (
             <button key={v} type="button" aria-pressed={who === v} onClick={() => setWho(v)}>{label}</button>
           ))}
         </div>
@@ -256,7 +256,7 @@ export default function EnquiriesPage() {
               </div>
             </section>
           )))}
-          {list && !columns.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Juno are waiting.' : 'No enquiries match.'}</p>}
+          {list && !columns.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Noa are waiting.' : 'No enquiries match.'}</p>}
           {detail && <div className="enq-drawer">{detail}</div>}
         </div>
       ) : (
@@ -264,7 +264,7 @@ export default function EnquiriesPage() {
           <div className="enq-list">
             {!list && !err && <div className="enq-skel"><i /><i /><i /><i /><i /></div>}
             {inbox.map((e) => <Card key={e.id} e={e} on={e.id === openId} setup={setup} reply={ready.has(e.id)} stage={stageName.get(e.stageId || 0)} onOpen={setOpenId} onHover={onHover} />)}
-            {list && !inbox.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Juno are waiting.' : 'No enquiries match.'}</p>}
+            {list && !inbox.length && <p className="enq-quiet enq-empty">{searching ? 'Searching Odoo…' : who === 'juno' ? 'No replies from Noa are waiting.' : 'No enquiries match.'}</p>}
           </div>
           {detail || <div className="enq-pick"><p>Pick an enquiry to read it.</p><p className="enq-quiet"><kbd>j</kbd> next, <kbd>k</kbd> previous, <kbd>/</kbd> search, <kbd>Esc</kbd> close</p></div>}
         </div>

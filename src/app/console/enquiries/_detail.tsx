@@ -156,14 +156,14 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
 
         <aside className="enq-side" aria-label="Reply">
           <div aria-live="polite">
-            {thinking && <p className="enq-quiet">Juno is reading the enquiry…</p>}
-            {aiErr && <p className="enq-bad">Juno could not read this one. {aiErr} <button type="button" className="enq-link" onClick={() => void think(false)}>Try again</button></p>}
+            {thinking && <p className="enq-quiet">Noa is reading the enquiry…</p>}
+            {aiErr && <p className="enq-bad">Noa could not read this one. {aiErr} <button type="button" className="enq-link" onClick={() => void think(false)}>Try again</button></p>}
             {!thinking && ai?.answeredBy && !s && (
-              <p className="enq-quiet">{ai.answeredBy} has already worked on this, so Juno has not drafted a reply. <button type="button" className="enq-link" onClick={() => void think(true)}>Ask Juno for one</button></p>
+              <p className="enq-quiet">{ai.answeredBy} has already worked on this, so Noa has not drafted a reply. <button type="button" className="enq-link" onClick={() => void think(true)}>Ask Noa for one</button></p>
             )}
             {!thinking && s && (
               <div className="enq-ai">
-                <h3>Juno: {LABEL[s.action]}</h3>
+                <h3>Noa: {LABEL[s.action]}</h3>
                 <p>{s.reason}</p>
                 {s.source && <p className="enq-quiet">Source: {s.source}</p>}
                 {!!s.missing.length && s.trip && Object.values(s.trip).some(Boolean) && <p className="enq-missing">Missing: {s.missing.join(', ')}</p>}
@@ -179,7 +179,7 @@ export function EnquiryDetail({ enquiry: row, id, setup, emailOn, load, reload, 
             )}
           </div>
 
-          <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Juno\u2019s reply. Check it and change anything.' : 'Reply'}</label>
+          <label className="enq-replylabel" htmlFor="enq-reply">{s?.draft ? 'Noa\u2019s reply. Check it and change anything.' : 'Reply'}</label>
           <textarea id="enq-reply" className="c-input enq-reply" value={text} maxLength={4900} placeholder="Write a reply"
             onChange={(e) => { typed.current = true; setText(e.target.value); setConfirming(false); }} />
           <div className="enq-finish">

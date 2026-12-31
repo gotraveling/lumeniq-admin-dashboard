@@ -46,3 +46,7 @@
 .ag-fields .is-wide { grid-column: 1 / -1; }
 .ag-fields .c-input { width: 100%; }
 .ag-need { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--c-accent-soft); color: var(--c-fg); }
+.ag-parts { display: inline-flex; border: 1px solid var(--c-line); border-radius: 8px; padding: 2px; }
+.ag-parts button { border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.ag-parts button[aria-pressed='true'] { background: var(--c-accent-soft); font-weight: 600; }
+.ag-parts button:disabled { opacity: .5; cursor: not-allowed; }

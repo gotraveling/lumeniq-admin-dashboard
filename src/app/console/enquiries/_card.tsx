@@ -39,7 +39,7 @@ export const Card = memo(function Card({ e, on, setup, stage, draggable, reply, 
         {e.title && <span className="enq-t" title={e.title}>{e.title}</span>}
         {e.note && <span className="enq-note" title={e.note}>{e.note}</span>}
         {e.appointment && <span className="enq-appt">Appointment{e.appointment !== 'Appointment' && `: ${e.appointment}`}</span>}
-        {reply && <span className="enq-juno"><Sparkles size={12} /> Juno has a reply ready</span>}
+        {reply && <span className="enq-juno"><Sparkles size={12} /> Noa has a reply ready</span>}
       </button>
       {e.phone && <CopyLine icon="phone" text={e.phone} />}
       {e.email && <CopyLine icon="email" text={e.email} />}
