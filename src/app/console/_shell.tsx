@@ -63,7 +63,7 @@ export const NAV: Array<{ section: string; items: Array<{ href: string; label: s
   {
     section: 'AI',
     items: [
-      { href: '/console/agents',           label: 'Agents',            icon: Bot, adminOnly: true },
+      { href: '/console/agents',           label: 'Noa',               icon: Bot, adminOnly: true },
       { href: '/console/assistant',        label: 'FirstClass Tools',  icon: MessageCircle, adminOnly: true },
     ],
   },
