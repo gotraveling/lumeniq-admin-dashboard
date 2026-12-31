@@ -411,7 +411,7 @@ function AllTableRow({ r, board, canHide, onHide }: { r: AllRow; board: AllBoard
               {c.theirs.referenceOnly ? 'Spreadsheet reference' : st === 'not_comparable' ? 'Not the same stay' : st === 'check_again' ? 'Recheck needed' : ['same', 'dearer', 'cheaper'].includes(st) ? gapWords(c.result.gapAud) : ''}
             </span>
             {!c.theirs.referenceOnly && !!c.result.reasons?.length && <ul className="pc-t-reasons">{c.result.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
-            {c.result.member && <span className="pc-t-member">Members: {aud(c.result.member.theirsAud)}, {gapWords(c.result.member.gapAud).toLowerCase()}</span>}
+            {c.result.member && <span className="pc-t-member">Members: {aud(c.result.member.theirsAud)}, {gapWords(c.result.member.gapAud).replace(/^[A-Z]/, (x) => x.toLowerCase())}</span>}
             <span className="pc-t-theirs">{c.theirs.room || 'Room not stated'}</span>
             <MealsTransfer s={c.theirs} added={c.result.transferAddedAud} />
             {c.theirs.currency === 'AUD' && (c.theirs.feesAud ?? 0) > 0 && <span className="c-field-help">Includes {aud(c.theirs.feesAud)} fees</span>}

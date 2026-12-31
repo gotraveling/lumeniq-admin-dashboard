@@ -129,7 +129,7 @@
 .pc-table a.pc-t-name:hover, .pc-table .pc-t-price a:hover { color: var(--c-accent); }
 .pc-table .pc-t-num:has(.pc-t-facts) { min-width: 220px; max-width: 260px; white-space: normal; }
 .pc-t-theirs { display: block; margin-top: 6px; color: var(--c-fg); overflow-wrap: anywhere; }
-.pc-table .pc-t-facts { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 3px; }
+.pc-table .pc-t-room > .pc-t-facts, .pc-table .pc-t-num > .pc-t-facts { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 3px; }
 .pc-t-num .pc-t-facts { justify-content: flex-end; }
 .pc-tag { padding: 1px 6px; border: 1px solid var(--c-line); border-radius: 4px; background: var(--c-bg); color: var(--c-fg); font-size: 12px; font-weight: 500; white-space: normal; }
 .pc-tag-yes { border-color: #9fd3b8; background: #edf8f2; color: #14603a; }
